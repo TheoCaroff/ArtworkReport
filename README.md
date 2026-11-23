@@ -87,6 +87,18 @@ batch_import.import_all(
 )
 ```
 
+## Interface graphique
+
+```bash
+pip install -e .[gui]
+artworkreport-gui          # ou : python -m artworkreport.gui.main_window
+```
+
+Coquille v1 : création/ouverture/enregistrement d'un panneau, visionneuse
+photo avec zoom/pan, tracé de zones (polygone ou point, coordonnées en
+pixels d'image), arbre des groupes, propriétés et mesures par zone,
+assistant de relocalisation.
+
 ## Profils utilisateur
 
 Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
