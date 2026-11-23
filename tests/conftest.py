@@ -29,7 +29,7 @@ def sample_dir(tmp_path_factory) -> pathlib.Path:
         "#",
     ] + [f"{i * 3}." if i % 5 == 0 else str(i * 3) for i in range(64)]
     (base / "233-Cluny-Blanc_C-20-200-300s-He.mca").write_text(
-        "\r\n".join(mca_lines) + "\r\n", encoding="utf-8"
+        "\r\n".join(mca_lines) + "\r\n", encoding="utf-8", newline=""
     )
 
     xrf_lines = [
@@ -47,17 +47,20 @@ def sample_dir(tmp_path_factory) -> pathlib.Path:
         "#",
     ] + [str(i * 7) for i in range(64)]
     (base / "13e-StUrb-Bleu01-20-200-300s-He3_spectrum_SHIFTED_LINEAR.txt").write_text(
-        "\r\n".join(xrf_lines) + "\r\n", encoding="utf-8"
+        "\r\n".join(xrf_lines) + "\r\n", encoding="utf-8", newline=""
     )
 
     raman_rows = "\n".join(f"{100.0 + i * 1.5:.6f}\t{1000 - i * 7}" for i in range(20))
-    (base / "CDV_Bleu_A_FE_300mW.txt").write_text(raman_rows + "\n", encoding="utf-8")
+    (base / "CDV_Bleu_A_FE_300mW.txt").write_text(
+        raman_rows + "\n", encoding="utf-8", newline=""
+    )
 
     raman_proc_rows = "\n".join(f"{5.0 + i * 0.25:.4f}e+02\t{-i * 1e-4:.4e}" for i in range(20))
     (base / "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv").write_text(
         "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv;CDV_Bleu_A_alteration_FE\n"
         " X en cm^-1; Y intensité (u.a)\n" + raman_proc_rows + "\n",
         encoding="utf-8",
+        newline="",
     )
 
     tvis_rows = "\r\n".join(f"{300 + i * 0.5:.3f}\t{10.98 + i}" for i in range(20))
@@ -71,12 +74,14 @@ def sample_dir(tmp_path_factory) -> pathlib.Path:
         "Scans to average: 1000\r\n"
         ">>>>>Begin Spectral Data<<<<<\r\n" + tvis_rows + "\r\n",
         encoding="utf-8",
+        newline="",
     )
 
     tnir_rows = "\r\n".join(f"{900 + i * 6:.3f}\t{45 + i * 0.1:.2f}" for i in range(20))
     (base / "Cluny_233_Blanc_A_TNIR__0__06.txt").write_text(
         "Data from Cluny_233_Blanc_A_TNIR__0__06.txt Node\r\n\r\n" + tnir_rows + "\r\n",
         encoding="utf-8",
+        newline="",
     )
 
     joint_rows = "\r\n".join(f"{2500 - i * 10:.4f}e+00;{0.15 + i * 0.01:.4f}" for i in range(20))
@@ -84,6 +89,7 @@ def sample_dir(tmp_path_factory) -> pathlib.Path:
         "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv;242_VA_Blanc_A\n"
         " X en nm; Y en %T\n" + joint_rows + "\r\n",
         encoding="utf-8",
+        newline="",
     )
     return base
 
@@ -101,5 +107,6 @@ def project(tmp_path) -> pathlib.Path:
         "# Calibration1: 0 0,0\r\n# Calibration2: 8 5,5\r\n# Calibration3: 15 10,0\r\n#\r\n"
         + "\r\n".join(str(i) for i in range(16)) + "\r\n",
         encoding="utf-8",
+        newline="",
     )
     return panel_dir
