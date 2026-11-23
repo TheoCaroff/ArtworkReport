@@ -1,17 +1,42 @@
-# ArtworkReport — socle de données
+# ArtworkReport
 
-Socle Python du logiciel de documentation, archivage et publication en
-science ouverte d'analyses scientifiques sur vitraux. Ce dépôt contient la
-**couche données** (étape 1 de la réalisation) : modèle JSON du panneau,
-référencement robuste des fichiers, profils de lecture et lecteurs
-génériques. L'interface graphique (PySide6) et l'export HTML (Plotly) sont
-des couches ultérieures.
+Logiciel Python multiplateforme (Windows, Linux, macOS) de documentation,
+archivage et publication en science ouverte des analyses scientifiques
+réalisées sur des vitraux (XRF, Raman, absorption optique, composition
+chimique, etc.).
+
+Le logiciel ne fait aucun traitement scientifique : il centralise,
+organise, visualise et publie des mesures réalisées et traitées
+avec d'autres logiciels.
+
+- **Panneaux et zones** : photographies avec zoom/déplacement, délimitation
+  manuelle de zones (polygones ou points) dans l'interface graphique,
+  identifiants permanents indépendants des noms, groupes et sous-groupes,
+  commentaires libres.
+- **Mesures** : association automatique (correspondance noms de fichiers ↔
+  noms de zones) avec correction manuelle, import par lot, métadonnées,
+  statut (brut / traité / interprété) et relations brut → traité.
+- **Fichiers intacts** : les fichiers scientifiques restent dans leurs
+  répertoires d'origine, jamais déplacés ni modifiés ; référencement
+  résilient (chemin relatif + fichier d'ancrage + SHA-256) et
+  relocalisation après renommage ou déplacement des dossiers.
+- **Profils de lecture** : formats CSV, TXT, MCA et textuels interprétés via
+  des profils YAML déclaratifs (encodages, séparateurs, décimales,
+  métadonnées, grandeurs et unités), sans modifier le code Python.
+- **Base JSON par panneau** : lisible par un humain, indépendante du
+  logiciel, sauvegarde atomique.
+- **Export HTML interactif autonome** (finalité principale, en préparation) :
+  photo + zones cliquables, spectres Plotly intégrés, tableaux,
+  téléchargement des fichiers de données d'origine — consultable dans un
+  navigateur sans installation, sans serveur ni connexion Internet.
 
 ## Installation
 
+Python ≥ 3.10 requis.
+
 ```bash
-pip install -e .[dev]
-python -m pytest tests
+pip install -e .[dev,gui]
+python -m pytest tests -q
 ```
 
 ## Organigramme
@@ -35,9 +60,13 @@ src/artworkreport/
 ├── readers/
 │   ├── generic.py              lecteur générique piloté par profil
 │   └── reader_factory.py       facade lecture (builtin + profils utilisateur)
-└── profiles/                   profils embarqués :
-    xrf_mca, xrf_processed (SHIFTED/RESAMPLED), raman_raw, raman_processed,
-    optical_raw_tvis, optical_raw_tnir, optical_processed_joint
+├── profiles/                   profils embarqués :
+│   xrf_mca, xrf_processed (SHIFTED/RESAMPLED), raman_raw, raman_processed,
+│   optical_raw_tvis, optical_raw_tnir, optical_processed_joint
+└── gui/                        interface PySide6 (extra [gui])
+    ├── photo_viewer.py         visionneuse zoom/pan, tracé de zones
+    ├── zone_panel.py           propriétés de zone et mesures associées
+    └── main_window.py          fenêtre principale (menus Fichier/Zone/Outils)
 ```
 
 ## Garanties
