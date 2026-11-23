@@ -1,0 +1,202 @@
+"""Batch import: scan scientific data directories, classify files with the
+reading profiles, propose zone associations and raw->processed derivations,
+then apply confirmed proposals. Nothing is attached silently."""
+
+from __future__ import annotations
+
+import dataclasses
+import pathlib
+
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.services.association import match_zone, normalize, suggest_derivation
+from artworkreport.services.panel_service import add_measurement
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
+SKIP_EXTENSIONS = {
+    ".yaml", ".yml", ".json", ".bak", ".tmp", ".py", ".md", ".pdf", ".zip"
+}
+SKIP_PREFIXES = (".",)
+
+
+@dataclasses.dataclass
+class FileProposal:
+    path: pathlib.Path
+    profile_key: str
+    profile_id: str
+    status: str
+    representation: str
+    zone: object | None
+    zone_candidates: list
+    raw_candidates: list[str]
+
+    @property
+    def filename(self) -> str:
+        return self.path.name
+
+
+def _should_skip(path: pathlib.Path) -> bool:
+    if not path.is_file():
+        return True
+    if path.name.startswith(SKIP_PREFIXES):
+        return True
+    if path.suffix.lower() in SKIP_EXTENSIONS:
+        return True
+    return False
+
+
+def scan_files(
+    panel,
+    panel_dir,
+    search_dirs,
+    factory: ReaderFactory,
+) -> tuple[list[FileProposal], list[str]]:
+    """Classify every data file under ``search_dirs`` and propose a zone.
+
+    Returns ``(proposals, unrecognized)``. Files with no matching profile,
+    images, anchors and profile/config files are reported as unrecognized,
+    never attached.
+    """
+    proposals: list[FileProposal] = []
+    unrecognized: list[str] = []
+
+    for root in search_dirs:
+        root = pathlib.Path(root)
+        if root.is_file():
+            candidates = [root]
+        else:
+            candidates = sorted(
+                p for p in root.rglob("*") if not _should_skip(p)
+            )
+        for path in candidates:
+            if _should_skip(path):
+                continue
+            profile = factory.classify(path)
+            if profile is None:
+                unrecognized.append(path.name)
+                continue
+            zone, zone_candidates = match_zone(path.name, panel.zones)
+            proposals.append(
+                FileProposal(
+                    path=path,
+                    profile_key=profile.key,
+                    profile_id=profile.id,
+                    status=profile.raw.get("status", "raw"),
+                    representation=profile.raw.get("representation", "spectrum"),
+                    zone=zone,
+                    zone_candidates=list(zone_candidates),
+                    raw_candidates=[],
+                )
+            )
+    return proposals, unrecognized
+
+
+def proposal_raw_candidates(panel, proposal: FileProposal) -> list[str]:
+    """Raw measurement ids that could be the parent of a processed proposal,
+    using the file naming (same zone, same technique family)."""
+    if proposal.status != "processed":
+        return []
+    zone_id = proposal.zone.id if proposal.zone is not None else ""
+    family = {"xrf_processed": "xrf", "xrf_mca": "xrf"}
+    own = family.get(proposal.profile_id, proposal.profile_id.replace("_processed", ""))
+    result = []
+    for measurement in panel.measurements:
+        if measurement.status != "raw" or measurement.type != own:
+            continue
+        if zone_id and measurement.zone_id and measurement.zone_id != zone_id:
+            continue
+        raw_norm = normalize(measurement.source_file.filename)
+        processed_norm = normalize(proposal.path.name)
+        if raw_norm and processed_norm.startswith(raw_norm):
+            result.append(measurement.id)
+    return result
+
+
+def apply_proposal(
+    panel,
+    proposal: FileProposal,
+    panel_dir,
+    factory: ReaderFactory,
+    zone_id: str | None = None,
+    measure_type: str | None = None,
+    derived_from_id: str | None = None,
+    dataset_index: int = 0,
+    notes: str = "",
+):
+    """Attach a proposal to a zone and create its measurement.
+
+    ``zone_id`` defaults to the proposed zone (auto association); pass an
+    explicit value (or ``""``) to correct it manually. Automatic derivation
+    is applied only when unique and comes from the file metadata
+    (``original_file`` for XRF) or the naming rule.
+    """
+    chosen = zone_id if zone_id is not None else (proposal.zone.id if proposal.zone else "")
+    if chosen is None or chosen == "":
+        raise ValueError(
+            f"No zone for {proposal.filename}: confirm manually or correct the association"
+        )
+    measurement = add_measurement(
+        panel, proposal.path, chosen, factory, panel_dir,
+        measure_type=measure_type, notes=notes,
+    )
+    if dataset_index:
+        measurement.dataset_index = dataset_index
+
+    parents = [derived_from_id] if derived_from_id else suggest_derivation(measurement, panel)
+    if len(parents) == 1:
+        parent = panel.measurement(parents[0])
+        if parent is not None and parent.id != measurement.id:
+            measurement.derived_from = {
+                "measurement_id": parent.id,
+                "description": "automatic (source file declared in metadata)"
+                if measurement.metadata.get("original_file")
+                else "automatic (naming rule)",
+            }
+    return measurement
+
+
+def import_all(
+    panel,
+    panel_dir,
+    search_dirs,
+    factory: ReaderFactory,
+    zone_overrides: dict[str, str] | None = None,
+    skip_filenames: set[str] | None = None,
+) -> dict:
+    """Scan, import every unambiguous proposal honoring manual overrides,
+    and return a report.
+
+    ``zone_overrides`` maps a file name to a zone id (manual corrections).
+    ``skip_filenames`` excludes files from import this run.
+    """
+    overrides = zone_overrides or {}
+    skips = skip_filenames or set()
+    proposals, unrecognized = scan_files(panel, panel_dir, search_dirs, factory)
+    imported, needs_manual, derivation_links, skipped = [], [], [], []
+
+    for proposal in proposals:
+        if proposal.filename in skips:
+            skipped.append(proposal.filename)
+            continue
+        override = overrides.get(proposal.filename)
+        try:
+            measurement = apply_proposal(panel, proposal, panel_dir, factory, zone_id=override)
+        except ValueError as error:
+            needs_manual.append({"file": proposal.filename, "reason": str(error)})
+            continue
+        if measurement.derived_from:
+            derivation_links.append(
+                {
+                    "measurement": measurement.id,
+                    "file": proposal.filename,
+                    "derived_from": measurement.derived_from["measurement_id"],
+                }
+            )
+        imported.append(proposal.filename)
+
+    return {
+        "imported": imported,
+        "needs_manual": needs_manual,
+        "derivation_links": derivation_links,
+        "skipped": skipped,
+        "unrecognized": unrecognized,
+    }

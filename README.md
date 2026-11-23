@@ -29,6 +29,7 @@ src/artworkreport/
 ├── services/
 │   ├── file_integrity.py       SHA-256, anchors .artworkreport-anchor-*, relocalisation
 │   ├── association.py          matching zones ↔ fichiers, dérivations brut→traité
+│   ├── batch_import.py         import par lot : scan, propositions, validation, dérivation
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML
 ├── readers/
@@ -68,6 +69,22 @@ panel_repository.save(panel, "Cluny_233.panel.json")
 
 # après un déménagement des dossiers :
 print(file_integrity.relocation_report(panel, dir_du_projet, ["/disque_externe"]))
+```
+
+## Import par lot
+
+```python
+from artworkreport.services import batch_import
+
+report = batch_import.import_all(panel, dir_du_projet, ["/labo"], factory)
+# report: importés (association auto confirmée), needs_manual (ambigus),
+# derivation_links (brut → traité posés automatiquement), unrecognized
+
+# correction manuelle ponctuelle : nom de fichier → identifiant de zone
+batch_import.import_all(
+    panel, dir_du_projet, ["/labo"], factory,
+    zone_overrides={"Bleu_1.Raman.txt": zone.id},
+)
 ```
 
 ## Profils utilisateur
