@@ -1,0 +1,224 @@
+"""Data model of a panel (v1, ``schema_version = 1``).
+
+English keys are used everywhere in the stored JSON; free text (names,
+comments) stays in the user's language. Identifiers are permanent,
+names are editable at will.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import Any
+
+from specsafe.errors import RepositoryError
+from specsafe.ids import new_id
+from specsafe.model.file_ref import FileRef
+
+SCHEMA_VERSION = 1
+
+
+@dataclasses.dataclass
+class Photo:
+    id: str
+    file: FileRef
+    role: str = "main"  # "main" | "detail"
+    scale_px_per_mm: float | None = None
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("ph")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "file": self.file.to_dict(),
+            "role": self.role,
+            "scale_px_per_mm": self.scale_px_per_mm,
+            "notes": self.notes,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Photo":
+        return cls(
+            id=data["id"],
+            file=FileRef.from_dict(data["file"]),
+            role=data.get("role", "main"),
+            scale_px_per_mm=data.get("scale_px_per_mm"),
+            notes=data.get("notes", ""),
+        )
+
+
+@dataclasses.dataclass
+class Zone:
+    id: str
+    name: str
+    color_group: str = ""
+    color_subgroup: str = ""
+    shape: str = "polygon"  # "polygon" | "point"
+    coordinates: dict[str, list[float]] = dataclasses.field(
+        default_factory=lambda: {"x": [], "y": []}
+    )
+    photo_id: str = ""
+    notes: str = ""
+    custom_variables: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("z")
+
+    def to_dict(self) -> dict[str, Any]:
+        return dataclasses.asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Zone":
+        known = {f.name for f in dataclasses.fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+
+@dataclasses.dataclass
+class Measurement:
+    id: str
+    zone_id: str
+    type: str
+    status: str  # "raw" | "processed" | "interpreted"
+    source_file: FileRef
+    dataset_index: int = 0
+    profile: str = ""  # "<profile_id>@<version>"
+    quantities: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
+    metadata: dict[str, Any] = dataclasses.field(default_factory=dict)
+    derived_from: dict[str, str] = dataclasses.field(default_factory=dict)
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("m")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "zone_id": self.zone_id,
+            "type": self.type,
+            "status": self.status,
+            "source": {"file": self.source_file.to_dict(), "dataset_index": self.dataset_index},
+            "profile": self.profile,
+            "quantities": self.quantities,
+            "metadata": self.metadata,
+            "derived_from": self.derived_from,
+            "notes": self.notes,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Measurement":
+        source = data.get("source", {})
+        return cls(
+            id=data["id"],
+            zone_id=data.get("zone_id", ""),
+            type=data["type"],
+            status=data.get("status", "raw"),
+            source_file=FileRef.from_dict(source.get("file", {})),
+            dataset_index=source.get("dataset_index", 0),
+            profile=data.get("profile", ""),
+            quantities=data.get("quantities", {}),
+            metadata=data.get("metadata", {}),
+            derived_from=data.get("derived_from", {}),
+            notes=data.get("notes", ""),
+        )
+
+
+@dataclasses.dataclass
+class DataRoot:
+    """Declared root directory of scientific data, anchored on disk."""
+
+    id: str
+    file: FileRef  # reference to the anchor file itself
+    anchor_filename: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("r")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "file": self.file.to_dict(), "anchor_filename": self.anchor_filename}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "DataRoot":
+        return cls(
+            id=data["id"],
+            file=FileRef.from_dict(data.get("file", {})),
+            anchor_filename=data.get("anchor_filename", ""),
+        )
+
+
+@dataclasses.dataclass
+class Panel:
+    id: str = ""
+    name: str = ""
+    building: str = ""
+    location: str = ""
+    notes: str = ""
+    created: str = ""
+    modified: str = ""
+    main_photo_id: str | None = None
+    photos: list[Photo] = dataclasses.field(default_factory=list)
+    zones: list[Zone] = dataclasses.field(default_factory=list)
+    measurements: list[Measurement] = dataclasses.field(default_factory=list)
+    data_roots: list[DataRoot] = dataclasses.field(default_factory=list)
+    read_profiles: dict[str, str] = dataclasses.field(default_factory=dict)
+    audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("p")
+
+    def zone(self, zone_id: str) -> Zone | None:
+        return next((z for z in self.zones if z.id == zone_id), None)
+
+    def measurement(self, measurement_id: str) -> Measurement | None:
+        return next((m for m in self.measurements if m.id == measurement_id), None)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "panel": {
+                "id": self.id,
+                "name": self.name,
+                "building": self.building,
+                "location": self.location,
+                "notes": self.notes,
+                "created": self.created,
+                "modified": self.modified,
+                "main_photo_id": self.main_photo_id,
+            },
+            "photos": [p.to_dict() for p in self.photos],
+            "zones": [z.to_dict() for z in self.zones],
+            "measurements": [m.to_dict() for m in self.measurements],
+            "data_roots": [r.to_dict() for r in self.data_roots],
+            "read_profiles": dict(self.read_profiles),
+            "audit_log": list(self.audit_log),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Panel":
+        version = data.get("schema_version")
+        if version is not None and int(version) != SCHEMA_VERSION:
+            raise RepositoryError(
+                f"Unsupported schema version {version!r} (expected {SCHEMA_VERSION})"
+            )
+        meta = data.get("panel", {})
+        return cls(
+            id=meta.get("id", ""),
+            name=meta.get("name", ""),
+            building=meta.get("building", ""),
+            location=meta.get("location", ""),
+            notes=meta.get("notes", ""),
+            created=meta.get("created", ""),
+            modified=meta.get("modified", ""),
+            main_photo_id=meta.get("main_photo_id"),
+            photos=[Photo.from_dict(p) for p in data.get("photos", [])],
+            zones=[Zone.from_dict(z) for z in data.get("zones", [])],
+            measurements=[Measurement.from_dict(m) for m in data.get("measurements", [])],
+            data_roots=[DataRoot.from_dict(r) for r in data.get("data_roots", [])],
+            read_profiles=data.get("read_profiles", {}),
+            audit_log=list(data.get("audit_log", [])),
+        )

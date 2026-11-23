@@ -1,0 +1,74 @@
+import json
+
+import pytest
+
+from specsafe.model.file_ref import FileRef
+from specsafe.persistence import panel_repository
+from specsafe.services.panel_service import (
+    add_measurement,
+    add_photo,
+    add_zone,
+    create_panel,
+    register_data_root,
+)
+from specsafe.readers.reader_factory import ReaderFactory
+
+
+def _build(project):
+    panel = create_panel("CDV", building="Abbatiale", location="Cluny")
+    photo = add_photo(panel, project / "photos" / "panneau.jpg", project)
+    zone = add_zone(panel, "CDV_Bleu_A", "Bleu", "Bleu clair", photo_id=photo.id)
+    register_data_root(panel, project / "science" / "XRF", project)
+    measurement = add_measurement(
+        panel,
+        project / "science" / "XRF" / "CDV_Bleu_A-xrf.mca",
+        zone.id,
+        ReaderFactory(),
+        project,
+    )
+    return panel, photo, zone, measurement
+
+
+def test_roundtrip_preserves_ids_and_data(project, tmp_path):
+    panel, photo, zone, measurement = _build(project)
+    target = project / "CDV.panel.json"
+    panel_repository.save(panel, target)
+
+    reloaded = panel_repository.load(target)
+    assert reloaded.id == panel.id
+    assert reloaded.zones[0].id == zone.id
+    assert reloaded.measurements[0].id == measurement.id
+    assert reloaded.main_photo_id == photo.id
+    assert reloaded.data_roots[0].anchor_filename.startswith(".specsafe-anchor-")
+
+    text = target.read_text(encoding="utf-8")
+    assert '"schema_version": 1' in text
+    json.loads(text)
+
+
+def test_backup_created_on_second_save(project):
+    panel, *_ = _build(project)
+    target = project / "CDV.panel.json"
+    panel_repository.save(panel, target)
+    panel.name = "CDV v2"
+    panel_repository.save(panel, target)
+    backup = target.with_name(target.name + ".bak")
+    assert backup.exists()
+    assert json.loads(backup.read_text(encoding="utf-8"))["panel"]["name"] == "CDV"
+    assert json.loads(target.read_text(encoding="utf-8"))["panel"]["name"] == "CDV v2"
+
+
+def test_schemas_rejects_bad_zone_id(project):
+    panel, *_ = _build(project)
+    target = project / "bad.panel.json"
+    document = panel.to_dict()
+    document["zones"][0]["id"] = "not-a-valid-id"
+    with pytest.raises(Exception):
+        panel_repository.validate_document(document)
+
+
+def test_photo_file_ref_pointing_inside_project(project):
+    panel, photo, *_ = _build(project)
+    assert photo.file.relative.startswith("photos/")
+    assert photo.file.filename == "panneau.jpg"
+    assert len(photo.file.sha256) == 64

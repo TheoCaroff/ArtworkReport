@@ -1,0 +1,23 @@
+# Raw XRF spectrum in MCA syntax: '#' header block (French decimal commas),
+# then one counts value per line (channels implicit 0..N-1). The energy axis
+# is reconstructed from Calibration1/2/3 points.
+profile:
+  id: xrf_mca
+  version: "1.0"
+  recognition:
+    first_line_startswith: "#"
+    filename_contains_none: ["SHIFTED", "RESAMPLED"]
+  metadata:
+    mode: hash_kv
+    decimal: ","
+  data:
+    header_mode: hash
+    columns: 1
+    decimal: "."
+    channel_axis: true
+    energy_calibration_from_metadata: true
+  quantities:
+    x: {kind: energy, unit: keV}
+    y: {kind: counts, unit: counts}
+  representation: spectrum
+  status: raw

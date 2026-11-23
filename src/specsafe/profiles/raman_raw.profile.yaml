@@ -1,0 +1,26 @@
+# Raw Raman spectrum from the processing spreadsheet export: no header at
+# all, two tab-separated columns (Raman shift cm^-1, intensity). The laser
+# power (mW) can be recovered from the filename, e.g. "300mW".
+profile:
+  id: raman_raw
+  version: "1.0"
+  recognition:
+    required_columns: 2
+    extension: [".txt"]
+    filename_contains_none: ["SHIFTED", "RESAMPLED"]
+  metadata:
+    mode: none
+    from_filename:
+      laser_power_mw:
+        regex: "([0-9]+(?:[.,][0-9]+)?)\\s*mW"
+        numeric: true
+  data:
+    header_mode: first_numeric
+    required_columns: 2
+    delimiter: auto
+    decimal: "."
+  quantities:
+    x: {kind: raman_shift, unit: cm^-1}
+    y: {kind: intensity, unit: counts}
+  representation: spectrum
+  status: raw

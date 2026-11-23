@@ -1,0 +1,33 @@
+# Processed XRF spectrum derived from an MCA file: integer channel shift
+# (SHIFTED) or linear energy resampling (RESAMPLED) onto a common energy
+# grid. Same single-column layout as xrf_mca; the original raw file is
+# named in the header ("# Original File: ...").
+profile:
+  id: xrf_processed
+  version: "1.0"
+  recognition:
+    first_line_startswith: "#"
+    filename_contains_any: ["SHIFTED", "RESAMPLED"]
+  metadata:
+    mode: hash_kv
+    decimal: ","
+    processing_kind_tokens:
+      SHIFTED: integer_channel_shift
+      RESAMPLED: energy_resampling_linear
+    flags:
+      poisson_independent:
+        condition: header_line_contains
+        value: "NOT POISSON INDEPENDENT"
+        flag_value: false
+  data:
+    header_mode: hash
+    columns: 1
+    decimal: "."
+    channel_axis: true
+    energy_calibration_from_metadata: true
+    expected_rows_from_metadata: mca_channels
+  quantities:
+    x: {kind: energy, unit: keV}
+    y: {kind: counts, unit: counts}
+  representation: spectrum
+  status: processed

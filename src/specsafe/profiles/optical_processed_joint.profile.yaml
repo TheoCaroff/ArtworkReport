@@ -1,0 +1,23 @@
+# Processed optical spectrum joining TVIS + TNIR ranges ("jointNIR"): two
+# header lines ("X en nm; Y en %T"), semicolon-separated data, possibly in
+# descending wavelength order (kept as-is, never reordered silently).
+profile:
+  id: optical_processed_joint
+  version: "1.0"
+  recognition:
+    extension: [".csv"]
+    filename_contains_any: ["JOINTNIR"]
+  metadata:
+    mode: none
+  data:
+    header_mode: lines
+    value: 2
+    delimiter: auto
+    decimal: "."
+    units_from_header: true
+    descending_x_allowed: true
+  quantities:
+    x: {kind: wavelength, unit: nm}
+    y: {kind: transmittance, unit: "%T"}
+  representation: spectrum
+  status: processed

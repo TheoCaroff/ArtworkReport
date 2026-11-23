@@ -1,0 +1,149 @@
+"""Panel management service: creation of panels, zones, measurements and
+data roots, with permanent identifiers and automatic anchor files."""
+
+from __future__ import annotations
+
+import pathlib
+
+from specsafe.services import file_integrity
+from specsafe.ids import new_id
+from specsafe.model.file_ref import FileRef
+from specsafe.model.panel import DataRoot, Measurement, Panel, Photo, Zone
+from specsafe.readers.reader_factory import ReaderFactory
+from specsafe.services.file_integrity import now_iso
+
+
+def create_panel(name: str, building: str = "", location: str = "", notes: str = "") -> Panel:
+    panel = Panel(name=name, building=building, location=location, notes=notes)
+    record(panel, f"panel created {name}")
+    return panel
+
+
+def set_main_photo(panel: Panel, photo_id: str) -> None:
+    if not any(photo.id == photo_id for photo in panel.photos):
+        raise ValueError(f"Unknown photo {photo_id!r}")
+    panel.main_photo_id = photo_id
+    record(panel, f"main photo set to {photo_id}")
+
+
+def add_photo(panel: Panel, image_path, panel_dir, role: str = "main") -> Photo:
+    photo = Photo(
+        id=new_id("ph"),
+        file=file_integrity.make_file_ref(image_path, panel_dir),
+        role=role,
+    )
+    panel.photos.append(photo)
+    if role == "main" and panel.main_photo_id is None:
+        panel.main_photo_id = photo.id
+    record(panel, f"photo added {photo.file.filename}")
+    return photo
+
+
+def add_zone(
+    panel: Panel, name: str, color_group: str = "", color_subgroup: str = "",
+    shape: str = "polygon", coordinates=None, photo_id: str = "", notes: str = "",
+) -> Zone:
+    zone = Zone(
+        id=new_id("z"),
+        name=name,
+        color_group=color_group,
+        color_subgroup=color_subgroup,
+        shape=shape,
+        coordinates=coordinates or {"x": [], "y": []},
+        photo_id=photo_id,
+        notes=notes,
+    )
+    panel.zones.append(zone)
+    record(panel, f"zone created {name} ({zone.id})")
+    return zone
+
+
+def rename_zone(panel: Panel, zone_id: str, new_name: str) -> None:
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    old = zone.name
+    zone.name = new_name
+    record(panel, f"zone {zone_id} renamed {old!r} -> {new_name!r}")
+
+
+def register_data_root(panel: Panel, directory, panel_dir) -> DataRoot:
+    """Declare a scientific-data directory and drop an anchor file in it."""
+    anchor = file_integrity.create_anchor(directory)
+    resolved_dir = pathlib.Path(directory).resolve()
+    panel_root = pathlib.Path(panel_dir).resolve()
+    subpath = ""
+    try:
+        subpath = resolved_dir.relative_to(panel_root).as_posix()
+    except ValueError:
+        subpath = ""
+    ref = file_integrity.make_file_ref(anchor, panel_dir)
+    ref.subpath_from_root = subpath
+    root = DataRoot(id=new_id("r"), file=ref)
+    root.anchor_filename = anchor.name
+    panel.data_roots.append(root)
+    record(panel, f"data root declared {directory}")
+    return root
+
+
+def add_measurement(
+    panel: Panel, file_path, zone_id: str, factory: ReaderFactory, panel_dir,
+    measure_type: str | None = None, notes: str = "",
+) -> Measurement:
+    dataset = factory.read(file_path)
+    profile = factory.profiles[dataset.profile_key]
+    measurement = Measurement(
+        id=new_id("m"),
+        zone_id=zone_id,
+        type=measure_type or _default_type(profile.id),
+        status=profile.raw.get("status", "raw"),
+        source_file=file_integrity.make_file_ref(file_path, panel_dir),
+        profile=dataset.profile_key,
+        quantities=dataset.quantities,
+        metadata=dataset.metadata,
+        notes=notes,
+    )
+    if dataset.warnings:
+        measurement.metadata["reader_warnings"] = dataset.warnings
+    file_integrity.attach_to_root(measurement.source_file, file_path, panel, panel_dir)
+    panel.read_profiles.setdefault(dataset.profile_key, dataset.profile_key)
+    panel.measurements.append(measurement)
+    record(panel, f"measurement {measurement.source_file.filename} -> zone {zone_id}")
+    return measurement
+
+
+def resolve_measurement(panel: Panel, measurement_id: str, panel_dir, search_dirs):
+    """Relocate one measurement's source file (anchors + SHA-256), then update."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    path, state = file_integrity.resolve_ref(
+        measurement.source_file, panel_dir, search_dirs, panel.data_roots
+    )
+    if state == FileRef.RESOLVED and path is not None:
+        file_integrity.update_ref_from_path(measurement.source_file, path, panel_dir, panel)
+        record(panel, f"resolved {measurement.source_file.filename}")
+        return path
+    measurement.source_file.resolve_state = state
+    return None
+
+
+def record(panel: Panel, action: str, extra=None) -> None:
+    entry = {"date": now_iso(), "action": action}
+    if extra:
+        entry.update(extra)
+    panel.audit_log.append(entry)
+    panel.modified = now_iso()
+
+
+def _default_type(profile_id: str) -> str:
+    mapping = {
+        "xrf_mca": "xrf",
+        "xrf_processed": "xrf",
+        "raman_raw": "raman",
+        "raman_processed": "raman",
+        "optical_raw_tvis": "optical_uvvis",
+        "optical_raw_tnir": "optical_nir",
+        "optical_processed_joint": "optical_combined",
+    }
+    return mapping.get(profile_id, "other")

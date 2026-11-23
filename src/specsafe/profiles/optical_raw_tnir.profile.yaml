@@ -1,0 +1,24 @@
+# Raw optical near-infrared spectrum (TNIR): minimal one-line header
+# ("Data from ..."), then two tab-separated columns (wavelength nm,
+# transmittance %T).
+profile:
+  id: optical_raw_tnir
+  version: "1.0"
+  recognition:
+    required_columns: 2
+    first_line_startswith: "Data from"
+    filename_contains_any: ["TNIR"]
+  metadata:
+    mode: kv
+    decimal: "."
+  data:
+    header_mode: sentinel_or_numeric
+    sentinel: ">>>>>Begin Spectral Data<<<<<"
+    required_columns: 2
+    delimiter: auto
+    decimal: "."
+  quantities:
+    x: {kind: wavelength, unit: nm}
+    y: {kind: transmittance, unit: "%T"}
+  representation: spectrum
+  status: raw

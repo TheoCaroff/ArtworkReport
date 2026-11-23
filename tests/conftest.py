@@ -1,0 +1,105 @@
+"""Shared fixtures: small sample files reproducing the real analysed formats."""
+
+from __future__ import annotations
+
+import pathlib
+
+import pytest
+
+
+@pytest.fixture(scope="session")
+def sample_dir(tmp_path_factory) -> pathlib.Path:
+    base = tmp_path_factory.mktemp("samples")
+
+    mca_lines = [
+        "# 233-Cluny-Blanc_C-20-200-300s-He",
+        "# 4/3/2026 4:30:47 PM",
+        "# SN3043",
+        "# Fluorescence beam: 63,5",
+        "# Incident beam angle: 68",
+        "# Tube Anode:  Rh",
+        "# Tube Voltage: 20",
+        "# Tube Current: 200",
+        "# Measurement time: 300000",
+        "# Live time: 288,829",
+        "# MCA Channels: 64",
+        "# Calibration1: 0 0,0",
+        "# Calibration2: 32 11,25",
+        "# Calibration3: 63 22,5",
+        "#",
+    ] + [f"{i * 3}." if i % 5 == 0 else str(i * 3) for i in range(64)]
+    (base / "233-Cluny-Blanc_C-20-200-300s-He.mca").write_text(
+        "\r\n".join(mca_lines) + "\r\n", encoding="utf-8"
+    )
+
+    xrf_lines = [
+        "# 13e-StUrb-Bleu01-20-200-300s-He3_spectrum_SHIFTED_LINEAR",
+        "# Created: 11/07/2026 04:57:24 PM",
+        "# RAW COUNTS - INTEGER CHANNEL SHIFT - NO INTERPOLATION",
+        "# Integer source shift d: +41 (out[j] = source[j+d])",
+        "# Alignment RMS: 147.044 eV",
+        "# Original File: 13e-StUrb-Bleu01-20-200-300s-He3_spectrum.mca",
+        "# MCA Channels: 64",
+        "# Live Time: 289.831",
+        "# Calibration1: 0 0,000000000000",
+        "# Calibration2: 32 11,250000000000",
+        "# Calibration3: 63 22,500000000000",
+        "#",
+    ] + [str(i * 7) for i in range(64)]
+    (base / "13e-StUrb-Bleu01-20-200-300s-He3_spectrum_SHIFTED_LINEAR.txt").write_text(
+        "\r\n".join(xrf_lines) + "\r\n", encoding="utf-8"
+    )
+
+    raman_rows = "\n".join(f"{100.0 + i * 1.5:.6f}\t{1000 - i * 7}" for i in range(20))
+    (base / "CDV_Bleu_A_FE_300mW.txt").write_text(raman_rows + "\n", encoding="utf-8")
+
+    raman_proc_rows = "\n".join(f"{5.0 + i * 0.25:.4f}e+02\t{-i * 1e-4:.4e}" for i in range(20))
+    (base / "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv").write_text(
+        "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv;CDV_Bleu_A_alteration_FE\n"
+        " X en cm^-1; Y intensité (u.a)\n" + raman_proc_rows + "\n",
+        encoding="utf-8",
+    )
+
+    tvis_rows = "\r\n".join(f"{300 + i * 0.5:.3f}\t{10.98 + i}" for i in range(20))
+    (base / "Cluny_233_Blanc_A_TVIS__0__06.txt").write_text(
+        "Data from Cluny_233_Blanc_A_TVIS__0__06.txt Node\r\n"
+        "\r\n"
+        "Date: Fri Apr 03 10:15:00 CEST 2026\r\n"
+        "User: Mesure\r\n"
+        "Spectrometer: HR+C2916\r\n"
+        "Integration Time (sec): 9.220000E-3\r\n"
+        "Scans to average: 1000\r\n"
+        ">>>>>Begin Spectral Data<<<<<\r\n" + tvis_rows + "\r\n",
+        encoding="utf-8",
+    )
+
+    tnir_rows = "\r\n".join(f"{900 + i * 6:.3f}\t{45 + i * 0.1:.2f}" for i in range(20))
+    (base / "Cluny_233_Blanc_A_TNIR__0__06.txt").write_text(
+        "Data from Cluny_233_Blanc_A_TNIR__0__06.txt Node\r\n\r\n" + tnir_rows + "\r\n",
+        encoding="utf-8",
+    )
+
+    joint_rows = "\r\n".join(f"{2500 - i * 10:.4f}e+00;{0.15 + i * 0.01:.4f}" for i in range(20))
+    (base / "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv").write_text(
+        "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv;242_VA_Blanc_A\n"
+        " X en nm; Y en %T\n" + joint_rows + "\r\n",
+        encoding="utf-8",
+    )
+    return base
+
+
+@pytest.fixture()
+def project(tmp_path) -> pathlib.Path:
+    """A minimal panel project: panel dir with photos, an anchored XRF dir."""
+    panel_dir = tmp_path / "projet"
+    (panel_dir / "photos").mkdir(parents=True)
+    (panel_dir / "photos" / "panneau.jpg").write_bytes(b"\xff\xd8fakejpg")
+    xrf_dir = panel_dir / "science" / "XRF"
+    xrf_dir.mkdir(parents=True)
+    (xrf_dir / "CDV_Bleu_A-xrf.mca").write_text(
+        "# CDV_Bleu_A-xrf\r\n# MCA Channels: 16\r\n# Live time: 100,5\r\n"
+        "# Calibration1: 0 0,0\r\n# Calibration2: 8 5,5\r\n# Calibration3: 15 10,0\r\n#\r\n"
+        + "\r\n".join(str(i) for i in range(16)) + "\r\n",
+        encoding="utf-8",
+    )
+    return panel_dir

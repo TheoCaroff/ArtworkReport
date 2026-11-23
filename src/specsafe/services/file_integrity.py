@@ -1,0 +1,229 @@
+"""File integrity service: SHA-256 fingerprints, anchor files, resolution,
+relocation.
+
+Anchor files (``.specsafe-anchor-<id>``) are dropped inside measurement
+directories and travel with them when the directory is renamed or moved.
+The anchor filename contains a unique identifier, so the new location of a
+moved data root is recovered by filename match, then files inside it are
+resolved by their subpath and finally confirmed by SHA-256.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import os
+import pathlib
+import uuid
+
+from specsafe.model.file_ref import FileRef
+
+ANCHOR_PREFIX = ".specsafe-anchor-"
+ROOT_PREFIX = ".specsafe-root-"
+_CHUNK = 1024 * 1024
+
+
+def now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def sha256_of(path: str | os.PathLike[str]) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while chunk := fh.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fingerprint(path: str | os.PathLike[str]) -> dict:
+    stat = os.stat(path)
+    return {
+        "sha256": sha256_of(path),
+        "byte_size": stat.st_size,
+        "mtime": datetime.datetime.fromtimestamp(
+            stat.st_mtime, datetime.timezone.utc
+        ).isoformat(timespec="seconds"),
+    }
+
+
+def create_anchor(directory: str | os.PathLike[str], kind: str = "anchor") -> pathlib.Path:
+    """Create an anchor file in ``directory`` (idempotent) and return its path."""
+    directory = pathlib.Path(directory)
+    prefix = ROOT_PREFIX if kind == "root" else ANCHOR_PREFIX
+    existing = sorted(directory.glob(prefix + "*"))
+    if existing:
+        return existing[0]
+    anchor = directory / f"{prefix}{uuid.uuid4().hex[:12]}"
+    anchor.write_text(
+        json.dumps({"id": anchor.name, "created": now_iso()}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return anchor
+
+
+def scan_anchors(search_dirs, prefix: str = ANCHOR_PREFIX):
+    """Find anchor files under the given roots.
+
+    Returns a list of ``(anchor_path, anchor_filename, directory)``.
+    """
+    found = []
+    for root in search_dirs:
+        root = pathlib.Path(root)
+        if not root.exists():
+            continue
+        for anchor in root.rglob(prefix + "*"):
+            if anchor.is_file():
+                found.append((anchor, anchor.name, anchor.parent))
+    return found
+
+
+def make_file_ref(path: str | os.PathLike[str], panel_dir: str | os.PathLike[str]) -> FileRef:
+    path = pathlib.Path(path)
+    panel_dir = pathlib.Path(panel_dir).resolve()
+    resolved = path.resolve()
+    try:
+        relative = resolved.relative_to(panel_dir).as_posix()
+    except ValueError:
+        relative = os.path.relpath(resolved, panel_dir).replace(os.sep, "/")
+    info = fingerprint(resolved)
+    return FileRef(
+        relative=relative,
+        filename=path.name,
+        sha256=info["sha256"],
+        byte_size=info["byte_size"],
+        mtime=info["mtime"],
+        resolve_state=FileRef.RESOLVED,
+        last_resolved=now_iso(),
+    )
+
+
+def attach_to_root(ref: FileRef, path, panel, panel_dir) -> None:
+    """Link ``ref`` to the declared data root containing ``path``, if any."""
+    resolved = pathlib.Path(path).resolve()
+    for root in panel.data_roots:
+        root_dir = (pathlib.Path(panel_dir) / root.file.relative).parent.resolve()
+        try:
+            sub = resolved.relative_to(root_dir)
+        except ValueError:
+            continue
+        ref.root_id = root.id
+        ref.subpath_from_root = sub.parent.as_posix() if sub.parent != pathlib.Path(".") else ""
+        return
+
+
+def _matches(path: pathlib.Path, sha: str) -> bool:
+    try:
+        return sha256_of(path) == sha
+    except OSError:
+        return False
+
+
+def resolve_ref(
+    ref: FileRef,
+    panel_dir: str | os.PathLike[str],
+    search_dirs=(),
+    data_roots=(),
+) -> tuple[pathlib.Path | None, str]:
+    """Locate the file described by ``ref``.
+
+    Resolution order:
+    1. path relative to the panel (SHA-256 must match),
+    2. declared data root relocated via its anchor filename,
+    3. filename search inside every anchored directory (SHA-256 must match),
+    4. filename search across all ``search_dirs`` (SHA-256 must match).
+
+    Returns ``(path|None, state)``; state is ``resolved``, ``needs_relocation``
+    or ``changed`` (name matched but content differs).
+    """
+    panel_dir = pathlib.Path(panel_dir)
+
+    candidate = panel_dir / ref.relative
+    if candidate.is_file():
+        if _matches(candidate, ref.sha256):
+            return candidate, FileRef.RESOLVED
+        return None, "changed"
+
+    if ref.root_id:
+        root = next((r for r in data_roots if r.id == ref.root_id), None)
+        if root is not None and root.anchor_filename:
+            for anchor_path, name, directory in scan_anchors(search_dirs):
+                if name == root.anchor_filename:
+                    candidate = directory / ref.subpath_from_root / ref.filename
+                    if candidate.is_file() and _matches(candidate, ref.sha256):
+                        return candidate, FileRef.RESOLVED
+
+    for _, _, directory in scan_anchors(search_dirs):
+        for candidate in pathlib.Path(directory).rglob(ref.filename):
+            if candidate.is_file() and _matches(candidate, ref.sha256):
+                return candidate, FileRef.RESOLVED
+
+    for root in search_dirs:
+        root = pathlib.Path(root)
+        if root.is_dir():
+            for candidate in root.rglob(ref.filename):
+                if candidate.is_file() and _matches(candidate, ref.sha256):
+                    return candidate, FileRef.RESOLVED
+
+    return None, FileRef.NEEDS_RELOCATION
+
+
+def update_ref_from_path(ref: FileRef, path, panel_dir, panel=None) -> None:
+    """Refresh a ref after the file has been found at ``path``."""
+    fresh = make_file_ref(path, panel_dir)
+    ref.relative = fresh.relative
+    ref.filename = fresh.filename
+    ref.byte_size = fresh.byte_size
+    ref.mtime = fresh.mtime
+    ref.resolve_state = FileRef.RESOLVED
+    ref.last_resolved = fresh.last_resolved
+    if panel is not None:
+        attach_to_root(ref, path, panel, panel_dir)
+
+
+class _HashOnly(FileRef):
+    def __init__(self, sha: str):
+        self.sha256 = sha
+
+
+def find_by_sha(sha256: str, search_dirs) -> pathlib.Path | None:
+    """Find a file by its SHA-256 anywhere under ``search_dirs``."""
+    for root in search_dirs:
+        root = pathlib.Path(root)
+        if not root.exists():
+            continue
+        for candidate in root.rglob("*"):
+            if candidate.is_file() and _matches(candidate, sha256):
+                return candidate
+    return None
+
+
+def _iter_panel_refs(panel):
+    for photo in panel.photos:
+        yield photo.file, f"photo:{photo.id}"
+    for measurement in panel.measurements:
+        yield measurement.source_file, f"measurement:{measurement.id}"
+    for root in panel.data_roots:
+        yield root.file, f"data_root:{root.id}"
+
+
+def relocation_report(panel, panel_dir, search_dirs) -> dict:
+    """Resolve every file reference of the panel and return a summary.
+
+    Returns ``{"resolved": [...], "needs_relocation": [...], "changed": [...]}``;
+    ``changed`` lists references whose file matched by name but whose SHA-256
+    differs (content modified since enrolment) and are left untouched.
+    """
+    report = {"resolved": [], "needs_relocation": [], "changed": []}
+    for ref, owner_id in _iter_panel_refs(panel):
+        path, state = resolve_ref(ref, panel_dir, search_dirs, panel.data_roots)
+        if state == FileRef.RESOLVED and path is not None:
+            update_ref_from_path(ref, path, panel_dir, panel)
+            report["resolved"].append(owner_id)
+        elif state == "changed":
+            ref.resolve_state = FileRef.CHANGED
+            report["changed"].append(owner_id)
+        else:
+            ref.resolve_state = FileRef.NEEDS_RELOCATION
+            report["needs_relocation"].append(owner_id)
+    return report

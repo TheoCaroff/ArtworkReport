@@ -1,0 +1,135 @@
+import shutil
+
+import pytest
+
+from specsafe.services import file_integrity
+from specsafe.readers.reader_factory import ReaderFactory
+from specsafe.services import panel_service
+from specsafe.services.association import match_zone, normalize, suggest_derivation
+from specsafe.services.panel_service import (
+    add_measurement,
+    add_photo,
+    add_zone,
+    create_panel,
+    register_data_root,
+    rename_zone,
+)
+
+
+def test_normalize_equivalences():
+    assert normalize("233-Cluny-Blanc_C") == normalize("233_cluny_blanc_c")
+    assert normalize("Bleu clair") == normalize("Bleu_clair")
+    assert normalize("Été_2") == "ete_2"
+
+
+def test_longest_prefix_wins():
+    panel = create_panel("Pan")
+    add_zone(panel, "Bleu")
+    zone_light = add_zone(panel, "Bleu clair")
+    matched, candidates = match_zone("bleu_clair_03.txt", panel.zones)
+    assert matched is zone_light
+    assert len(candidates) == 1
+
+
+def test_zone_id_stable_across_rename():
+    panel = create_panel("Pan")
+    zone = add_zone(panel, "Bleu_1")
+    previous = zone.id
+    rename_zone(panel, zone.id, "Bleu_1_renommee")
+    assert zone.id == previous
+    assert zone.name == "Bleu_1_renommee"
+
+
+def _build_project_with_measurement(panel_dir):
+    panel = create_panel("Cluny_233")
+    photo = add_photo(panel, panel_dir / "photos" / "panneau.jpg", panel_dir)
+    zone = add_zone(panel, "CDV_Bleu_A", "Bleu", "", photo_id=photo.id)
+    register_data_root(panel, panel_dir / "science" / "XRF", panel_dir)
+    factory = ReaderFactory()
+    measurement = add_measurement(
+        panel, panel_dir / "science" / "XRF" / "CDV_Bleu_A-xrf.mca", zone.id, factory, panel_dir
+    )
+    return panel, zone, measurement
+
+
+def test_full_cycle_then_directory_renamed(project):
+    panel, zone, measurement = _build_project_with_measurement(project)
+    assert measurement.type == "xrf"
+    assert measurement.metadata["live_time"] == 100.5
+    assert measurement.source_file.root_id
+
+    report = file_integrity.relocation_report(panel, project, [project])
+    assert report["changed"] == []
+
+    shutil.move(project / "science" / "XRF", project / "science" / "XRF_2026")
+    file_integrity.relocation_report(panel, project, [project])
+    assert measurement.source_file.resolve_state == "resolved"
+    assert "XRF_2026" in measurement.source_file.relative
+
+
+def test_directory_moved_to_external_location(tmp_path, project):
+    panel, zone, measurement = _build_project_with_measurement(project)
+    external = tmp_path / "exterieur"
+    external.mkdir()
+    shutil.move(str(project / "science"), external / "science")
+    path = panel_service.resolve_measurement(panel, measurement.id, project, [external])
+    assert path is not None
+    assert path.exists()
+    assert measurement.source_file.resolve_state == "resolved"
+
+
+def test_modified_file_not_silently_reattached(project):
+    panel, zone, measurement = _build_project_with_measurement(project)
+    target = project / "science" / "XRF" / "CDV_Bleu_A-xrf.mca"
+    stored_sha = measurement.source_file.sha256
+    target.write_text("# tampered\r\n1\r\n2\r\n3\r\n", encoding="utf-8")
+    report = file_integrity.relocation_report(panel, project, [project])
+    assert report["changed"]
+    assert measurement.source_file.sha256 == stored_sha
+    assert measurement.source_file.resolve_state != "resolved"
+
+
+def test_association_matching_on_real_names():
+    panel = create_panel("Cluny_233")
+    add_zone(panel, "Cluny_233_Blanc_A", "Blanc")
+    add_zone(panel, "233-Cluny-Blanc_C", "Blanc")
+    add_zone(panel, "13e-StUrb-Bleu01", "Bleu")
+
+    cases = {
+        "Cluny_233_Blanc_A_TVIS__0__06.txt": "Cluny_233_Blanc_A",
+        "233-Cluny-Blanc_C-20-200-300s-He.mca": "233-Cluny-Blanc_C",
+        "13e-StUrb-Bleu01-50-80-120s-He0_spectrum_RESAMPLED_LINEAR.txt": "13e-StUrb-Bleu01",
+    }
+    for filename, expected in cases.items():
+        matched, _ = match_zone(filename, panel.zones)
+        assert matched is not None and matched.name == expected, filename
+
+    matched, candidates = match_zone("inconnu_total.txt", panel.zones)
+    assert matched is None and candidates == []
+
+
+def test_suggest_derivation_xrf_original_file(tmp_path, sample_dir, project):
+    panel = create_panel("Pan")
+    zone = add_zone(panel, "13e-StUrb-Bleu01")
+    factory = ReaderFactory()
+    raw_name = "13e-StUrb-Bleu01-20-200-300s-He3_spectrum.mca"
+    raw_path = project / raw_name
+    raw_path.write_text(
+        "# raw\r\n# MCA Channels: 4\r\n# Live time: 1,0\r\n"
+        "# Calibration1: 0 0,0\r\n# Calibration2: 2 1,0\r\n# Calibration3: 3 2,0\r\n#\r\n"
+        "1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    raw_m = add_measurement(panel, raw_path, zone.id, factory, project)
+    processed = add_measurement(
+        panel,
+        sample_dir / "13e-StUrb-Bleu01-20-200-300s-He3_spectrum_SHIFTED_LINEAR.txt",
+        zone.id,
+        factory,
+        project,
+    )
+    suggestions = suggest_derivation(processed, panel)
+    assert raw_m.id in suggestions
+
+    processed.derived_from = {"measurement_id": raw_m.id, "description": "integer shift"}
+    assert panel.measurement(processed.derived_from["measurement_id"]) is raw_m

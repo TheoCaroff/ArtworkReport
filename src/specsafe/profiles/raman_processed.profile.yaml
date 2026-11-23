@@ -1,0 +1,23 @@
+# Processed Raman spectrum: two header lines (file name; short name — then
+# "X en cm^-1; Y intensité (u.a)"), followed by data rows whose real
+# separator can differ from what the header suggests (tabulated here, even
+# for a .csv). Units are parsed from the header labels themselves.
+profile:
+  id: raman_processed
+  version: "1.0"
+  recognition:
+    extension: [".csv"]
+    filename_contains_none: ["SHIFTED", "RESAMPLED"]
+  metadata:
+    mode: none
+  data:
+    header_mode: lines
+    value: 2
+    delimiter: auto
+    decimal: "."
+    units_from_header: true
+  quantities:
+    x: {kind: raman_shift, unit: cm^-1}
+    y: {kind: intensity, unit: u.a}
+  representation: spectrum
+  status: processed

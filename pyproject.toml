@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "specsafe"
+version = "0.1.0"
+description = "Documentation, archivage et publication en science ouverte d'analyses scientifiques sur vitraux (socle de données)"
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML>=6.0",
+    "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+specsafe = ["profiles/*.yaml", "persistence/schemas/*.json"]

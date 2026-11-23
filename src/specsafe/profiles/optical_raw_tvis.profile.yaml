@@ -1,0 +1,25 @@
+# Raw optical UV-VIS spectrum (TVIS, Ocean Optics style): "Data from ..."
+# first line, optional "Key: value" metadata lines, optional sentinel
+# ">>>>>Begin Spectral Data<<<<<", then two tab-separated columns
+# (wavelength nm, intensity counts).
+profile:
+  id: optical_raw_tvis
+  version: "1.0"
+  recognition:
+    required_columns: 2
+    first_line_startswith: "Data from"
+    filename_contains_any: ["TVIS"]
+  metadata:
+    mode: kv
+    decimal: "."
+  data:
+    header_mode: sentinel_or_numeric
+    sentinel: ">>>>>Begin Spectral Data<<<<<"
+    required_columns: 2
+    delimiter: auto
+    decimal: "."
+  quantities:
+    x: {kind: wavelength, unit: nm}
+    y: {kind: intensity, unit: counts}
+  representation: spectrum
+  status: raw
