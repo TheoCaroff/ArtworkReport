@@ -29,9 +29,10 @@ class Dataset:
 
 
 def _read_text(path: pathlib.Path) -> str:
+    raw = path.read_bytes()
     for encoding in ("utf-8-sig", "utf-8", "latin-1"):
         try:
-            return path.read_text(encoding=encoding)
+            return raw.decode(encoding)
         except UnicodeDecodeError:
             continue
     raise ReaderError(f"Cannot decode {path}")
@@ -272,7 +273,7 @@ def read_with_profile(path: str | pathlib.Path, profile: Profile) -> Dataset:
     data_rule = profile.raw.get("data", {})
     meta_rule = profile.raw.get("metadata", {})
     text = _read_text(path)
-    lines = text.splitlines()
+    lines = text.replace("\r\n", "\n").splitlines()
 
     header_lines, data_lines = _extract_header(lines, data_rule)
     metadata = _extract_metadata(header_lines, lines, meta_rule, path)
