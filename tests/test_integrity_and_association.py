@@ -2,11 +2,11 @@ import shutil
 
 import pytest
 
-from specsafe.services import file_integrity
-from specsafe.readers.reader_factory import ReaderFactory
-from specsafe.services import panel_service
-from specsafe.services.association import match_zone, normalize, suggest_derivation
-from specsafe.services.panel_service import (
+from artworkreport.services import file_integrity
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.services import panel_service
+from artworkreport.services.association import match_zone, normalize, suggest_derivation
+from artworkreport.services.panel_service import (
     add_measurement,
     add_photo,
     add_zone,

@@ -11,8 +11,8 @@ import pathlib
 import re
 from typing import Any
 
-from specsafe.errors import ReaderError
-from specsafe.profile_service import Profile
+from artworkreport.errors import ReaderError
+from artworkreport.profile_service import Profile
 
 _DELIMITERS = [";", "\t", ","]
 

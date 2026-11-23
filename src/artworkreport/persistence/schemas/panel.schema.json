@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SpecSafe panel database",
+  "title": "ArtworkReport panel database",
   "type": "object",
   "required": ["schema_version", "panel", "zones", "measurements"],
   "properties": {

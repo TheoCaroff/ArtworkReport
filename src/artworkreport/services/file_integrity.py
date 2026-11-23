@@ -1,7 +1,7 @@
 """File integrity service: SHA-256 fingerprints, anchor files, resolution,
 relocation.
 
-Anchor files (``.specsafe-anchor-<id>``) are dropped inside measurement
+Anchor files (``.artworkreport-anchor-<id>``) are dropped inside measurement
 directories and travel with them when the directory is renamed or moved.
 The anchor filename contains a unique identifier, so the new location of a
 moved data root is recovered by filename match, then files inside it are
@@ -17,10 +17,10 @@ import os
 import pathlib
 import uuid
 
-from specsafe.model.file_ref import FileRef
+from artworkreport.model.file_ref import FileRef
 
-ANCHOR_PREFIX = ".specsafe-anchor-"
-ROOT_PREFIX = ".specsafe-root-"
+ANCHOR_PREFIX = ".artworkreport-anchor-"
+ROOT_PREFIX = ".artworkreport-root-"
 _CHUNK = 1024 * 1024
 
 

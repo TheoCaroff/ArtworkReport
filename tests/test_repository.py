@@ -2,16 +2,16 @@ import json
 
 import pytest
 
-from specsafe.model.file_ref import FileRef
-from specsafe.persistence import panel_repository
-from specsafe.services.panel_service import (
+from artworkreport.model.file_ref import FileRef
+from artworkreport.persistence import panel_repository
+from artworkreport.services.panel_service import (
     add_measurement,
     add_photo,
     add_zone,
     create_panel,
     register_data_root,
 )
-from specsafe.readers.reader_factory import ReaderFactory
+from artworkreport.readers.reader_factory import ReaderFactory
 
 
 def _build(project):
@@ -39,7 +39,7 @@ def test_roundtrip_preserves_ids_and_data(project, tmp_path):
     assert reloaded.zones[0].id == zone.id
     assert reloaded.measurements[0].id == measurement.id
     assert reloaded.main_photo_id == photo.id
-    assert reloaded.data_roots[0].anchor_filename.startswith(".specsafe-anchor-")
+    assert reloaded.data_roots[0].anchor_filename.startswith(".artworkreport-anchor-")
 
     text = target.read_text(encoding="utf-8")
     assert '"schema_version": 1' in text

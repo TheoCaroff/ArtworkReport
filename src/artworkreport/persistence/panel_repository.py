@@ -13,8 +13,8 @@ import pathlib
 import shutil
 from typing import Any
 
-from specsafe.errors import RepositoryError
-from specsafe.model.panel import Panel
+from artworkreport.errors import RepositoryError
+from artworkreport.model.panel import Panel
 
 _SCHEMA_PATH = pathlib.Path(__file__).parent / "schemas" / "panel.schema.json"
 BACKUP_SUFFIX = ".bak"

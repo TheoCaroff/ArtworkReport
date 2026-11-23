@@ -1,8 +1,8 @@
-"""SpecSafe core package: data model, persistence, file integrity,
+"""ArtworkReport core package: data model, persistence, file integrity,
 reading profiles and generic readers. The GUI and HTML export live in
 later layers and are not part of this package."""
 
-from specsafe.errors import ProfileError, ReaderError, RepositoryError, SpecsafeError
+from artworkreport.errors import ProfileError, ReaderError, RepositoryError, SpecsafeError
 
 __version__ = "0.1.0"
 

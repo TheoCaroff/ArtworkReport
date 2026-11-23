@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import pathlib
 
-from specsafe.services import file_integrity
-from specsafe.ids import new_id
-from specsafe.model.file_ref import FileRef
-from specsafe.model.panel import DataRoot, Measurement, Panel, Photo, Zone
-from specsafe.readers.reader_factory import ReaderFactory
-from specsafe.services.file_integrity import now_iso
+from artworkreport.services import file_integrity
+from artworkreport.ids import new_id
+from artworkreport.model.file_ref import FileRef
+from artworkreport.model.panel import DataRoot, Measurement, Panel, Photo, Zone
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.services.file_integrity import now_iso
 
 
 def create_panel(name: str, building: str = "", location: str = "", notes: str = "") -> Panel:

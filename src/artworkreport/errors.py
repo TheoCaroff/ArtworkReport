@@ -1,8 +1,8 @@
-"""Exception hierarchy for specsafe."""
+"""Exception hierarchy for artworkreport."""
 
 
 class SpecsafeError(Exception):
-    """Base class for all specsafe errors."""
+    """Base class for all artworkreport errors."""
 
 
 class ProfileError(SpecsafeError):

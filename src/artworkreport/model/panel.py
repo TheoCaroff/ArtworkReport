@@ -10,9 +10,9 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from specsafe.errors import RepositoryError
-from specsafe.ids import new_id
-from specsafe.model.file_ref import FileRef
+from artworkreport.errors import RepositoryError
+from artworkreport.ids import new_id
+from artworkreport.model.file_ref import FileRef
 
 SCHEMA_VERSION = 1
 

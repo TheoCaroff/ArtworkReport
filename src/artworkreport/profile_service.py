@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-from specsafe.errors import ProfileError
+from artworkreport.errors import ProfileError
 
 _EXTENSIONS = (".yaml", ".yml")
 

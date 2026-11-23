@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from specsafe.errors import ReaderError
-from specsafe.readers.reader_factory import ReaderFactory
+from artworkreport.errors import ReaderError
+from artworkreport.readers.reader_factory import ReaderFactory
 
 
 @pytest.fixture(scope="module")

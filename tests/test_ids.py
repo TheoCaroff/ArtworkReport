@@ -1,4 +1,4 @@
-from specsafe.ids import new_id
+from artworkreport.ids import new_id
 
 
 def test_format_and_uniqueness():

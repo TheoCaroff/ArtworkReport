@@ -5,9 +5,9 @@ from __future__ import annotations
 import pathlib
 from typing import Iterable
 
-from specsafe.errors import ReaderError
-from specsafe.profile_service import Profile, classify, load_builtin_profiles, load_user_profiles
-from specsafe.readers.generic import Dataset, read_with_profile
+from artworkreport.errors import ReaderError
+from artworkreport.profile_service import Profile, classify, load_builtin_profiles, load_user_profiles
+from artworkreport.readers.generic import Dataset, read_with_profile
 
 
 class ReaderFactory:

@@ -1,4 +1,4 @@
-# SpecSafe — socle de données
+# ArtworkReport — socle de données
 
 Socle Python du logiciel de documentation, archivage et publication en
 science ouverte d'analyses scientifiques sur vitraux. Ce dépôt contient la
@@ -17,7 +17,7 @@ python -m pytest tests
 ## Organigramme
 
 ```
-src/specsafe/
+src/artworkreport/
 ├── ids.py                      identifiants permanents (hash, jamais réassignés)
 ├── errors.py                   hiérarchie d'exceptions
 ├── model/
@@ -27,7 +27,7 @@ src/specsafe/
 │   ├── panel_repository.py     lecture/écriture atomique + .bak, validation
 │   └── schemas/panel.schema.json
 ├── services/
-│   ├── file_integrity.py       SHA-256, anchors .specsafe-anchor-*, relocalisation
+│   ├── file_integrity.py       SHA-256, anchors .artworkreport-anchor-*, relocalisation
 │   ├── association.py          matching zones ↔ fichiers, dérivations brut→traité
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML
@@ -53,9 +53,9 @@ src/specsafe/
 ## Exemple d'usage (bibliothèque)
 
 ```python
-from specsafe.readers.reader_factory import ReaderFactory
-from specsafe.persistence import panel_repository
-from specsafe.services import panel_service, file_integrity
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.persistence import panel_repository
+from artworkreport.services import panel_service, file_integrity
 
 panel = panel_service.create_panel("Cluny_233", building="Abbatiale")
 panel_service.register_data_root(panel, "/labo/XRF", dir_du_projet)
