@@ -44,6 +44,23 @@ def _should_skip(path: pathlib.Path) -> bool:
     return False
 
 
+def _declared_matching_names(panel) -> dict[str, list]:
+    """Normalized matching names declared on measurements, mapped to the
+    zones these measurements are attached to."""
+    declared: dict[str, list] = {}
+    for measurement in panel.measurements:
+        name = (measurement.matching_name or "").strip()
+        if not name:
+            continue
+        zone = panel.zone(measurement.zone_id)
+        if zone is None:
+            continue
+        zones = declared.setdefault(normalize(name), [])
+        if zone not in zones:
+            zones.append(zone)
+    return declared
+
+
 def scan_files(
     panel,
     panel_dir,
@@ -58,6 +75,7 @@ def scan_files(
     """
     proposals: list[FileProposal] = []
     unrecognized: list[str] = []
+    declared = _declared_matching_names(panel)
 
     for root in search_dirs:
         root = pathlib.Path(root)
@@ -74,7 +92,7 @@ def scan_files(
             if profile is None:
                 unrecognized.append(path.name)
                 continue
-            zone, zone_candidates = match_zone(path.name, panel.zones)
+            zone, zone_candidates = match_zone(path.name, panel.zones, declared)
             proposals.append(
                 FileProposal(
                     path=path,
@@ -226,6 +244,7 @@ def import_by_types(
     from artworkreport.services import file_integrity, instrument_types
 
     overrides = zone_overrides or {}
+    declared = _declared_matching_names(panel)
     known_sha = {m.source_file.sha256 for m in panel.measurements}
     report: dict[str, dict] = {}
 
@@ -268,7 +287,7 @@ def import_by_types(
             if digest and digest in known_sha:
                 entry["already_imported"].append(path.name)
                 continue
-            zone, _candidates = match_zone(path.name, panel.zones)
+            zone, _candidates = match_zone(path.name, panel.zones, declared)
             proposal = FileProposal(
                 path=path,
                 profile_key=profile.key,

@@ -5,13 +5,17 @@ panel and keeps the longest normalized zone name occurring either as a
 prefix of the file name or as a separator-bounded component of it (case-,
 accent- and separator-insensitive; '-' and '_' are equivalent). Thus zone
 ``Vert_C`` matches ``CDV_Vert_C_FI...`` even though the file carries the
-panel prefix ``CDV_``, while ``Vert_C`` does not capture ``Vert_C2``.
-Ambiguous files are reported, never attached silently.
+panel prefix ``CDV_``. Numbered points of a zone (``CDV_Vert_C2_...``) fall
+back to the base zone ``Vert_C`` as long as no dedicated zone ``Vert_C2``
+exists; a dedicated zone always wins. Explicit matching names declared on
+measurements take precedence over everything. Ambiguous files are reported,
+never attached silently.
 """
 
 from __future__ import annotations
 
 import pathlib
+import re
 import unicodedata
 
 
@@ -39,23 +43,61 @@ def _zone_in_filename(stem_norm: str, zone_norm: str) -> bool:
     return False
 
 
-def match_zone(filename: str, zones):
+def _numbered_variant(stem_norm: str, zone_norm: str) -> str:
+    """Stem with numbered points of the zone collapsed onto it
+    (``vert_c2_fi`` looks like ``vert_c_fi``)."""
+    return re.sub(
+        rf"(^|_){re.escape(zone_norm)}\d+(?=_|$)",
+        lambda match: f"{match.group(1)}{zone_norm}",
+        stem_norm,
+    )
+
+
+def _match_rank(stem_norm: str, zone_norm: str) -> int | None:
+    """0 = exact occurrence of the name, 1 = numbered point, None = absent."""
+    if _zone_in_filename(stem_norm, zone_norm):
+        return 0
+    if _zone_in_filename(_numbered_variant(stem_norm, zone_norm), zone_norm):
+        return 1
+    return None
+
+
+def match_zone(filename: str, zones, matching_names=None):
     """Return ``(zone, candidates)`` for ``filename``.
 
-    ``zone`` is ``None`` when nothing matches or when the best match is
-    ambiguous; ``candidates`` lists equally ranked zones for manual review.
+    ``matching_names`` maps normalized declared names to zones; names
+    declared by the user (measurement matching names) outrank zone names.
+    Within one source an exact occurrence wins over a numbered point
+    (``Vert_C2`` matches ``Vert_C`` only when no zone ``Vert_C2`` exists),
+    then the longest name wins; equality is ambiguous and returns
+    ``(None, candidates)``. ``candidates`` lists the equally ranked zones
+    for manual review.
     """
     stem = pathlib.Path(filename).stem
     normalized = normalize(stem)
-    matches = [
-        zone for zone in zones
-        if normalize(zone.name) and _zone_in_filename(normalized, normalize(zone.name))
-    ]
-    if not matches:
+    ranked: list[tuple[int, int, int, object]] = []
+    for name, claimed in sorted((matching_names or {}).items()):
+        if not name:
+            continue
+        rank = _match_rank(normalized, name)
+        if rank is None:
+            continue
+        for zone in claimed:
+            ranked.append((0, rank, len(name), zone))
+    for zone in zones:
+        zone_norm = normalize(zone.name)
+        if not zone_norm:
+            continue
+        rank = _match_rank(normalized, zone_norm)
+        if rank is not None:
+            ranked.append((1, rank, len(zone_norm), zone))
+    if not ranked:
         return None, []
-    best_length = max(len(normalize(z.name)) for z in matches)
-    best = [z for z in matches if len(normalize(z.name)) == best_length]
-    if len(best) > 1:
+    best_pack = min((entry[0], entry[1]) for entry in ranked)
+    pool = [entry for entry in ranked if entry[:2] == best_pack]
+    best_length = max(entry[2] for entry in pool)
+    best = [entry[3] for entry in pool if entry[2] == best_length]
+    if len({zone.id for zone in best}) > 1:
         return None, best
     return best[0], best
 

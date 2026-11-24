@@ -14,8 +14,10 @@ avec d'autres logiciels.
   identifiants permanents indépendants des noms, groupes et sous-groupes,
   commentaires libres.
 - **Mesures** : association automatique (correspondance noms de fichiers ↔
-  noms de zones) avec correction manuelle, import par lot, métadonnées,
-  statut (brut / traité / interprété) et relations brut → traité.
+  noms de zones, points numérotés comme `Vert_C2` rattachés à la zone `Vert_C`
+  faute de zone dédiée, et « nom matching » déclarable par mesure) avec
+  correction manuelle, import par lot, métadonnées, statut
+  (brut / traité / interprété) et relations brut → traité.
 - **Fichiers intacts** : les fichiers scientifiques restent dans leurs
   répertoires d'origine, jamais déplacés ni modifiés ; référencement
   résilient (chemin relatif + fichier d'ancrage + SHA-256) et
@@ -180,6 +182,12 @@ report = batch_import.import_by_types(
   journalisée (pensez à enregistrer).
 - **Sélection au clic** : cliquer une zone sur la photo la sélectionne
   partout (arbre, propriétés, surlignage rouge).
+- **Propriétés de mesure** : pour la mesure sélectionnée, « Nom matching »
+  (si renseigné, ce nom sert à l'association automatique des fichiers, avec
+  priorité sur les noms de zones) et commentaire, enregistrés ensemble.
+- **Supprimer une mesure** : bouton « Supprimer la mesure sélectionnée… »
+  du panneau Propriétés ; confirmation, fichier d'origine intact, liens
+  brut → traité vers cette mesure retirés, action journalisée.
 
 ## Profils utilisateur
 

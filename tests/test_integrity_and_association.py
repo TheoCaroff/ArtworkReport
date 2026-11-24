@@ -186,7 +186,7 @@ def test_match_zone_accepts_panel_prefix_inside_filename():
     matched, _ = association.match_zone(
         "CDV_Vert_C2_FI_300mW_baseline_rubber_normalise_area.csv", [vert_c]
     )
-    assert matched is None
+    assert matched is vert_c
 
     both = [vert_c, zone("Vert_C2")]
     matched, _ = association.match_zone(
@@ -198,3 +198,99 @@ def test_match_zone_accepts_panel_prefix_inside_filename():
         "CDV_Jaune_A_FI_300mW_baseline_rubber_normalise_area.csv", [vert_c]
     )
     assert matched is None
+
+
+def test_match_zone_numbered_points_only_without_dedicated_zone():
+    from artworkreport.services import association
+    from artworkreport.model.panel import Zone
+
+    def zone(name):
+        return Zone(id=f"z-{name.lower().replace('_', '')}", name=name)
+
+    vert_a = zone("Vert_A")
+    matched, _ = association.match_zone(
+        "CDV_Vert_A2_FI_300mW_baseline_rubber_normalise_area.csv", [vert_a]
+    )
+    assert matched is vert_a
+
+    matched, _ = association.match_zone(
+        "CDV_Vert_A2_FI_300mW_baseline_rubber_normalise_area.csv",
+        [vert_a, zone("Vert_A2")],
+    )
+    assert matched.name == "Vert_A2"
+
+
+def test_match_zone_matching_names_declared_on_measurements():
+    from artworkreport.services import association, batch_import
+    from artworkreport.model.panel import Zone
+
+    def zone(name):
+        return Zone(id=f"z-{name.lower().replace('_', '')}", name=name)
+
+    vert_c = zone("Vert_C")
+    vert_a = zone("Vert_A")
+
+    panel = create_panel("Decl")
+    panel.zones = [vert_c, vert_a]
+    declared = batch_import._declared_matching_names(panel)
+    assert declared == {}
+
+    measured = panel_service.Measurement(
+        id="m-1", zone_id=vert_c.id, type="raman_processed_glass",
+        status="processed", source_file=None,
+        matching_name="Spectre_X7",
+    )
+    panel.measurements.append(measured)
+    declared = batch_import._declared_matching_names(panel)
+
+    matched, _ = association.match_zone(
+        "run2026_spectre_x7_results.csv", panel.zones, declared
+    )
+    assert matched is vert_c
+
+    declared_ambiguous = {
+        association.normalize("Spectre_X7"): [vert_c, vert_a]
+    }
+    matched, candidates = association.match_zone(
+        "run2026_spectre_x7_results.csv", panel.zones, declared_ambiguous
+    )
+    assert matched is None and len(candidates) == 2
+
+
+def test_remove_measurement_keeps_others_and_drops_derivation_links():
+    import os
+    import tempfile
+
+    from artworkreport.readers.reader_factory import ReaderFactory
+    from artworkreport.services import panel_service
+
+    with tempfile.TemporaryDirectory() as base:
+        panel = panel_service.create_panel("Del")
+        panel_dir = os.path.join(base, "projet")
+        os.makedirs(panel_dir, exist_ok=True)
+        zone = panel_service.add_zone(panel, "Vert_C", "Vert")
+        small = os.path.join(base, "science")
+        os.makedirs(small, exist_ok=True)
+        raw_path = os.path.join(small, "Vert_C_raw.mca")
+        proc_path = os.path.join(small, "Vert_C_proc.mca")
+        for path in (raw_path, proc_path):
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write("# Vert_C\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n")
+        factory = ReaderFactory()
+        raw = panel_service.add_measurement(panel, raw_path, zone.id, factory, panel_dir)
+        processed = panel_service.add_measurement(
+            panel, proc_path, zone.id, factory, panel_dir
+        )
+        processed.derived_from = {
+            "measurement_id": raw.id, "description": "test"
+        }
+
+        panel_service.remove_measurement(panel, raw.id)
+        assert panel.measurement(raw.id) is None
+        assert panel.measurement(processed.id) is processed
+        assert processed.derived_from == {}
+        assert panel.zone(zone.id) is zone
+        assert "removed from zone" in panel.audit_log[-1]["action"]
+
+        with pytest.raises(ValueError):
+            panel_service.remove_measurement(panel, raw.id)

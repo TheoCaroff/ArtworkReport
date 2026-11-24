@@ -98,7 +98,8 @@
             },
             "additionalProperties": false
           },
-          "notes": {"type": "string"}
+          "notes": {"type": "string"},
+          "matching_name": {"type": "string"}
         },
         "additionalProperties": false
       }

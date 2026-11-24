@@ -34,6 +34,7 @@ STATE_LABEL = {
 class ZonePanel(QWidget):
     zone_updated = Signal(str)       # zone id after save
     measurement_added = Signal(str)  # measurement id
+    measurement_removed = Signal(str)  # measurement id
     status_message = Signal(str)
 
     def __init__(self, parent=None):
@@ -78,16 +79,31 @@ class ZonePanel(QWidget):
         self.refresh_button.clicked.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
 
+        self.measurement_matching_label = QLabel("Nom matching (association automatique)")
+        layout.addWidget(self.measurement_matching_label)
+        self.measurement_matching_edit = QLineEdit()
+        self.measurement_matching_edit.setPlaceholderText(
+            "Si renseigné, ce nom sert à associer les fichiers"
+        )
+        self.measurement_matching_edit.setEnabled(False)
+        layout.addWidget(self.measurement_matching_edit)
+
         self.measurement_note_label = QLabel("Commentaire de la mesure sélectionnée")
         layout.addWidget(self.measurement_note_label)
         self.measurement_notes_edit = QPlainTextEdit()
         self.measurement_notes_edit.setMaximumHeight(70)
         self.measurement_notes_edit.setEnabled(False)
         layout.addWidget(self.measurement_notes_edit)
-        self.measurement_note_button = QPushButton("Enregistrer le commentaire de la mesure")
+        self.measurement_note_button = QPushButton(
+            "Enregistrer la mesure (commentaire, nom matching)"
+        )
         self.measurement_note_button.setEnabled(False)
         layout.addWidget(self.measurement_note_button)
         self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
+        self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
+        self.delete_measurement_button.setEnabled(False)
+        layout.addWidget(self.delete_measurement_button)
+        self.delete_measurement_button.clicked.connect(self.delete_selected_measurement)
 
         self._measurement_id = None
         self.set_zone(None)
@@ -112,6 +128,9 @@ class ZonePanel(QWidget):
             self.measurement_notes_edit.clear()
             self.measurement_notes_edit.setEnabled(False)
             self.measurement_note_button.setEnabled(False)
+            self.measurement_matching_edit.clear()
+            self.measurement_matching_edit.setEnabled(False)
+            self.delete_measurement_button.setEnabled(False)
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
@@ -122,6 +141,9 @@ class ZonePanel(QWidget):
         self.measurement_notes_edit.clear()
         self.measurement_notes_edit.setEnabled(False)
         self.measurement_note_button.setEnabled(False)
+        self.measurement_matching_edit.clear()
+        self.measurement_matching_edit.setEnabled(False)
+        self.delete_measurement_button.setEnabled(False)
         self.refresh_measurements()
 
     def apply_changes(self) -> None:
@@ -164,10 +186,14 @@ class ZonePanel(QWidget):
                 continue
             state = measurement.source_file.resolve_state
             label = STATE_LABEL.get(state, state)
-            item = QListWidgetItem(
+            caption = (
                 f"{measurement.type} · {measurement.status} · "
-                f"{measurement.source_file.filename}\n{label} — profil {measurement.profile}"
+                f"{measurement.source_file.filename}\n"
             )
+            if measurement.matching_name:
+                caption += f"nom matching : {measurement.matching_name}\n"
+            caption += f"{label} — profil {measurement.profile}"
+            item = QListWidgetItem(caption)
             item.setData(Qt.UserRole, measurement.id)
             if state not in ("resolved", ""):
                 item.setForeground(Qt.red)
@@ -180,6 +206,9 @@ class ZonePanel(QWidget):
             self.measurement_notes_edit.clear()
             self.measurement_notes_edit.setEnabled(False)
             self.measurement_note_button.setEnabled(False)
+            self.measurement_matching_edit.clear()
+            self.measurement_matching_edit.setEnabled(False)
+            self.delete_measurement_button.setEnabled(False)
             return
         self._measurement_id = rows[0].data(Qt.UserRole)
         measurement = self._panel.measurement(self._measurement_id)
@@ -189,6 +218,9 @@ class ZonePanel(QWidget):
         self.measurement_notes_edit.setPlainText(measurement.notes)
         self.measurement_notes_edit.setEnabled(True)
         self.measurement_note_button.setEnabled(True)
+        self.measurement_matching_edit.setText(measurement.matching_name)
+        self.measurement_matching_edit.setEnabled(True)
+        self.delete_measurement_button.setEnabled(True)
 
     def apply_measurement_notes(self) -> None:
         if self._measurement_id is None or self._panel is None:
@@ -197,10 +229,51 @@ class ZonePanel(QWidget):
         if measurement is None:
             return
         measurement.notes = self.measurement_notes_edit.toPlainText()
+        measurement.matching_name = self.measurement_matching_edit.text().strip()
         panel_service.record(
-            self._panel, f"measurement {self._measurement_id} comment updated"
+            self._panel, f"measurement {self._measurement_id} notes and matching name updated"
         )
-        self.status_message.emit("Commentaire de la mesure enregistré.")
+        self.status_message.emit("Mesure enregistrée (commentaire, nom matching).")
+        self.refresh_measurements()
+        rows = self.measurements_list.findItems(
+            f"{measurement.type} · {measurement.status} · "
+            f"{measurement.source_file.filename}\n",
+            Qt.MatchStartsWith,
+        )
+        if rows:
+            self.measurements_list.setCurrentItem(rows[0])
+
+    def delete_selected_measurement(self) -> None:
+        if self._measurement_id is None or self._panel is None:
+            return
+        measurement = self._panel.measurement(self._measurement_id)
+        if measurement is None:
+            return
+        answer = QMessageBox.question(
+            self, "Supprimer la mesure",
+            f"Supprimer la mesure « {measurement.type} · "
+            f"{measurement.source_file.filename} » ?\n"
+            "Le fichier d'origine n'est pas supprimé du disque.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self._do_delete_measurement(measurement.id)
+
+    def _do_delete_measurement(self, measurement_id: str) -> None:
+        if self._panel is None:
+            return
+        panel_service.remove_measurement(self._panel, measurement_id)
+        if self._measurement_id == measurement_id:
+            self._measurement_id = None
+            self.measurement_notes_edit.clear()
+            self.measurement_notes_edit.setEnabled(False)
+            self.measurement_note_button.setEnabled(False)
+            self.measurement_matching_edit.clear()
+            self.measurement_matching_edit.setEnabled(False)
+            self.delete_measurement_button.setEnabled(False)
+        self.refresh_measurements()
+        self.measurement_removed.emit(measurement_id)
 
     def selected_measurement_id(self) -> str | None:
         return self._measurement_id

@@ -78,6 +78,42 @@ def test_import_by_types_needs_manual_when_no_zone_matches(zones_panel, tmp_path
     assert report["xrf_raw_20kev"]["needs_manual"]
 
 
+def test_import_by_types_uses_declared_matching_names(
+    zones_panel, project, sample_dir, tmp_path,
+):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    zone_a = panel.zones[0]
+    manual = panel_service.add_measurement(
+        panel, sample_dir / "233-Cluny-Blanc_C-20-200-300s-He.mca",
+        zone_a.id, factory, panel_dir,
+    )
+    manual.matching_name = "Run_Special_42"
+
+    data_dir = tmp_path / "raman"
+    data_dir.mkdir()
+    rows = "\n".join(f"{100.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    (data_dir / "acquisition_run_special_42.txt").write_text(
+        rows + "\n", encoding="utf-8", newline=""
+    )
+
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory,
+        {"raman_raw": str(data_dir), "xrf_raw_20kev": None},
+    )
+    assert report["raman_raw"]["imported"] == ["acquisition_run_special_42.txt"]
+    imported = next(
+        m for m in panel.measurements
+        if m.source_file.filename == "acquisition_run_special_42.txt"
+    )
+    assert imported.zone_id == zone_a.id
+    assert imported.type == "raman_raw"
+    assert manual.id in [
+        m.id for m in panel.measurements if m.source_file.filename
+        == "233-Cluny-Blanc_C-20-200-300s-He.mca"
+    ]
+
+
 def test_import_by_types_never_reimports_same_file(zones_panel, project):
     panel, panel_dir = zones_panel
     factory = ReaderFactory()
