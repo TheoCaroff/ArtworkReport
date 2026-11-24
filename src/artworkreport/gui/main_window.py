@@ -94,17 +94,10 @@ class MainWindow(QMainWindow):
         file_menu.addAction(act_photo)
 
         view_menu = self.menuBar().addMenu("Affic&hage")
-        self._dock_actions = []
         for dock in (self.panel_dock, self.properties_dock):
-            action = QAction(dock.windowTitle(), self)
-            action.setCheckable(True)
-            action.setChecked(dock.isVisible())
-            action.toggled.connect(
-                lambda checked, d=dock: self._toggle_dock(checked, d)
-            )
-            view_menu.addAction(action)
-            self._dock_actions.append((action, dock))
-        view_menu.aboutToShow.connect(self._sync_dock_actions)
+            toggle = dock.toggleViewAction()
+            toggle.setText(dock.windowTitle())
+            view_menu.addAction(toggle)
         view_menu.addSeparator()
         act_pin_docks = QAction("Arrimer tous les panneaux à la fenêtre", self)
         act_pin_docks.triggered.connect(self._fix_docks)
@@ -469,19 +462,11 @@ class MainWindow(QMainWindow):
 
     # ---------- tools & display ----------
 
-    def _toggle_dock(self, checked: bool, dock: QDockWidget) -> None:
-        dock.setVisible(checked)
-
-    def _sync_dock_actions(self) -> None:
-        # setChecked only emits when the state differs; the resulting
-        # _toggle_dock call is then a no-op, so re-syncing is safe.
-        for action, dock in self._dock_actions:
-            action.setChecked(dock.isVisible())
-
     def _fix_docks(self) -> None:
         for dock in (self.panel_dock, self.properties_dock):
             dock.setFloating(False)
-            dock.setVisible(True)
+            if not dock.isVisibleTo(self):
+                dock.show()
         self.statusBar().showMessage("Panneaux arrimés à la fenêtre.")
 
     def delete_selected_zone(self) -> None:

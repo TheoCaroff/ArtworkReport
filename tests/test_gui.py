@@ -258,14 +258,16 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
     assert names[0] == "Fichier"
     assert names[1] == "Affichage"
 
-    self_action = window._dock_actions[0][0]
-    dock = window._dock_actions[0][1]
-    self_action.setChecked(False)
-    assert not dock.isVisible()
-    self_action.setChecked(True)
-    assert dock.isVisible()
+    dock = window.panel_dock
+    toggle = dock.toggleViewAction()
+    assert window.menuBar().actions()[1].actions()[0] is toggle
+
+    toggle.setChecked(False)
+    assert not dock.isVisibleTo(window)
+    toggle.setChecked(True)
+    assert dock.isVisibleTo(window)
 
     dock.setFloating(True)
-    dock.setVisible(False)
+    toggle.setChecked(False)
     window._fix_docks()
-    assert not dock.isFloating() and dock.isVisible()
+    assert not dock.isFloating() and dock.isVisibleTo(window)
