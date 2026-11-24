@@ -261,6 +261,7 @@ def test_delete_measurement_from_zone_panel(app, sample_project):
     window.panel = panel_service.create_panel("DelMes")
     window.panel_dir = panel_dir
     window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
     panel_service.add_photo(window.panel, photo, panel_dir)
     zone = panel_service.add_zone(window.panel, "DelMes_Bleu_A", "Bleu")
     small = panel_dir / "science"
