@@ -188,7 +188,7 @@ def test_measurement_notes_editable_in_zone_panel(app, sample_project):
     window.zone_panel.measurements_list.setCurrentItem(rows[0])
     assert window.zone_panel.selected_measurement_id() == xrf.id
     window.zone_panel.measurement_notes_edit.setPlainText("Interprétation à valider")
-    window.zone_panel.measurement_matching_edit.setPlainText("Vert_A2")
+    window.zone_panel.measurement_matching_edit.setText("Vert_A2")
     window.zone_panel.apply_measurement_notes()
     assert window.panel.measurement(xrf.id).notes == "Interprétation à valider"
     assert window.panel.measurement(xrf.id).matching_name == "Vert_A2"
