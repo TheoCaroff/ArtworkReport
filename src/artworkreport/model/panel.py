@@ -164,6 +164,7 @@ class Panel:
     zones: list[Zone] = dataclasses.field(default_factory=list)
     measurements: list[Measurement] = dataclasses.field(default_factory=list)
     data_roots: list[DataRoot] = dataclasses.field(default_factory=list)
+    instrument_roots: dict[str, str] = dataclasses.field(default_factory=dict)
     read_profiles: dict[str, str] = dataclasses.field(default_factory=dict)
     audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
@@ -194,6 +195,7 @@ class Panel:
             "zones": [z.to_dict() for z in self.zones],
             "measurements": [m.to_dict() for m in self.measurements],
             "data_roots": [r.to_dict() for r in self.data_roots],
+            "instrument_roots": dict(self.instrument_roots),
             "read_profiles": dict(self.read_profiles),
             "audit_log": list(self.audit_log),
         }
@@ -219,6 +221,7 @@ class Panel:
             zones=[Zone.from_dict(z) for z in data.get("zones", [])],
             measurements=[Measurement.from_dict(m) for m in data.get("measurements", [])],
             data_roots=[DataRoot.from_dict(r) for r in data.get("data_roots", [])],
+            instrument_roots=dict(data.get("instrument_roots", {})),
             read_profiles=data.get("read_profiles", {}),
             audit_log=list(data.get("audit_log", [])),
         )

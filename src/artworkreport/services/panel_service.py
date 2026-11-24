@@ -86,6 +86,37 @@ def register_data_root(panel: Panel, directory, panel_dir) -> DataRoot:
     return root
 
 
+def register_instrument_root(
+    panel: Panel, type_key: str, directory, panel_dir,
+) -> DataRoot:
+    """Declare the source directory of one instrumental data type.
+
+    The directory becomes an anchored data root; ``panel.instrument_roots``
+    maps the type key to its root id. Re-declaring replaces the mapping
+    (the previous root entry is kept for already attached files).
+    """
+    root = register_data_root(panel, directory, panel_dir)
+    panel.instrument_roots[type_key] = root.id
+    record(panel, f"instrument root for {type_key!r} declared {directory}")
+    return root
+
+
+def instrument_root_path(panel: Panel, type_key: str, panel_dir):
+    """Current directory of a type's data root, or None if unrelocated."""
+    root_id = panel.instrument_roots.get(type_key)
+    if not root_id:
+        return None
+    root = next((r for r in panel.data_roots if r.id == root_id), None)
+    if root is None:
+        return None
+    path, state = file_integrity.resolve_ref(
+        root.file, panel_dir, [panel_dir], panel.data_roots
+    )
+    if state == FileRef.RESOLVED and path is not None:
+        return path.parent
+    return None
+
+
 def add_measurement(
     panel: Panel, file_path, zone_id: str, factory: ReaderFactory, panel_dir,
     measure_type: str | None = None, notes: str = "",

@@ -126,7 +126,51 @@ artworkreport-gui          # ou : python -m artworkreport.gui.main_window
 Coquille v1 : création/ouverture/enregistrement d'un panneau, visionneuse
 photo avec zoom/pan, tracé de zones (polygone ou point, coordonnées en
 pixels d'image), arbre des groupes, propriétés et mesures par zone,
-assistant de relocalisation.
+assistant de relocalisation, champ commentaire par mesure, retouche des
+contours (poignées) et masquage des zones.
+
+Dans l'interface : Outils → « Importer les données par type… » pour
+déclarer un dossier par bloc (Raman brut, OAS brut TVIS, …) et importer
+d'un coup les fichiers des zones déjà identifiées.
+
+## Types de données instrumentales
+
+Les blocs proposés : Raman brut, Raman traité verre, Raman traité
+altération, OAS brut TVIS, OAS brut TNIR, OAS traité (_joint), XRF brut
+20/50 keV, XRF traité 20/50 keV ; la composition chimique est prévue mais
+non encore prise en charge. Des champs libres (noms de types à la carte)
+sont ajoutables à la demande.
+
+Dans l'interface (Outils → « Importer les données par type… ») chaque bloc
+déclare un dossier facultatif ; l'import automatique n'attache que les
+fichiers dont le nom correspond à une zone déjà identifiée, met leur
+attribut `type` au bloc concerné, ignore les types sans dossier et ne
+réimporte jamais un fichier déjà présent (SHA-256). En bibliothèque :
+
+```python
+from artworkreport.services import batch_import, panel_service
+
+panel_service.register_instrument_root(panel, "raman_raw", "/labo/Raman", dir_du_projet)
+report = batch_import.import_by_types(
+    panel, dir_du_projet, factory,
+    {
+        "raman_raw": "/labo/Raman",
+        "oas_raw_tvis": "/labo/OAS",
+        "oas_raw_tnir": None,   # dossier non fourni : bloc passé
+    },
+)
+```
+
+## Zones : retouche et visibilité
+
+- **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
+  des poignées rouges apparaissent sur chaque sommet (ou sur le point),
+  on les fait glisser, Échap quitte le mode. La géométrie est écrite dans
+  la base (journalisée) après enregistrement du panneau.
+- **Masquer / afficher** : chaque ligne de l'arbre zones
+  (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
+  zone sur la photo, cocher la réaffiche, les groupes propagent aux
+  enfants, l'état survit au rechargement de la vue.
 
 ## Profils utilisateur
 

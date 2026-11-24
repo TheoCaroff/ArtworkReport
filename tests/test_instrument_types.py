@@ -1,0 +1,106 @@
+"""Tests of the per-instrument-type automatic import."""
+
+from __future__ import annotations
+
+import shutil
+
+import pytest
+
+from artworkreport.persistence import panel_repository
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.services import (
+    batch_import,
+    instrument_types,
+    panel_service,
+)
+
+
+@pytest.fixture()
+def zones_panel(tmp_path):
+    panel = panel_service.create_panel("233_Cluny")
+    panel_service.add_zone(panel, "CDV_Bleu_A", "Bleu")
+    panel_service.add_zone(panel, "CDV_Bleu_Z", "Bleu")
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    return panel, panel_dir
+
+
+def _type_dir(base, name, from_dir):
+    dest = base / name
+    dest.mkdir(parents=True, exist_ok=True)
+    for path in from_dir.iterdir():
+        if path.is_file():
+            shutil.copy(path, dest / path.name)
+    return dest
+
+
+def test_type_catalogue_contains_required_blocks():
+    keys = [item.key for item in instrument_types.INSTRUMENT_TYPES]
+    for expected in (
+        "raman_raw", "raman_processed_glass", "raman_processed_alteration",
+        "oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint",
+        "xrf_raw_50kev", "xrf_raw_20kev", "xrf_processed_50kev",
+        "xrf_processed_20kev", "chemical_composition",
+    ):
+        assert expected in keys
+    composition = instrument_types.instrument_type("chemical_composition")
+    assert composition.available is False
+
+
+def test_import_by_types_skips_types_without_directory(zones_panel, project):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    xrf_dir = project / "science" / "XRF"
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory,
+        {"xrf_raw_20kev": xrf_dir, "raman_raw": None},
+    )
+    assert report["raman_raw"]["skipped"] is True
+    assert report["raman_raw"]["imported"] == []
+    assert report["xrf_raw_20kev"]["imported"] == ["CDV_Bleu_A-xrf.mca"]
+    measurement = panel.measurements[0]
+    assert measurement.type == "xrf_raw_20kev"
+    assert measurement.zone_id == panel.zones[0].id
+
+
+def test_import_by_types_needs_manual_when_no_zone_matches(zones_panel, tmp_path, project):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    xrf_dir = _type_dir(tmp_path, "XRF", project / "science" / "XRF")
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory,
+        {"xrf_raw_20kev": xrf_dir, "oas_raw_tvis": None},
+    )
+    (xrf_dir / "CDV_Bleu_A-xrf.mca").replace(xrf_dir / "CDV_Inconnu_A-xrf.mca")
+    panel.measurements.clear()
+    report = batch_import.import_by_types(panel, panel_dir, factory, {"xrf_raw_20kev": xrf_dir})
+    assert report["xrf_raw_20kev"]["imported"] == []
+    assert report["xrf_raw_20kev"]["needs_manual"]
+
+
+def test_import_by_types_never_reimports_same_file(zones_panel, project):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    type_dirs = {"xrf_raw_20kev": project / "science" / "XRF"}
+    batch_import.import_by_types(panel, panel_dir, factory, type_dirs)
+    report = batch_import.import_by_types(panel, panel_dir, factory, type_dirs)
+    assert report["xrf_raw_20kev"]["already_imported"] == ["CDV_Bleu_A-xrf.mca"]
+    assert report["xrf_raw_20kev"]["imported"] == []
+    assert len(panel.measurements) == 1
+
+
+def test_instrument_root_saved_in_panel_json(zones_panel, project):
+    panel, panel_dir = zones_panel
+    panel_service.register_instrument_root(panel, "xrf_raw_20kev", project / "science" / "XRF", panel_dir)
+    target = panel_dir / "233_Cluny.panel.json"
+    panel_repository.save(panel, target)
+    loaded = panel_repository.load(target)
+    assert "xrf_raw_20kev" in loaded.instrument_roots
+    path = panel_service.instrument_root_path(loaded, "xrf_raw_20kev", panel_dir)
+    assert path is not None and path.is_dir()
+
+
+def test_free_type_key_from_label():
+    assert instrument_types.type_key_for_label("Raman brut") == "raman_raw"
+    assert instrument_types.type_key_for_label("Épaisseur") == "epaisseur"
+    assert instrument_types.label_for_key("epaisseur") == "epaisseur"

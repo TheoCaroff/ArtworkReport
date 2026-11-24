@@ -98,3 +98,96 @@ def test_zone_panel_bound_fields(app, sample_project):
     assert window.zone_panel.name_edit.text() == "Bleu_1"
     assert window.zone_panel.group_edit.text() == "Bleu"
     assert window.zone_panel.subgroup_edit.text() == "Bleu clair"
+
+
+def test_zone_visibility_from_tree_checkboxes(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Vis")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Vis_Bleu_A", "Bleu",
+        coordinates={"x": [5, 30, 15], "y": [5, 25, 35]}, photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+    assert window.zone_tree.topLevelItemCount() == 1
+
+    group_item = window.zone_tree.topLevelItem(0)
+    assert not group_item.data(0, Qt.UserRole)
+    zone_item = group_item.child(0)
+    assert zone_item.data(0, Qt.UserRole)
+
+    zone_item.setCheckState(0, Qt.Unchecked)
+    zone_id = zone_item.data(0, Qt.UserRole)
+    assert window.viewer.is_zone_visible(zone_id) is False
+
+    zone_item.setCheckState(0, Qt.Checked)
+    assert window.viewer.is_zone_visible(zone_id) is True
+
+    group_item.setCheckState(0, Qt.Unchecked)
+    assert window.viewer.is_zone_visible(zone_id) is False
+    assert group_item.child(0).checkState(0) == Qt.Unchecked
+
+
+def test_zone_resize_updates_coordinates(app, sample_project):
+    from PySide6.QtCore import QPointF
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Res")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Res_Bleu_A", "Bleu",
+        coordinates={"x": [10, 50, 30], "y": [10, 20, 40]}, photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    zone_id = window.panel.zones[0].id
+
+    assert window.viewer.enter_edit_mode(zone_id) is True
+    assert window.viewer.is_editing() is True
+    window.viewer._move_vertex(0, QPointF(60, 15))
+    window.viewer.leave_edit_mode()
+
+    assert window.panel.zones[0].coordinates["x"] == [10, 50, 30]
+    window.viewer.zone_resized.emit(zone_id, [QPointF(60, 15), QPointF(50, 20), QPointF(30, 40)])
+    assert window.panel.zones[0].coordinates["x"][0] == 60
+    assert window.panel.zones[0].coordinates["y"][0] == 15
+
+
+def test_measurement_notes_editable_in_zone_panel(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Notes")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    panel_service.add_photo(window.panel, photo, panel_dir)
+    zone = panel_service.add_zone(window.panel, "Notes_Bleu_A", "Bleu")
+    small = panel_dir / "science"
+    small.mkdir()
+    (small / "Notes_Bleu_A-xrf.mca").write_text(
+        "# Notes_Bleu_A-xrf\r\n# MCA Channels: 4\r\n# Live time: 1,5\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    xrf = panel_service.add_measurement(
+        window.panel, small / "Notes_Bleu_A-xrf.mca", zone.id, window.factory, panel_dir
+    )
+    window.zone_panel.set_zone(zone)
+    rows = [
+        window.zone_panel.measurements_list.item(i)
+        for i in range(window.zone_panel.measurements_list.count())
+    ]
+    window.zone_panel.measurements_list.setCurrentItem(rows[0])
+    assert window.zone_panel.selected_measurement_id() == xrf.id
+    window.zone_panel.measurement_notes_edit.setPlainText("Interprétation à valider")
+    window.zone_panel.apply_measurement_notes()
+    assert window.panel.measurement(xrf.id).notes == "Interprétation à valider"
+    assert window.panel.audit_log[-1]["action"].endswith("comment updated")

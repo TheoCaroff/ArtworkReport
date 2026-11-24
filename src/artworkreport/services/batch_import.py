@@ -200,3 +200,96 @@ def import_all(
         "skipped": skipped,
         "unrecognized": unrecognized,
     }
+
+
+def import_by_types(
+    panel,
+    panel_dir,
+    factory: ReaderFactory,
+    type_dirs: dict[str, "str | pathlib.Path | None"],
+    zone_overrides: dict[str, str] | None = None,
+) -> dict:
+    """Auto-import scientific files once zones are identified, instrumental
+    type by instrumental type (Ramans bruts, OAS brut TVIS, ...).
+
+    ``type_dirs`` maps a data-type key to its directory; a type whose
+    directory is ``None`` (or absent) is skipped — the experiment is passed.
+    Imported measurements get ``type`` set to the type key. Files whose
+    SHA-256 is already in the panel are not re-imported.
+
+    Returns a report::
+
+        {type_key: {"imported": [...], "already_imported": [...],
+                    "needs_manual": [{"file", "reason"}], "unrecognized": [...],
+                    "dir": str|None, "skipped": bool}}
+    """
+    from artworkreport.services import file_integrity, instrument_types
+
+    overrides = zone_overrides or {}
+    known_sha = {m.source_file.sha256 for m in panel.measurements}
+    report: dict[str, dict] = {}
+
+    for key in sorted(type_dirs):
+        directory = type_dirs[key]
+        entry: dict = {
+            "label": instrument_types.label_for_key(key),
+            "dir": None if directory is None else str(directory),
+            "skipped": directory is None,
+            "imported": [],
+            "already_imported": [],
+            "needs_manual": [],
+            "unrecognized": [],
+        }
+        if directory is None:
+            report[key] = entry
+            continue
+        catalogued = instrument_types.instrument_type(key)
+        if catalogued is not None and not catalogued.available:
+            entry["skipped"] = True
+            entry["reason"] = "bloc non encore pris en charge"
+            report[key] = entry
+            continue
+        root = pathlib.Path(directory)
+        paths = [root] if root.is_file() else sorted(
+            p for p in root.rglob("*") if not _should_skip(p)
+        )
+
+        for path in paths:
+            if _should_skip(path):
+                continue
+            profile = factory.classify(path)
+            if profile is None:
+                entry["unrecognized"].append(path.name)
+                continue
+            try:
+                digest = file_integrity.sha256_of(path)
+            except OSError:  # pragma: no cover - unreadable file
+                digest = None
+            if digest and digest in known_sha:
+                entry["already_imported"].append(path.name)
+                continue
+            zone, _candidates = match_zone(path.name, panel.zones)
+            proposal = FileProposal(
+                path=path,
+                profile_key=profile.key,
+                profile_id=profile.id,
+                status=profile.raw.get("status", "raw"),
+                representation=profile.raw.get("representation", "spectrum"),
+                zone=zone,
+                zone_candidates=list(_candidates),
+                raw_candidates=[],
+            )
+            try:
+                apply_proposal(
+                    panel, proposal, panel_dir, factory,
+                    zone_id=overrides.get(proposal.filename),
+                    measure_type=key,
+                )
+            except ValueError as error:
+                entry["needs_manual"].append({"file": path.name, "reason": str(error)})
+                continue
+            if digest:
+                known_sha.add(digest)
+            entry["imported"].append(path.name)
+        report[key] = entry
+    return report

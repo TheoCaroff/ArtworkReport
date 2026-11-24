@@ -34,6 +34,7 @@ STATE_LABEL = {
 class ZonePanel(QWidget):
     zone_updated = Signal(str)       # zone id after save
     measurement_added = Signal(str)  # measurement id
+    status_message = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -41,6 +42,7 @@ class ZonePanel(QWidget):
         self._panel_dir = None
         self._zone = None
         self._factory = None
+        self._measurement_id: str | None = None
 
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -74,6 +76,20 @@ class ZonePanel(QWidget):
         self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
         self.refresh_button.clicked.connect(self.refresh_measurements)
+        self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
+
+        self.measurement_note_label = QLabel("Commentaire de la mesure sélectionnée")
+        layout.addWidget(self.measurement_note_label)
+        self.measurement_notes_edit = QPlainTextEdit()
+        self.measurement_notes_edit.setMaximumHeight(70)
+        self.measurement_notes_edit.setEnabled(False)
+        layout.addWidget(self.measurement_notes_edit)
+        self.measurement_note_button = QPushButton("Enregistrer le commentaire de la mesure")
+        self.measurement_note_button.setEnabled(False)
+        layout.addWidget(self.measurement_note_button)
+        self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
+
+        self._measurement_id = None
         self.set_zone(None)
 
     def setup(self, panel, panel_dir, factory: ReaderFactory) -> None:
@@ -92,12 +108,20 @@ class ZonePanel(QWidget):
             self.name_edit.clear(); self.group_edit.clear()
             self.subgroup_edit.clear(); self.notes_edit.clear()
             self.measurements_list.clear()
+            self._measurement_id = None
+            self.measurement_notes_edit.clear()
+            self.measurement_notes_edit.setEnabled(False)
+            self.measurement_note_button.setEnabled(False)
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
         self.group_edit.setText(zone.color_group)
         self.subgroup_edit.setText(zone.color_subgroup)
         self.notes_edit.setPlainText(zone.notes)
+        self._measurement_id = None
+        self.measurement_notes_edit.clear()
+        self.measurement_notes_edit.setEnabled(False)
+        self.measurement_note_button.setEnabled(False)
         self.refresh_measurements()
 
     def apply_changes(self) -> None:
@@ -148,6 +172,38 @@ class ZonePanel(QWidget):
             if state not in ("resolved", ""):
                 item.setForeground(Qt.red)
             self.measurements_list.addItem(item)
+
+    def on_measurement_selected(self) -> None:
+        rows = self.measurements_list.selectedItems()
+        if not rows or self._panel is None:
+            self._measurement_id = None
+            self.measurement_notes_edit.clear()
+            self.measurement_notes_edit.setEnabled(False)
+            self.measurement_note_button.setEnabled(False)
+            return
+        self._measurement_id = rows[0].data(Qt.UserRole)
+        measurement = self._panel.measurement(self._measurement_id)
+        if measurement is None:
+            self._measurement_id = None
+            return
+        self.measurement_notes_edit.setPlainText(measurement.notes)
+        self.measurement_notes_edit.setEnabled(True)
+        self.measurement_note_button.setEnabled(True)
+
+    def apply_measurement_notes(self) -> None:
+        if self._measurement_id is None or self._panel is None:
+            return
+        measurement = self._panel.measurement(self._measurement_id)
+        if measurement is None:
+            return
+        measurement.notes = self.measurement_notes_edit.toPlainText()
+        panel_service.record(
+            self._panel, f"measurement {self._measurement_id} comment updated"
+        )
+        self.status_message.emit("Commentaire de la mesure enregistré.")
+
+    def selected_measurement_id(self) -> str | None:
+        return self._measurement_id
 
     def resolve_measurement_at(self, row: int, search_dirs) -> bool:
         if self._panel is None or self._zone is None:

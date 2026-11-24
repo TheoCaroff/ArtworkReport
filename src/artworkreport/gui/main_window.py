@@ -21,12 +21,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.import_types import ImportTypesDialog
 from artworkreport.gui.photo_viewer import PhotoViewer
 from artworkreport.gui.zone_panel import ZonePanel
 from artworkreport.model.panel import Photo
 from artworkreport.persistence import panel_repository
 from artworkreport.readers.reader_factory import ReaderFactory
-from artworkreport.services import file_integrity, panel_service
+from artworkreport.services import batch_import, file_integrity, panel_service
 
 
 class MainWindow(QMainWindow):
@@ -42,6 +43,7 @@ class MainWindow(QMainWindow):
 
         self.viewer = PhotoViewer()
         self.viewer.zone_drawn.connect(self.on_zone_drawn)
+        self.viewer.zone_resized.connect(self.on_zone_resized)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -49,8 +51,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self.zone_tree = QTreeWidget()
-        self.zone_tree.setHeaderLabel("Zones (groupe / sous-groupe)")
+        self.zone_tree.setHeaderLabel("Zones (groupe / sous-groupe)  ☑ = visible")
         self.zone_tree.itemClicked.connect(self.on_tree_clicked)
+        self.zone_tree.itemChanged.connect(self.on_tree_item_changed)
+        self._updating_tree = False
         left = QDockWidget("Panneau", self)
         left.setWidget(self.zone_tree)
         self.addDockWidget(Qt.LeftDockWidgetArea, left)
@@ -58,6 +62,9 @@ class MainWindow(QMainWindow):
         self.zone_panel = ZonePanel()
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
         self.zone_panel.measurement_added.connect(self.on_measurement_added)
+        self.zone_panel.status_message.connect(
+            lambda text: self.statusBar().showMessage(text)
+        )
         right = QDockWidget("Propriétés & mesures", self)
         right.setWidget(self.zone_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, right)
@@ -90,11 +97,18 @@ class MainWindow(QMainWindow):
         act_point = QAction("Nouvelle zone (point)…", self)
         act_point.triggered.connect(lambda: self.start_drawing("point"))
         zone_menu.addAction(act_point)
+        zone_menu.addSeparator()
+        act_resize = QAction("Redimensionner la zone sélectionnée…", self)
+        act_resize.triggered.connect(self.resize_selected_zone)
+        zone_menu.addAction(act_resize)
 
         tools_menu = self.menuBar().addMenu("&Outils")
         act_reloc = QAction("Relocaliser les fichiers (rapport)", self)
         act_reloc.triggered.connect(self.relocate_all)
         tools_menu.addAction(act_reloc)
+        act_types = QAction("Importer les données par type…", self)
+        act_types.triggered.connect(self.import_by_types_action)
+        tools_menu.addAction(act_types)
         act_fit = QAction("Ajuster la vue", self)
         act_fit.triggered.connect(self.viewer.fit_in_view)
         tools_menu.addAction(act_fit)
@@ -230,27 +244,90 @@ class MainWindow(QMainWindow):
     # ---------- zone tree & properties ----------
 
     def refresh_zone_tree(self) -> None:
+        self._updating_tree = True
         self.zone_tree.clear()
         if self.panel is None:
+            self._updating_tree = False
             return
         groups: dict[str, dict[str, list]] = {}
         for zone in self.panel.zones:
             groups.setdefault(zone.color_group or "(sans groupe)", {}).setdefault(
                 zone.color_subgroup or "", []
             ).append(zone)
+        checkable = (
+            Qt.ItemIsEnabled | Qt.ItemIsUserCheckable
+        )
         for group, subgroups in sorted(groups.items()):
             group_item = QTreeWidgetItem([group])
+            group_item.setFlags(Qt.ItemIsEnabled | checkable)
+            group_item.setCheckState(0, Qt.Checked)
             self.zone_tree.addTopLevelItem(group_item)
             for subgroup, zones in sorted(subgroups.items()):
                 parent = group_item
                 if subgroup:
                     parent = QTreeWidgetItem([subgroup])
+                    parent.setFlags(Qt.ItemIsEnabled | checkable)
+                    parent.setCheckState(0, Qt.Checked)
                     group_item.addChild(parent)
                 for zone in sorted(zones, key=lambda z: z.name):
                     item = QTreeWidgetItem([zone.name])
                     item.setData(0, Qt.UserRole, zone.id)
+                    item.setFlags(Qt.ItemIsEnabled | checkable)
+                    item.setCheckState(
+                        0, Qt.Checked if self.viewer.is_zone_visible(zone.id) else Qt.Unchecked
+                    )
                     parent.addChild(item)
         self.zone_tree.expandAll()
+        self.zone_tree.blockSignals(True)
+        for index in range(self.zone_tree.topLevelItemCount()):
+            self._sync_parent_state(self.zone_tree.topLevelItem(index))
+        self.zone_tree.blockSignals(False)
+        self._updating_tree = False
+
+    def _zone_items_below(self, item: QTreeWidgetItem):
+        for index in range(item.childCount()):
+            child = item.child(index)
+            zone_id = child.data(0, Qt.UserRole)
+            if zone_id:
+                yield child, zone_id
+            yield from self._zone_items_below(child)
+
+    def _sync_parent_state(self, item: QTreeWidgetItem) -> None:
+        for index in range(item.childCount()):
+            self._sync_parent_state(item.child(index))
+        zone_id = item.data(0, Qt.UserRole)
+        if zone_id or item.childCount() == 0:
+            return
+        states = [
+            item.child(i).checkState(0) == Qt.Checked
+            for i in range(item.childCount())
+        ]
+        if all(states):
+            item.setCheckState(0, Qt.Checked)
+        elif not any(states):
+            item.setCheckState(0, Qt.Unchecked)
+        else:
+            item.setCheckState(0, Qt.PartiallyChecked)
+
+    def on_tree_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
+        if self._updating_tree or self.panel is None:
+            return
+        self._updating_tree = True
+        try:
+            visible = item.checkState(0) == Qt.Checked
+            zone_id = item.data(0, Qt.UserRole)
+            if zone_id:
+                self.viewer.set_zone_visible(zone_id, visible)
+            else:
+                for child, child_zone in self._zone_items_below(item):
+                    child.setCheckState(0, item.checkState(0))
+                    self.viewer.set_zone_visible(
+                        child_zone, item.checkState(0) == Qt.Checked
+                    )
+            for index in range(self.zone_tree.topLevelItemCount()):
+                self._sync_parent_state(self.zone_tree.topLevelItem(index))
+        finally:
+            self._updating_tree = False
 
     def on_tree_clicked(self, item: QTreeWidgetItem, column: int) -> None:
         zone_id = item.data(0, Qt.UserRole)
@@ -264,6 +341,85 @@ class MainWindow(QMainWindow):
         self.refresh_zone_tree()
         self.viewer.display_zones(self.panel.zones, self.current_photo_id)
         self.statusBar().showMessage(f"Zone mise à jour ({zone_id}) — pensez à enregistrer.")
+
+    def on_zone_resized(self, zone_id: str, points) -> None:
+        if self.panel is None:
+            return
+        zone = self.panel.zone(zone_id)
+        if zone is None:
+            return
+        zone.coordinates = {"x": [p.x() for p in points], "y": [p.y() for p in points]}
+        panel_service.record(
+            self.panel, f"zone {zone.id} geometry updated ({len(points)} vertices)"
+        )
+        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.viewer.highlight_zone(zone_id)
+        self.statusBar().showMessage(
+            f"Contour de « {zone.name} » mis à jour — pensez à enregistrer."
+        )
+
+    def resize_selected_zone(self) -> None:
+        if self.panel is None or self.current_photo_id is None:
+            QMessageBox.information(self, "Photo requise", "Ajoutez d'abord une photographie.")
+            return
+        item = self.zone_tree.currentItem()
+        zone_id = item.data(0, Qt.UserRole) if item is not None else None
+        if not zone_id:
+            QMessageBox.information(
+                self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
+            )
+            return
+        zone = self.panel.zone(zone_id)
+        if zone is None:
+            return
+        self.zone_panel.set_zone(zone)
+        self.viewer.highlight_zone(zone_id)
+        self.viewer.enter_edit_mode(zone_id)
+        self.statusBar().showMessage(
+            "Déplacez les poignées pour ajuster le contour ; Échap pour sortir."
+        )
+
+    def import_by_types_action(self) -> None:
+        if self.panel is None:
+            QMessageBox.information(self, "Aucun panneau", "Créez ou ouvrez d'abord un panneau.")
+            return
+        dialog = ImportTypesDialog(self.panel, self.panel_dir or ".", self)
+        if not dialog.exec():
+            return
+        type_dirs = dialog.collect()
+        for key, directory in type_dirs.items():
+            if not directory:
+                continue
+            panel_dir = self.panel_dir or "."
+            current = panel_service.instrument_root_path(self.panel, key, panel_dir)
+            if current is None or pathlib.Path(current) != pathlib.Path(directory):
+                try:
+                    panel_service.register_instrument_root(self.panel, key, directory, panel_dir)
+                except Exception as error:
+                    QMessageBox.warning(
+                        self, f"Dossier invalide ({key})", str(error)
+                    )
+        report = batch_import.import_by_types(
+            self.panel, self.panel_dir or ".", self.factory, type_dirs
+        )
+        summary = []
+        for key, entry in report.items():
+            if entry["skipped"]:
+                summary.append(f"• {entry['label']} : passé (aucun dossier)")
+            else:
+                line = f"• {entry['label']} : {len(entry['imported'])} importée(s)"
+                if entry["already_imported"]:
+                    line += f", {len(entry['already_imported'])} déjà présente(s)"
+                if entry["needs_manual"]:
+                    line += f", {len(entry['needs_manual'])} à associer manuellement"
+                if entry["unrecognized"]:
+                    line += f", {len(entry['unrecognized'])} fichier(s) non reconnu(s)"
+                summary.append(line)
+        QMessageBox.information(
+            self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
+        )
+        self.zone_panel.refresh_measurements()
+        self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
 
     def on_measurement_added(self, measurement_id: str) -> None:
         self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
