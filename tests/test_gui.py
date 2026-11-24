@@ -184,10 +184,11 @@ def test_measurement_notes_and_zone_alternate_names(app, sample_project):
     window.zone_panel.set_zone(zone)
     window.measures_panel.set_zone(zone)
     rows = [
-        window.measures_panel.measurements_list.item(i)
-        for i in range(window.measures_panel.measurements_list.count())
+        window.zone_panel.measurements_list.item(i)
+        for i in range(window.zone_panel.measurements_list.count())
     ]
-    window.measures_panel.measurements_list.setCurrentItem(rows[0])
+    window.zone_panel.measurements_list.setCurrentItem(rows[0])
+    assert window.zone_panel.selected_measurement_id() == xrf.id
     assert window.measures_panel.selected_measurement_id() == xrf.id
     window.measures_panel.measurement_notes_edit.setPlainText("Interprétation à valider")
     window.measures_panel.apply_measurement_notes()
@@ -377,7 +378,8 @@ def test_measurement_point_placement_and_tree(app, sample_project):
     window = MainWindow()
     zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Pt")
 
-    window.measures_panel.measurements_list.setCurrentRow(0)
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    assert window.zone_panel.selected_measurement_id() == measurement.id
     assert window.measures_panel.selected_measurement_id() == measurement.id
     window.measures_panel.measurement_name_edit.setText("Raman_2")
     window.measures_panel.place_point_button.click()
@@ -439,12 +441,76 @@ def test_double_click_measurement_opens_spectrum_viewer(app, sample_project):
         panel_dir / "science" / "Spect_Bleu_A-xrf.mca",
         panel_dir / "Spect_Bleu_A-xrf.mca",
     )
-    window.measures_panel.measurements_list.setCurrentRow(0)
-    window.measures_panel.open_measurement.emit(measurement.id)
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    window.zone_panel.open_measurement.emit(measurement.id)
     assert window.spectrum_windows, "the spectrum window must be kept (anti-GC)"
     viewer_window = window.spectrum_windows[-1]
     assert viewer_window.windowTitle().startswith("Spectre")
     assert viewer_window.isVisible()
+
+
+def test_click_point_selects_and_renames_it(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Ren")
+    panel_service.update_measurement(window.panel, measurement.id, x=60.0, y=45.0)
+    window.refresh_overlays()
+
+    window.viewer.measurement_point_clicked.emit(measurement.id)
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+    assert window.measures_panel.selected_measurement_id() == measurement.id
+    assert window.zone_panel.current_zone_id() == zone.id
+
+    window.measures_panel.measurement_name_edit.setText("Raman_9")
+    window.measures_panel.apply_measurement_notes()
+    assert window.panel.measurement(measurement.id).name == "Raman_9"
+    window.zone_panel.select_measurement(measurement.id)
+    assert "Raman_9" in window.zone_panel.measurements_list.item(0).text()
+
+
+def test_move_measurement_point(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Mv")
+    panel_service.update_measurement(window.panel, measurement.id, x=20.0, y=30.0)
+    window.zone_panel.select_measurement(measurement.id)
+    window.measures_panel.select_measurement(measurement.id)
+    assert window.measures_panel.place_point_button.text().startswith("Déplacer")
+
+    window.measures_panel.place_point_button.click()
+    assert window.viewer.is_placing()
+    window.viewer.measurement_point_placed.emit(measurement.id, 44.0, 33.0)
+    stored = window.panel.measurement(measurement.id)
+    assert stored.point == {"x": 44.0, "y": 33.0}
+    assert not window.viewer.is_placing()
+
+
+def test_point_visibility_checkbox_in_tree(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Chk")
+    panel_service.update_measurement(window.panel, measurement.id, x=50.0, y=40.0)
+    window.refresh_overlays()
+    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    point_item = zone_item.child(0)
+    assert point_item.checkState(0) == Qt.Checked
+    marker = window.viewer._point_items[measurement.id]
+    assert marker.isVisible()
+
+    point_item.setCheckState(0, Qt.Unchecked)
+    window.on_tree_item_changed(point_item, 0)
+    assert window.panel.measurement(measurement.id).visible is False
+    assert not marker.isVisible()
+
+    point_item.setCheckState(0, Qt.Checked)
+    window.on_tree_item_changed(point_item, 0)
+    assert window.panel.measurement(measurement.id).visible is True
+    assert marker.isVisible()
+
+    zone_item.setCheckState(0, Qt.Unchecked)
+    window.on_tree_item_changed(zone_item, 0)
+    assert not marker.isVisible()
+    assert window.panel.measurement(measurement.id).visible is True
 
 
 def test_hiding_zone_hides_its_measurement_points(app, sample_project):

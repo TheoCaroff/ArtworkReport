@@ -107,6 +107,7 @@ class Measurement:
     # declared names used for automatic file association
     name: str = ""  # localization point name, e.g. "Raman_2"
     point: dict[str, float] | None = None  # {"x", "y"} in image pixels
+    visible: bool = True  # individual display of the localization point
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -127,6 +128,7 @@ class Measurement:
             "matching_names": list(self.matching_names),
             "name": self.name,
             "point": dict(self.point) if self.point is not None else None,
+            "visible": self.visible,
         }
 
     @classmethod
@@ -147,6 +149,7 @@ class Measurement:
             matching_names=cls._normalize_matching_names(data),
             name=data.get("name", ""),
             point=cls._normalize_point(data.get("point")),
+            visible=bool(data.get("visible", True)),
         )
 
     @staticmethod

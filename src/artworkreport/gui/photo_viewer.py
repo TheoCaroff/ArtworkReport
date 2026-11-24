@@ -51,6 +51,7 @@ class PhotoViewer(QGraphicsView):
         self._drag_index: int | None = None
         self._point_items: dict[str, QGraphicsItem] = {}
         self._point_zones: dict[str, str] = {}
+        self._point_visible: dict[str, bool] = {}
         self._placing_measurement: str | None = None
         self._points_visible = True
 
@@ -360,6 +361,7 @@ class PhotoViewer(QGraphicsView):
                 pass
         self._point_items.clear()
         self._point_zones.clear()
+        self._point_visible.clear()
         for point in points:
             if point.get("photo_id", photo_id) != photo_id or point.get("x") is None:
                 continue
@@ -381,6 +383,7 @@ class PhotoViewer(QGraphicsView):
             scene.addItem(label)
             self._point_items[point["id"] + "#label"] = label
             self._point_zones[point["id"]] = point.get("zone_id", "")
+            self._point_visible[point["id"]] = bool(point.get("visible", True))
         self._apply_point_visibility()
 
     def set_points_visible(self, visible: bool) -> None:
@@ -398,11 +401,14 @@ class PhotoViewer(QGraphicsView):
 
     def _apply_point_visibility(self) -> None:
         """A point shows only when the global toggle is on AND its zone is
-        visible (hiding a zone hides its measurement points)."""
+        visible AND the point itself is checked in the zone tree."""
         for measurement_id, item in self._point_items.items():
-            zone_id = self._point_zones.get(measurement_id.removesuffix("#label"), "")
+            base = measurement_id.removesuffix("#label")
+            zone_id = self._point_zones.get(base, "")
             item.setVisible(
-                self._points_visible and self._visible.get(zone_id, True)
+                self._points_visible
+                and self._visible.get(zone_id, True)
+                and self._point_visible.get(base, True)
             )
 
     def is_zone_visible(self, zone_id: str) -> bool:
