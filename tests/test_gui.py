@@ -260,7 +260,7 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
 
     dock = window.panel_dock
     toggle = dock.toggleViewAction()
-    assert window.menuBar().actions()[1].menu().actions()[0] is toggle
+    assert window.view_menu.actions()[0] is toggle
 
     toggle.setChecked(False)
     assert not toggle.isChecked()
