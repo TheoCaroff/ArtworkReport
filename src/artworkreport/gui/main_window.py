@@ -465,8 +465,9 @@ class MainWindow(QMainWindow):
     def _fix_docks(self) -> None:
         for dock in (self.panel_dock, self.properties_dock):
             dock.setFloating(False)
-            if not dock.isVisibleTo(self):
-                dock.show()
+            if not dock.toggleViewAction().isChecked():
+                dock.toggleViewAction().setChecked(True)
+            dock.show()
         self.statusBar().showMessage("Panneaux arrimés à la fenêtre.")
 
     def delete_selected_zone(self) -> None:

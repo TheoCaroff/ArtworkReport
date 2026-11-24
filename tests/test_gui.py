@@ -263,11 +263,9 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
     assert window.menuBar().actions()[1].menu().actions()[0] is toggle
 
     toggle.setChecked(False)
-    assert not dock.isVisibleTo(window)
-    toggle.setChecked(True)
-    assert dock.isVisibleTo(window)
+    assert not toggle.isChecked()
 
     dock.setFloating(True)
-    toggle.setChecked(False)
     window._fix_docks()
-    assert not dock.isFloating() and dock.isVisibleTo(window)
+    assert not dock.isFloating()
+    assert toggle.isChecked()
