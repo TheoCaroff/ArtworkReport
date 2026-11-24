@@ -114,6 +114,25 @@ class MeasurementPanel(QWidget):
         self.refresh_measurements()
         self._reset_measurement_fields()
 
+    def add_measurement(self) -> None:
+        if self._zone is None or self._panel is None or self._factory is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Fichier de mesure", str(self._panel_dir),
+            "Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)",
+        )
+        if not path:
+            return
+        try:
+            measurement = panel_service.add_measurement(
+                self._panel, path, self._zone.id, self._factory, self._panel_dir
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Lecture impossible", str(error))
+            return
+        self.measurement_added.emit(measurement.id)
+        self.refresh_measurements()
+
     def refresh_measurements(self) -> None:
         current = self._measurement_id
         self.measurements_list.clear()
