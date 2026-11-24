@@ -342,10 +342,11 @@ class ZonePanel(QWidget):
         if self._measurement_id is None:
             return
         name = self.measurement_name_edit.text().strip()
-        if name and name != self._panel.measurement(self._measurement_id).name:
+        if (
+            name and self._panel is not None
+            and name != self._panel.measurement(self._measurement_id).name
+        ):
             panel_service.update_measurement(self._panel, self._measurement_id, name=name)
-            self.refresh_measurements()
-            self.select_measurement(self._measurement_id)
         self.place_point.emit(self._measurement_id)
 
     def remove_selected_point(self) -> None:
