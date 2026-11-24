@@ -168,3 +168,33 @@ def test_remove_zone_drops_measurements_and_keeps_audit():
 
         with pytest.raises(ValueError):
             panel_service.remove_zone(panel, zone_a.id)
+
+
+def test_match_zone_accepts_panel_prefix_inside_filename():
+    from artworkreport.services import association
+    from artworkreport.model.panel import Zone
+
+    def zone(name):
+        return Zone(id=f"z-{name.lower().replace('_','')}", name=name)
+
+    vert_c = zone("Vert_C")
+    matched, _ = association.match_zone(
+        "CDV_Vert_C_FI_300mW_baseline_rubber_normalise_area.csv", [vert_c]
+    )
+    assert matched is vert_c
+
+    matched, _ = association.match_zone(
+        "CDV_Vert_C2_FI_300mW_baseline_rubber_normalise_area.csv", [vert_c]
+    )
+    assert matched is None
+
+    both = [vert_c, zone("Vert_C2")]
+    matched, _ = association.match_zone(
+        "CDV_Vert_C2_FI_300mW_baseline_rubber_normalise_area.csv", both
+    )
+    assert matched is both[1]
+
+    matched, _ = association.match_zone(
+        "CDV_Jaune_A_FI_300mW_baseline_rubber_normalise_area.csv", [vert_c]
+    )
+    assert matched is None
