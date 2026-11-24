@@ -16,15 +16,19 @@ from PySide6.QtWidgets import (
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsPolygonItem,
+    QGraphicsRectItem,
     QGraphicsView,
 )
 
 _POINT_RADIUS = 5.0
+_HANDLE_RADIUS = 6.0
 _EDGE_BRUSH = QColor(255, 200, 40, 90)
 
 
 class PhotoViewer(QGraphicsView):
     zone_drawn = Signal(str, list)  # "polygon"|"point", [QPointF image pixels]
+    zone_resized = Signal(str, list)  # zone id, new [QPointF] in image pixels
+    zone_clicked = Signal(str)      # zone id picked with the mouse in the image
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,6 +41,10 @@ class PhotoViewer(QGraphicsView):
         self._points: list[QPointF] = []
         self._temp_item: QGraphicsPathItem | None = None
         self._zoom = 1.0
+        self._visible: dict[str, bool] = {}
+        self._edit_zone: str | None = None
+        self._handles: list[QGraphicsRectItem] = []
+        self._drag_index: int | None = None
 
     def load_photo(self, path: str | Path) -> bool:
         self.clear_overlays()
@@ -82,10 +90,23 @@ class PhotoViewer(QGraphicsView):
         else:
             self.setDragMode(QGraphicsView.ScrollHandDrag)
 
-    def is_drawing(self) -> bool:
-        return self._mode is not None
-
     def mousePressEvent(self, event) -> None:
+        if (self._mode is None and self._edit_zone is None
+                and event.button() == Qt.LeftButton and self._zone_items
+                and self.scene() is not None):
+            zone_id = self._zone_id_at(self.mapToScene(event.position().toPoint()))
+            if zone_id:
+                self.zone_clicked.emit(zone_id)
+                event.accept()
+                return
+        if self._edit_zone is not None and event.button() == Qt.LeftButton:
+            scene_pos = self.mapToScene(event.position().toPoint())
+            index = self._handle_at(scene_pos)
+            if index is not None:
+                self._drag_index = index
+                self.setDragMode(QGraphicsView.NoDrag)
+                event.accept()
+                return
         if self._mode and event.button() == Qt.LeftButton and self._pixmap_item:
             scene_pos = self.mapToScene(event.position().toPoint())
             if 0 <= scene_pos.x() <= self._pixmap_item.pixmap().width() and 0 <= scene_pos.y() <= self._pixmap_item.pixmap().height():
@@ -95,6 +116,25 @@ class PhotoViewer(QGraphicsView):
                 event.accept()
                 return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._edit_zone is not None and self._drag_index is not None:
+            self._move_vertex(self._drag_index, self.mapToScene(event.position().toPoint()))
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._edit_zone is not None and self._drag_index is not None:
+            index = self._drag_index
+            self._drag_index = None
+            self.setDragMode(QGraphicsView.ScrollHandDrag)
+            polygon = self._edit_polygon()
+            if polygon is not None:
+                self.zone_resized.emit(self._edit_zone, [QPointF(p) for p in polygon])
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
         if self._mode == "polygon" and event.button() == Qt.LeftButton:
@@ -170,6 +210,7 @@ class PhotoViewer(QGraphicsView):
             else:
                 continue
             item.setZValue(10)
+            item.setVisible(self._visible.get(zone.id, True))
             scene.addItem(item)
             self._zone_items[zone.id] = item
 
@@ -179,3 +220,111 @@ class PhotoViewer(QGraphicsView):
             pen.setWidthF(0.0 if key != zone_id else 2.0)
             pen.setColor(QColor(80, 160, 255) if key != zone_id else QColor(255, 60, 60))
             item.setPen(pen)
+
+    # ---------- zone resize (edit mode) ----------
+
+    def enter_edit_mode(self, zone_id: str) -> bool:
+        """Show draggable handles on every vertex of ``zone_id``."""
+        if self.scene() is None:
+            return False
+        self.leave_edit_mode()
+        item = self._zone_items.get(zone_id)
+        if item is None:
+            return False
+        if isinstance(item, QGraphicsPolygonItem):
+            vertices = [QPointF(p) for p in item.polygon()]
+        else:
+            vertices = [item.rect().center()]
+        if not vertices:
+            return False
+        pen = QPen(QColor(255, 60, 60), 2.0)
+        item.setPen(pen)
+        for index, point in enumerate(vertices):
+            handle = QGraphicsRectItem(
+                0, 0, 2 * _HANDLE_RADIUS, 2 * _HANDLE_RADIUS
+            )
+            handle.setPos(point.x() - _HANDLE_RADIUS, point.y() - _HANDLE_RADIUS)
+            handle.setBrush(QColor(255, 60, 60))
+            handle.setPen(QPen(QColor(255, 255, 255), 0))
+            handle.setToolTip(f"Sommet {index + 1}")
+            handle.setZValue(20)
+            self.scene().addItem(handle)
+            self._handles.append(handle)
+        self._edit_zone = zone_id
+        self.setDragMode(QGraphicsView.NoDrag)
+        return True
+
+    def leave_edit_mode(self) -> None:
+        scene = self.scene()
+        for handle in self._handles:
+            if scene is not None:
+                try:
+                    scene.removeItem(handle)
+                except RuntimeError:
+                    pass
+        self._handles = []
+        self._drag_index = None
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        if self._edit_zone is not None:
+            self._edit_zone = None
+
+    def is_editing(self) -> bool:
+        return self._edit_zone is not None
+
+    def _handle_at(self, scene_pos: QPointF) -> int | None:
+        for index, handle in enumerate(self._handles):
+            center = handle.mapRectToScene(handle.rect()).center()
+            if (abs(scene_pos.x() - center.x()) <= _HANDLE_RADIUS * 1.5
+                    and abs(scene_pos.y() - center.y()) <= _HANDLE_RADIUS * 1.5):
+                return index
+        return None
+
+    def _move_vertex(self, index: int, scene_pos: QPointF) -> None:
+        scene = self.scene()
+        if scene is None or self._edit_zone is None:
+            return
+        item = self._zone_items.get(self._edit_zone)
+        if item is None or index >= len(self._handles):
+            return
+        if isinstance(item, QGraphicsPolygonItem):
+            polygon = item.polygon()
+            polygon[index] = scene_pos
+            item.setPolygon(polygon)
+        else:
+            item.setRect(
+                scene_pos.x() - _POINT_RADIUS, scene_pos.y() - _POINT_RADIUS,
+                2 * _POINT_RADIUS, 2 * _POINT_RADIUS,
+            )
+        handle = self._handles[index]
+        handle.setPos(scene_pos.x() - _HANDLE_RADIUS, scene_pos.y() - _HANDLE_RADIUS)
+
+    def _edit_polygon(self):
+        item = self._zone_items.get(self._edit_zone)
+        if item is None:
+            return None
+        if isinstance(item, QGraphicsPolygonItem):
+            return [QPointF(p) for p in item.polygon()]
+        return [item.rect().center()]
+
+    # ---------- zone visibility ----------
+
+    def set_zone_visible(self, zone_id: str, visible: bool) -> None:
+        self._visible[zone_id] = visible
+        item = self._zone_items.get(zone_id)
+        if item is not None:
+            item.setVisible(visible)
+        if not visible and self._edit_zone == zone_id:
+            self.leave_edit_mode()
+
+    def is_zone_visible(self, zone_id: str) -> bool:
+        return self._visible.get(zone_id, True)
+
+    def _zone_id_at(self, scene_pos: QPointF) -> str | None:
+        scene = self.scene()
+        if scene is None:
+            return None
+        for item in scene.items(scene_pos):
+            for zone_id, zone_item in self._zone_items.items():
+                if zone_item is item:
+                    return zone_id
+        return None

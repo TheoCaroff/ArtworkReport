@@ -86,6 +86,53 @@ def register_data_root(panel: Panel, directory, panel_dir) -> DataRoot:
     return root
 
 
+def remove_zone(panel: Panel, zone_id: str) -> int:
+    """Delete a zone and all its measurements. Returns the number of
+    measurements removed. The zone id is never reused."""
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    removed = sum(1 for m in panel.measurements if m.zone_id == zone_id)
+    panel.zones = [z for z in panel.zones if z.id != zone_id]
+    panel.measurements = [m for m in panel.measurements if m.zone_id != zone_id]
+    record(
+        panel,
+        f"zone {zone_id} ({zone.name!r}) removed with {removed} measurements",
+    )
+    return removed
+
+
+def register_instrument_root(
+    panel: Panel, type_key: str, directory, panel_dir,
+) -> DataRoot:
+    """Declare the source directory of one instrumental data type.
+
+    The directory becomes an anchored data root; ``panel.instrument_roots``
+    maps the type key to its root id. Re-declaring replaces the mapping
+    (the previous root entry is kept for already attached files).
+    """
+    root = register_data_root(panel, directory, panel_dir)
+    panel.instrument_roots[type_key] = root.id
+    record(panel, f"instrument root for {type_key!r} declared {directory}")
+    return root
+
+
+def instrument_root_path(panel: Panel, type_key: str, panel_dir):
+    """Current directory of a type's data root, or None if unrelocated."""
+    root_id = panel.instrument_roots.get(type_key)
+    if not root_id:
+        return None
+    root = next((r for r in panel.data_roots if r.id == root_id), None)
+    if root is None:
+        return None
+    path, state = file_integrity.resolve_ref(
+        root.file, panel_dir, [panel_dir], panel.data_roots
+    )
+    if state == FileRef.RESOLVED and path is not None:
+        return path.parent
+    return None
+
+
 def add_measurement(
     panel: Panel, file_path, zone_id: str, factory: ReaderFactory, panel_dir,
     measure_type: str | None = None, notes: str = "",
