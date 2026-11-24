@@ -279,7 +279,7 @@ class PhotoViewer(QGraphicsView):
             return
         if isinstance(item, QGraphicsPolygonItem):
             polygon = item.polygon()
-            polygon.replace(index, scene_pos)
+            polygon[index] = scene_pos
             item.setPolygon(polygon)
         else:
             item.setRect(
