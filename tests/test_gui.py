@@ -250,6 +250,7 @@ def test_delete_zone_removes_tree_and_measurements(app, sample_project):
 def test_display_menu_docks_and_fix_all(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
+    window.show()
     window.panel = panel_service.create_panel("Vue")
     window.panel_dir = panel_dir
 
