@@ -328,3 +328,24 @@ def test_remove_measurement_keeps_others_and_drops_derivation_links():
 
         with pytest.raises(ValueError):
             panel_service.remove_measurement(panel, raw.id)
+
+
+def test_zone_alternate_names_drive_association():
+    from artworkreport.model.panel import Zone
+    from artworkreport.services import association, batch_import
+
+    panel = create_panel("Alt")
+    vert = Zone(id="z-vert", name="Vert_C")
+    vert.alternate_names = ["Petit_Vert", "vert clair 2"]
+    panel.zones = [vert]
+
+    declared = batch_import._declared_matching_names(panel)
+    matched, candidates = association.match_zone(
+        "run7_petit_vert_exp.txt", panel.zones, declared
+    )
+    assert matched is vert
+    assert candidates == [vert]
+    matched, _ = association.match_zone(
+        "scan_Vert_C2_joint.csv", panel.zones, declared
+    )
+    assert matched is vert

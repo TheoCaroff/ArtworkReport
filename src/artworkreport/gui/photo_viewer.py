@@ -50,6 +50,7 @@ class PhotoViewer(QGraphicsView):
         self._handles: list[QGraphicsRectItem] = []
         self._drag_index: int | None = None
         self._point_items: dict[str, QGraphicsItem] = {}
+        self._point_zones: dict[str, str] = {}
         self._placing_measurement: str | None = None
         self._points_visible = True
 
@@ -218,6 +219,7 @@ class PhotoViewer(QGraphicsView):
     def clear_overlays(self) -> None:
         self._zone_items = {}
         self._point_items = {}
+        self._point_zones = {}
 
     def display_zones(self, zones, photo_id: str) -> None:
         scene = self.scene()
@@ -347,7 +349,7 @@ class PhotoViewer(QGraphicsView):
 
     def display_measurement_points(self, points, photo_id: str) -> None:
         """Draw measurement localization points; ``points`` is a list of
-        dicts {"id", "name", "x", "y"} in image pixels."""
+        dicts {"id", "name", "x", "y", "zone_id"} in image pixels."""
         scene = self.scene()
         if scene is None:
             return
@@ -357,6 +359,7 @@ class PhotoViewer(QGraphicsView):
             except RuntimeError:
                 pass
         self._point_items.clear()
+        self._point_zones.clear()
         for point in points:
             if point.get("photo_id", photo_id) != photo_id or point.get("x") is None:
                 continue
@@ -377,20 +380,30 @@ class PhotoViewer(QGraphicsView):
             label.setZValue(16)
             scene.addItem(label)
             self._point_items[point["id"] + "#label"] = label
-        self.set_points_visible(self._points_visible)
+            self._point_zones[point["id"]] = point.get("zone_id", "")
+        self._apply_point_visibility()
 
     def set_points_visible(self, visible: bool) -> None:
         self._points_visible = visible
-        for item in self._point_items.values():
-            item.setVisible(visible)
+        self._apply_point_visibility()
 
     def set_zone_visible(self, zone_id: str, visible: bool) -> None:
         self._visible[zone_id] = visible
         item = self._zone_items.get(zone_id)
         if item is not None:
             item.setVisible(visible)
+        self._apply_point_visibility()
         if not visible and self._edit_zone == zone_id:
             self.leave_edit_mode()
+
+    def _apply_point_visibility(self) -> None:
+        """A point shows only when the global toggle is on AND its zone is
+        visible (hiding a zone hides its measurement points)."""
+        for measurement_id, item in self._point_items.items():
+            zone_id = self._point_zones.get(measurement_id.removesuffix("#label"), "")
+            item.setVisible(
+                self._points_visible and self._visible.get(zone_id, True)
+            )
 
     def is_zone_visible(self, zone_id: str) -> bool:
         return self._visible.get(zone_id, True)

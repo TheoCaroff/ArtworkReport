@@ -17,7 +17,9 @@ def point_panel(tmp_path, sample_dir):
     project.mkdir()
     shutil.copy(sample_dir / "CDV_Bleu_A_FE_300mW.txt", project / "CDV_Bleu_A_FE_300mW.txt")
     panel = panel_service.create_panel("233_Cluny")
-    panel_service.add_zone(panel, "CDV_Bleu_A", "Bleu")
+    panel_service.add_zone(
+        panel, "CDV_Bleu_A", "Bleu", alternate_names=["BleuA2", "bleu clair"]
+    )
     zone = panel.zones[0]
     measurement = panel_service.add_measurement(
         panel, project / "CDV_Bleu_A_FE_300mW.txt", zone.id,
@@ -49,6 +51,7 @@ def test_measurement_point_round_trip_through_repository(point_panel):
     assert stored.name == "OAS_1"
     assert stored.point == {"x": 3.0, "y": 4.0}
     assert panel.zones[0].name == "CDV_Bleu_A"
+    assert loaded.zones[0].alternate_names == ["BleuA2", "bleu clair"]
 
 
 def test_measurement_series_reads_spectrum(point_panel):

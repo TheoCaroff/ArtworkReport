@@ -56,6 +56,7 @@
           },
           "photo_id": {"type": "string"},
           "notes": {"type": "string"},
+          "alternate_names": {"type": "array", "items": {"type": "string"}},
           "custom_variables": {"type": "object"}
         },
         "additionalProperties": false

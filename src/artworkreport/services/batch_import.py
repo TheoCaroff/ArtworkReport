@@ -45,9 +45,18 @@ def _should_skip(path: pathlib.Path) -> bool:
 
 
 def _declared_matching_names(panel) -> dict[str, list]:
-    """All matching names declared on measurements (a measurement may declare
-    several), normalized, mapped to the zones they are attached to."""
+    """Alternative names mapped to zones, normalized: first the zone-level
+    alternate names, then (legacy support) matching names declared on
+    measurements. All measurements of one zone share its alternate names."""
     declared: dict[str, list] = {}
+    for zone in panel.zones:
+        for name in zone.alternate_names:
+            name = str(name).strip()
+            if not name:
+                continue
+            zones = declared.setdefault(normalize(name), [])
+            if zone not in zones:
+                zones.append(zone)
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
         if zone is None:

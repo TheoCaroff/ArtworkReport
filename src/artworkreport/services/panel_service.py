@@ -42,6 +42,7 @@ def add_photo(panel: Panel, image_path, panel_dir, role: str = "main") -> Photo:
 def add_zone(
     panel: Panel, name: str, color_group: str = "", color_subgroup: str = "",
     shape: str = "polygon", coordinates=None, photo_id: str = "", notes: str = "",
+    alternate_names=None,
 ) -> Zone:
     zone = Zone(
         id=new_id("z"),
@@ -52,6 +53,7 @@ def add_zone(
         coordinates=coordinates or {"x": [], "y": []},
         photo_id=photo_id,
         notes=notes,
+        alternate_names=[str(n).strip() for n in (alternate_names or []) if str(n).strip()],
     )
     panel.zones.append(zone)
     record(panel, f"zone created {name} ({zone.id})")

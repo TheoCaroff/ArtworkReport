@@ -75,18 +75,44 @@ class SpectrumCanvas(QWidget):
 
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setPen(QPen(QColor(220, 220, 220), 1))
-        for fraction in (0.25, 0.5, 0.75):
-            gx = plot.left() + fraction * plot.width()
-            gy = plot.top() + fraction * plot.height()
+        x_ticks = _ticks(x_min, x_max)
+        y_ticks = _ticks(y_min, y_max)
+        for value in x_ticks:
+            gx = px(value)
             painter.drawLine(QPointF(gx, plot.top()), QPointF(gx, plot.bottom()))
+        for value in y_ticks:
+            gy = py(value)
             painter.drawLine(QPointF(plot.left(), gy), QPointF(plot.right(), gy))
         painter.setPen(QPen(_COLOR_AXIS, 1))
         painter.drawRect(plot)
         painter.setPen(QPen(_COLOR_CURVE, 1.4))
         painter.drawPolyline(QPolygonF([QPointF(px(a), py(b)) for a, b in zip(xs, ys)]))
+
+        painter.setPen(QPen(QColor(60, 60, 60)))
+        font = painter.font()
+        font.setPointSizeF(max(font.pointSizeF() - 1, 6))
+        painter.setFont(font)
+        for value in x_ticks:
+            gx = px(value)
+            painter.drawLine(QPointF(gx, plot.bottom()), QPointF(gx, plot.bottom() + 4))
+            painter.drawText(
+                QRectF(gx - 30, plot.bottom() + 5, 60, 14),
+                Qt.AlignHCenter | Qt.AlignTop, _fmt(value),
+            )
+        for value in y_ticks:
+            gy = py(value)
+            painter.drawLine(QPointF(plot.left() - 4, gy), QPointF(plot.left(), gy))
+            painter.drawText(
+                QRectF(0, gy - 8, _MARGIN_L - 8, 16),
+                Qt.AlignRight | Qt.AlignVCenter, _fmt(value),
+            )
+
         painter.setPen(QPen(QColor(40, 40, 40)))
+        bold = painter.font()
+        bold.setBold(True)
+        painter.setFont(bold)
         painter.drawText(
-            QRectF(plot.left(), plot.bottom() + 4, plot.width(), 18),
+            QRectF(plot.left(), plot.bottom() + 22, plot.width(), 18),
             Qt.AlignHCenter | Qt.AlignTop, self._x_label,
         )
         painter.save()
@@ -95,12 +121,12 @@ class SpectrumCanvas(QWidget):
         painter.drawText(QRectF(-plot.width() / 2, -14, plot.width(), 18),
                          Qt.AlignHCenter | Qt.AlignTop, self._y_label)
         painter.restore()
-        painter.drawText(
-            QRectF(plot.left(), 4, plot.width(), 16),
-            Qt.AlignHCenter | Qt.AlignTop,
-            f"{_fmt(x_min)} – {_fmt(x_max)} / {_fmt(y_min)} – {_fmt(y_max)}",
-        )
         painter.end()
+
+
+def _ticks(value_min: float, value_max: float) -> list[float]:
+    """Five evenly spaced tick values including the extremes."""
+    return [value_min + i * (value_max - value_min) / 4 for i in range(5)]
 
 
 def _axis_label(axis: dict) -> str:
