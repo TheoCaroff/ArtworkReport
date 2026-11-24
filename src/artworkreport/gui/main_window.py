@@ -69,21 +69,22 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
+        self.zone_panel.measurement_selected.connect(self.measures_panel.select_measurement)
+        self.zone_panel.measurement_added.connect(self.on_measurement_added)
+        self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.properties_dock = QDockWidget("Zone d'analyse", self)
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.properties_dock)
 
         self.measures_panel = MeasurementPanel()
-        self.measures_panel.measurement_added.connect(self.on_measurement_added)
         self.measures_panel.measurement_removed.connect(self.on_measurement_removed)
         self.measures_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
         self.measures_panel.place_point.connect(self.start_point_placement)
-        self.measures_panel.open_measurement.connect(self.open_measurement_viewer)
         self.spectrum_windows: list = []
-        self.measures_dock = QDockWidget("Mesures", self)
+        self.measures_dock = QDockWidget("Mesure", self)
         self.measures_dock.setObjectName("measuresDock")
         self.measures_dock.setWidget(self.measures_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.measures_dock)
@@ -142,6 +143,11 @@ class MainWindow(QMainWindow):
             lambda: self.start_point_placement(self.measures_panel.selected_measurement_id())
         )
         self.zone_menu.addAction(act_place_point)
+        act_move_point = QAction("Déplacer le point de la mesure sélectionnée…", self)
+        act_move_point.triggered.connect(
+            lambda: self.start_point_placement(self.measures_panel.selected_measurement_id())
+        )
+        self.zone_menu.addAction(act_move_point)
         act_remove_point = QAction("Retirer le point de la mesure sélectionnée", self)
         act_remove_point.triggered.connect(self.clear_selected_measurement_point)
         self.zone_menu.addAction(act_remove_point)
@@ -316,6 +322,7 @@ class MainWindow(QMainWindow):
                 "y": measurement.point["y"],
                 "photo_id": zone.photo_id if zone is not None else "",
                 "zone_id": measurement.zone_id,
+                "visible": measurement.visible,
             })
         return points
 
@@ -323,7 +330,7 @@ class MainWindow(QMainWindow):
         if not measurement_id:
             QMessageBox.information(
                 self, "Aucune mesure",
-                "Sélectionnez d'abord une mesure dans le panneau Propriétés & mesures.",
+                "Sélectionnez d'abord une mesure dans la fenêtre Zone d'analyse.",
             )
             return
         if self.panel is None or self.current_photo_id is None:
@@ -331,7 +338,8 @@ class MainWindow(QMainWindow):
             return
         self.viewer.set_placing_mode(measurement_id)
         self.statusBar().showMessage(
-            "Cliquez sur la photo pour placer le point de la mesure ; Échap pour annuler."
+            "Cliquez sur la photo pour placer/déplacer le point de la mesure ; "
+            "Échap pour annuler."
         )
 
     def clear_selected_measurement_point(self) -> None:
@@ -341,6 +349,7 @@ class MainWindow(QMainWindow):
         panel_service.clear_measurement_point(self.panel, measurement_id)
         self.refresh_overlays()
         self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
         self.measures_panel.select_measurement(measurement_id)
         self.statusBar().showMessage("Point de la mesure retiré — pensez à enregistrer.")
 
@@ -351,7 +360,8 @@ class MainWindow(QMainWindow):
         panel_service.update_measurement(self.panel, measurement_id, x=x, y=y)
         self.refresh_overlays()
         self.refresh_zone_tree()
-        self.measures_panel.refresh_measurements()
+        self.zone_panel.refresh_measurements()
+        self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
         self.statusBar().showMessage(
             f"Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer."
@@ -364,6 +374,7 @@ class MainWindow(QMainWindow):
         if measurement is None:
             return
         self._select_zone(measurement.zone_id)
+        self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
 
     def open_measurement_viewer(self, measurement_id: str | None) -> None:
@@ -430,7 +441,10 @@ class MainWindow(QMainWindow):
                         )
                         child = QTreeWidgetItem([caption])
                         child.setData(0, Qt.UserRole, ("measurement", measurement.id))
-                        child.setFlags(Qt.ItemIsEnabled)
+                        child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+                        child.setCheckState(
+                            0, Qt.Checked if measurement.visible else Qt.Unchecked
+                        )
                         item.addChild(child)
         self.zone_tree.expandAll()
         self.zone_tree.blockSignals(True)
@@ -466,7 +480,10 @@ class MainWindow(QMainWindow):
         states = [
             item.child(i).checkState(0) == Qt.Checked
             for i in range(item.childCount())
+            if isinstance(item.child(i).data(0, Qt.UserRole), str)
         ]
+        if not states:
+            return
         if all(states):
             item.setCheckState(0, Qt.Checked)
         elif not any(states):
@@ -480,6 +497,13 @@ class MainWindow(QMainWindow):
         self._updating_tree = True
         try:
             visible = item.checkState(0) == Qt.Checked
+            data = item.data(0, Qt.UserRole)
+            if isinstance(data, tuple) and len(data) == 2 and data[0] == "measurement":
+                panel_service.update_measurement(
+                    self.panel, data[1], visible=visible
+                )
+                self.refresh_overlays()
+                return
             zone_id = item.data(0, Qt.UserRole)
             if zone_id:
                 self.viewer.set_zone_visible(zone_id, visible)
@@ -500,6 +524,7 @@ class MainWindow(QMainWindow):
             measurement = self.panel.measurement(data[1]) if self.panel else None
             if measurement is not None:
                 self._select_zone(measurement.zone_id)
+                self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
             return
         if data:
@@ -629,7 +654,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
         )
-        self.measures_panel.refresh_measurements()
+        self.zone_panel.refresh_measurements()
         self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
 
     def on_measurement_added(self, measurement_id: str) -> None:
@@ -637,6 +662,7 @@ class MainWindow(QMainWindow):
 
     def on_measurement_removed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
         self.statusBar().showMessage(
             f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
         )
@@ -700,7 +726,7 @@ class MainWindow(QMainWindow):
         if extra:
             search.append(extra)
         report = file_integrity.relocation_report(self.panel, self.panel_dir or ".", search)
-        self.measures_panel.refresh_measurements()
+        self.zone_panel.refresh_measurements()
         QMessageBox.information(
             self, "Relocalisation",
             f"Résolus : {len(report['resolved'])}\n"
