@@ -1,17 +1,16 @@
-"""Dialog: one optional source directory per instrumental data type, then
-automatic import of the files of the declared directories."""
+"""Dialog: optional source directories per instrumental data type (several
+are allowed for one type; the "OAS brut" row covers TVIS and TNIR together,
+necessarily with the same directory), then automatic import of the files of
+the declared directories."""
 
 from __future__ import annotations
 
-import pathlib
-
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -22,11 +21,21 @@ from PySide6.QtWidgets import (
 
 from artworkreport.services import instrument_types, panel_service
 
+OAS_RAW_PREFIX = "oas_raw"
+
+
+def _oas_raw_keys() -> list[str]:
+    return [
+        item.key for item in instrument_types.INSTRUMENT_TYPES
+        if item.key.startswith(OAS_RAW_PREFIX)
+    ]
+
 
 class _TypeRow(QWidget):
-    def __init__(self, key: str, label: str, available: bool = True, parent=None):
+    def __init__(self, keys, label, available=True, parent=None):
         super().__init__(parent)
-        self.key = key
+        self.keys = list(keys)
+        self.key = self.keys[0]
         self.available = available
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -34,30 +43,60 @@ class _TypeRow(QWidget):
         name_label = QLabel(caption)
         name_label.setMinimumWidth(220)
         layout.addWidget(name_label)
-        self.dir_edit = QLineEdit()
-        self.dir_edit.setPlaceholderText("Dossier à parcourir (facultatif)")
+        self.dir_edit = QPlainTextEdit()
+        self.dir_edit.setPlaceholderText(
+            "Dossiers (un par ligne, facultatif)"
+        )
+        self.dir_edit.setMaximumHeight(56)
         layout.addWidget(self.dir_edit, 1)
-        self.browse_button = QPushButton("Parcourir…")
+        self.browse_button = QPushButton("Ajouter un dossier…")
         layout.addWidget(self.browse_button)
         self.browse_button.clicked.connect(self.browse)
+        self.clear_button = QPushButton("Vider")
+        layout.addWidget(self.clear_button)
+        self.clear_button.clicked.connect(self.clear_directories)
         if not available:
             self.dir_edit.setEnabled(False)
             self.browse_button.setEnabled(False)
+            self.clear_button.setEnabled(False)
 
     def browse(self) -> None:
-        directory = QFileDialog.getExistingDirectory(self, f"Dossier — {self.key}")
+        directory = QFileDialog.getExistingDirectory(
+            self, f"Dossier — {self.key}"
+        )
         if directory:
-            self.dir_edit.setText(directory)
+            self.add_directory(directory)
 
-    def directory(self) -> str:
-        return self.dir_edit.text().strip()
+    def add_directory(self, directory) -> None:
+        if not directory:
+            return
+        current = self.directories()
+        if str(directory) not in current:
+            current.append(str(directory))
+            self.set_directories(current)
 
-    def set_directory(self, directory) -> None:
-        self.dir_edit.setText(str(directory) if directory else "")
+    def clear_directories(self) -> None:
+        self.set_directories([])
+
+    def directories(self) -> list[str]:
+        return [
+            line.strip()
+            for line in self.dir_edit.toPlainText().splitlines()
+            if line.strip()
+        ]
+
+    def set_directories(self, directories) -> None:
+        self.dir_edit.setPlainText(
+            "\n".join(str(d) for d in (directories or []) if d)
+        )
 
 
 class ImportTypesDialog(QDialog):
-    """List of instrumental types with one optional directory each."""
+    """List of instrumental types with optional directories each.
+
+    All the raw-OAS keys share a single row: one directory list driving
+    every OAS brut type at once.
+    """
 
     def __init__(self, panel, panel_dir, parent=None):
         super().__init__(parent)
@@ -67,9 +106,10 @@ class ImportTypesDialog(QDialog):
 
         outer = QVBoxLayout(self)
         outer.addWidget(QLabel(
-            "Déclarez le dossier de chaque type de données ; seule la mesure "
+            "Déclarez le ou les dossiers de chaque type de données ; seule la mesure "
             "dont le nom de fichier correspond à une zone est importée. "
-            "Un type sans dossier est passé."
+            "Un type sans dossier est passé. La ligne « OAS brut » couvre "
+            "TVIS et TNIR (même dossier)."
         ))
 
         inner = QWidget()
@@ -94,13 +134,28 @@ class ImportTypesDialog(QDialog):
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
 
+    def _existing_dirs_for(self, keys) -> list[str]:
+        found: list[str] = []
+        for key in keys:
+            if self.panel is None:
+                continue
+            for path in panel_service.instrument_root_paths(
+                self.panel, key, self.panel_dir
+            ):
+                if str(path) not in found:
+                    found.append(str(path))
+        return found
+
     def _add_catalogue_rows(self) -> None:
+        oas_raw_keys = _oas_raw_keys()
         for item in instrument_types.INSTRUMENT_TYPES:
-            row = _TypeRow(item.key, item.label, item.available, self)
-            directory = panel_service.instrument_root_path(
-                self.panel, item.key, self.panel_dir
-            ) if self.panel is not None else None
-            row.set_directory(directory)
+            if item.key in oas_raw_keys:
+                if item.key != oas_raw_keys[0]:
+                    continue
+                row = _TypeRow(oas_raw_keys, item.label, item.available, self)
+            else:
+                row = _TypeRow([item.key], item.label, item.available, self)
+            row.set_directories(self._existing_dirs_for(row.keys))
             self.rows_layout.addWidget(row)
             self.rows.append(row)
 
@@ -113,20 +168,18 @@ class ImportTypesDialog(QDialog):
             return
         key = instrument_types.type_key_for_label(label)
         for existing in self.rows:
-            if existing.key == key:
+            if key in existing.keys:
                 existing.browse()
                 return
-        row = _TypeRow(key, label.strip(), True, self)
-        directory = panel_service.instrument_root_path(
-            self.panel, key, self.panel_dir
-        ) if self.panel is not None else None
-        row.set_directory(directory)
+        row = _TypeRow([key], label.strip(), True, self)
+        row.set_directories(self._existing_dirs_for(row.keys))
         self.rows_layout.addWidget(row)
         self.rows.append(row)
 
-    def collect(self) -> dict[str, "str | None"]:
-        """Map type key -> directory (None when empty)."""
-        return {
-            row.key: row.directory() or None
-            for row in self.rows
-        }
+    def collect(self) -> dict[str, "list[str] | None"]:
+        """Map type key -> declared directories (None when empty)."""
+        collected: dict[str, "list[str] | None"] = {}
+        for row in self.rows:
+            for key in row.keys:
+                collected[key] = row.directories() or None
+        return collected

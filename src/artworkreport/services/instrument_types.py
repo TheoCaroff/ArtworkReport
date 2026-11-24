@@ -1,8 +1,10 @@
 """Catalogue of instrumental measurement types.
 
 Keys are stable English identifiers stored in ``Measurement.type``; labels
-are French UI text. The catalogue drives the per-type automatic import: one
-optional source directory per type. Any user-typed label that is not part
+are French UI text. The catalogue drives the per-type automatic import:
+optional source directories per type, several allowed. TVIS and TNIR share
+the same "OAS brut" block and directory; the reading profiles decide which
+key each file gets. Any user-typed label that is not part
 of the catalogue becomes a free type (\"champ libre\") on the fly.
 """
 
@@ -23,8 +25,8 @@ INSTRUMENT_TYPES: tuple[InstrumentType, ...] = (
     InstrumentType("raman_raw", "Raman brut", "raw"),
     InstrumentType("raman_processed_glass", "Raman traité verre", "processed"),
     InstrumentType("raman_processed_alteration", "Raman traité altération", "processed"),
-    InstrumentType("oas_raw_tvis", "OAS brut UV-VIS (TVIS)", "raw"),
-    InstrumentType("oas_raw_tnir", "OAS brut NIR (TNIR)", "raw"),
+    InstrumentType("oas_raw_tvis", "OAS brut", "raw"),
+    InstrumentType("oas_raw_tnir", "OAS brut (TNIR)", "raw"),
     InstrumentType("oas_processed_joint", "OAS traité (_joint)", "processed"),
     InstrumentType("xrf_raw_20kev", "XRF brut 20 keV", "raw"),
     InstrumentType("xrf_raw_50kev", "XRF brut 50 keV", "raw"),

@@ -45,19 +45,20 @@ def _should_skip(path: pathlib.Path) -> bool:
 
 
 def _declared_matching_names(panel) -> dict[str, list]:
-    """Normalized matching names declared on measurements, mapped to the
-    zones these measurements are attached to."""
+    """All matching names declared on measurements (a measurement may declare
+    several), normalized, mapped to the zones they are attached to."""
     declared: dict[str, list] = {}
     for measurement in panel.measurements:
-        name = (measurement.matching_name or "").strip()
-        if not name:
-            continue
         zone = panel.zone(measurement.zone_id)
         if zone is None:
             continue
-        zones = declared.setdefault(normalize(name), [])
-        if zone not in zones:
-            zones.append(zone)
+        for name in measurement.matching_names:
+            name = name.strip()
+            if not name:
+                continue
+            zones = declared.setdefault(normalize(name), [])
+            if zone not in zones:
+                zones.append(zone)
     return declared
 
 
@@ -220,18 +221,32 @@ def import_all(
     }
 
 
+def _oas_profile_type(scan_key: str, profile_id: str) -> str:
+    """Inside the shared "OAS brut" block, the measurement type follows the
+    detected reading profile (TVIS, TNIR, processed joint) instead of the
+    block key."""
+    from artworkreport.services import instrument_types
+
+    if not scan_key.startswith("oas_raw") or not profile_id.startswith("optical_"):
+        return scan_key
+    mapped = "oas_" + profile_id[len("optical_"):]
+    keys = {item.key for item in instrument_types.INSTRUMENT_TYPES}
+    return mapped if mapped in keys else scan_key
+
+
 def import_by_types(
     panel,
     panel_dir,
     factory: ReaderFactory,
-    type_dirs: dict[str, "str | pathlib.Path | None"],
+    type_dirs: dict[str, "str | pathlib.Path | list | None"],
     zone_overrides: dict[str, str] | None = None,
 ) -> dict:
     """Auto-import scientific files once zones are identified, instrumental
     type by instrumental type (Ramans bruts, OAS brut TVIS, ...).
 
-    ``type_dirs`` maps a data-type key to its directory; a type whose
-    directory is ``None`` (or absent) is skipped — the experiment is passed.
+    ``type_dirs`` maps a data-type key to its directory **or a list of
+    directories** (several origins for one type); a type whose
+    directories are ``None`` (or absent/empty) is skipped — the experiment is passed.
     Imported measurements get ``type`` set to the type key. Files whose
     SHA-256 is already in the panel are not re-imported.
 
@@ -239,9 +254,18 @@ def import_by_types(
 
         {type_key: {"imported": [...], "already_imported": [...],
                     "needs_manual": [{"file", "reason"}], "unrecognized": [...],
-                    "dir": str|None, "skipped": bool}}
+                    "dir": [str, ...]|None, "skipped": bool}}
     """
     from artworkreport.services import file_integrity, instrument_types
+
+    def _as_dir_list(value) -> list[pathlib.Path]:
+        if value is None:
+            return []
+        if isinstance(value, (str, pathlib.Path)):
+            values = [value]
+        else:
+            values = list(value)
+        return [pathlib.Path(item) for item in values if item]
 
     overrides = zone_overrides or {}
     declared = _declared_matching_names(panel)
@@ -249,17 +273,17 @@ def import_by_types(
     report: dict[str, dict] = {}
 
     for key in sorted(type_dirs):
-        directory = type_dirs[key]
+        roots = _as_dir_list(type_dirs[key])
         entry: dict = {
             "label": instrument_types.label_for_key(key),
-            "dir": None if directory is None else str(directory),
-            "skipped": directory is None,
+            "dir": [str(root) for root in roots] or None,
+            "skipped": not roots,
             "imported": [],
             "already_imported": [],
             "needs_manual": [],
             "unrecognized": [],
         }
-        if directory is None:
+        if not roots:
             report[key] = entry
             continue
         catalogued = instrument_types.instrument_type(key)
@@ -268,10 +292,13 @@ def import_by_types(
             entry["reason"] = "bloc non encore pris en charge"
             report[key] = entry
             continue
-        root = pathlib.Path(directory)
-        paths = [root] if root.is_file() else sorted(
-            p for p in root.rglob("*") if not _should_skip(p)
-        )
+        paths = []
+        for root in roots:
+            paths.extend(
+                [root] if root.is_file() else sorted(
+                    p for p in root.rglob("*") if not _should_skip(p)
+                )
+            )
 
         for path in paths:
             if _should_skip(path):
@@ -302,7 +329,7 @@ def import_by_types(
                 apply_proposal(
                     panel, proposal, panel_dir, factory,
                     zone_id=overrides.get(proposal.filename),
-                    measure_type=key,
+                    measure_type=_oas_profile_type(key, profile.id),
                 )
             except ValueError as error:
                 entry["needs_manual"].append({"file": path.name, "reason": str(error)})

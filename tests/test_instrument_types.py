@@ -88,7 +88,7 @@ def test_import_by_types_uses_declared_matching_names(
         panel, sample_dir / "233-Cluny-Blanc_C-20-200-300s-He.mca",
         zone_a.id, factory, panel_dir,
     )
-    manual.matching_name = "Run_Special_42"
+    manual.matching_names = ["Run_Special_42"]
 
     data_dir = tmp_path / "raman"
     data_dir.mkdir()
@@ -123,6 +123,86 @@ def test_import_by_types_never_reimports_same_file(zones_panel, project):
     assert report["xrf_raw_20kev"]["already_imported"] == ["CDV_Bleu_A-xrf.mca"]
     assert report["xrf_raw_20kev"]["imported"] == []
     assert len(panel.measurements) == 1
+
+
+def test_import_by_types_oas_block_types_by_profile(zones_panel, sample_dir, tmp_path):
+    panel, panel_dir = zones_panel
+    panel_service.add_zone(panel, "Blanc_A", "Blanc")
+    factory = ReaderFactory()
+    oas_keys = [
+        item.key for item in instrument_types.INSTRUMENT_TYPES
+        if item.key.startswith("oas_")
+    ]
+    tvis_key = next(k for k in oas_keys if k.endswith("tvis"))
+    tnir_key = next(k for k in oas_keys if k.endswith("tnir"))
+    joint_key = next(k for k in oas_keys if "processed" in k)
+    data_dir = tmp_path / "oas"
+    data_dir.mkdir()
+    for source in (
+        sample_dir / "Cluny_233_Blanc_A_TVIS__0__06.txt",
+        sample_dir / "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        sample_dir / "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+    ):
+        shutil.copy(source, data_dir / source.name)
+
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {tvis_key: str(data_dir)}
+    )
+    assert sorted(report[tvis_key]["imported"]) == [
+        "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+        "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        "Cluny_233_Blanc_A_TVIS__0__06.txt",
+    ]
+    types = {m.source_file.filename: m.type for m in panel.measurements}
+    assert types["Cluny_233_Blanc_A_TVIS__0__06.txt"] == tvis_key
+    assert types["Cluny_233_Blanc_A_TNIR__0__06.txt"] == tnir_key
+    assert types["242_VA_Blanc_A_TVIS__0__27_jointNIR.csv"] == joint_key
+    assert all(m.zone_id == panel.zones[-1].id for m in panel.measurements)
+
+
+def test_import_by_types_accepts_several_directories_per_type(
+    zones_panel, tmp_path, project,
+):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    dir1 = tmp_path / "raman_laser1"
+    dir1.mkdir()
+    (dir1 / "CDV_Bleu_A_FE_300mW.txt").write_text(
+        "\n".join(f"{100.0 + i * 0.25:.4f}\t{3000 - i * 5}" for i in range(20)) + "\n",
+        encoding="utf-8", newline=""
+    )
+    dir2 = tmp_path / "raman_laser2"
+    dir2.mkdir()
+    (dir2 / "CDV_Bleu_Z_FE_500mW.txt").write_text(
+        "\n".join(f"{200.0 + i * 0.25:.4f}\t{5000 - i * 5}" for i in range(20)) + "\n",
+        encoding="utf-8", newline=""
+    )
+
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory,
+        {"raman_raw": [str(dir1), str(dir2)], "xrf_raw_20kev": None},
+    )
+    assert sorted(report["raman_raw"]["imported"]) == [
+        "CDV_Bleu_A_FE_300mW.txt", "CDV_Bleu_Z_FE_500mW.txt"
+    ]
+    assert report["raman_raw"]["needs_manual"] == []
+    assert len(panel.measurements) == 2
+    assert report["xrf_raw_20kev"]["skipped"] is True
+
+
+def test_instrument_roots_accumulate_several_directories(zones_panel, tmp_path, project):
+    panel, panel_dir = zones_panel
+    dir1 = tmp_path / "un"
+    dir1.mkdir()
+    dir2 = tmp_path / "deux"
+    dir2.mkdir()
+    panel_service.register_instrument_root(panel, "raman_raw", dir1, panel_dir)
+    panel_service.register_instrument_root(panel, "raman_raw", dir2, panel_dir)
+    panel_service.register_instrument_root(panel, "raman_raw", dir1, panel_dir)
+    assert len(panel.instrument_roots["raman_raw"]) == 2
+    paths = panel_service.instrument_root_paths(panel, "raman_raw", panel_dir)
+    assert sorted(path.name for path in paths) == ["deux", "un"]
+    assert panel_service.instrument_root_path(panel, "raman_raw", panel_dir).name == "un"
 
 
 def test_instrument_root_saved_in_panel_json(zones_panel, project):
