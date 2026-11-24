@@ -215,6 +215,7 @@ class PhotoViewer(QGraphicsView):
             self.scene().removeItem(self._temp_item)
             self._temp_item = None
 
+    def clear_overlays(self) -> None:
         self._zone_items = {}
         self._point_items = {}
 

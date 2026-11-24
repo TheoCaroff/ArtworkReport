@@ -275,16 +275,16 @@ class ZonePanel(QWidget):
         measurement = self._panel.measurement(self._measurement_id)
         if measurement is None:
             return
+        panel_service.update_measurement(
+            self._panel, self._measurement_id,
+            name=self.measurement_name_edit.text().strip(),
+        )
         measurement.notes = self.measurement_notes_edit.toPlainText()
         measurement.matching_names = [
             line.strip()
             for line in self.measurement_matching_edit.toPlainText().splitlines()
             if line.strip()
         ]
-        panel_service.update_measurement(
-            self._panel, self._measurement_id,
-            name=self.measurement_name_edit.text().strip(),
-        )
         self.remove_point_button.setEnabled(measurement.point is not None)
         self.status_message.emit(
             "Mesure enregistrée (commentaire, noms matching, nom du point)."
