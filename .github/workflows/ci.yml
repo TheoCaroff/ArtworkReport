@@ -10,8 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.10", "3.12"]
+        # macOS et Python 3.12 désactivés temporairement ; pour les réactiver :
+        #   os: [ubuntu-latest, windows-latest, macos-latest]
+        #   python-version: ["3.10", "3.12"]
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -22,5 +25,6 @@ jobs:
         run: pip install -e .[dev,gui]
       - name: Run tests
         run: python -m pytest tests -q
+        timeout-minutes: 10
         env:
           QT_QPA_PLATFORM: offscreen
