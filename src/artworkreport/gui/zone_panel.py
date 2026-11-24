@@ -1,12 +1,19 @@
-"""Right-hand panel of the main window: analysis zone properties."""
+"""Right-hand panel of the main window: analysis zone properties and the
+list of the zone's measurements."""
 
 from __future__ import annotations
 
+import pathlib
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFormLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -15,15 +22,28 @@ from PySide6.QtWidgets import (
 
 from artworkreport.services import panel_service
 
+STATE_LABEL = {
+    "resolved": "fichier trouvé",
+    "needs_relocation": "fichier déplacé — à relocaliser",
+    "missing": "fichier manquant",
+    "changed": "⚠ fichier modifié depuis l'enrôlement",
+}
+
 
 class ZonePanel(QWidget):
     zone_updated = Signal(str)  # zone id after save
     status_message = Signal(str)
+    measurement_selected = Signal(str)  # measurement id picked in the list
+    measurement_added = Signal(str)     # measurement id after creation
+    open_measurement = Signal(str)      # measurement id (double-click -> viewer)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._panel = None
+        self._panel_dir = None
+        self._factory = None
         self._zone = None
+        self._selected_measurement_id: str | None = None
 
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -55,13 +75,26 @@ class ZonePanel(QWidget):
 
         self.apply_button = QPushButton("Mettre à jour la zone")
         layout.addWidget(self.apply_button)
+
+        self.measurements_label = QLabel("Mesures de la zone")
+        layout.addWidget(self.measurements_label)
+        self.measurements_list = QListWidget()
+        layout.addWidget(self.measurements_list, 1)
+        self.add_measurement_button = QPushButton("Ajouter une mesure…")
+        self.add_measurement_button.setEnabled(False)
+        layout.addWidget(self.add_measurement_button)
         layout.addStretch(1)
 
         self.apply_button.clicked.connect(self.apply_changes)
+        self.add_measurement_button.clicked.connect(self.add_measurement)
+        self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
+        self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
         self.set_zone(None)
 
     def setup(self, panel, panel_dir=None, factory=None) -> None:
         self._panel = panel
+        self._panel_dir = pathlib.Path(panel_dir) if panel_dir is not None else None
+        self._factory = factory
 
     def set_zone(self, zone) -> None:
         self._zone = zone
@@ -74,6 +107,10 @@ class ZonePanel(QWidget):
             self.name_edit.clear(); self.group_edit.clear()
             self.subgroup_edit.clear(); self.notes_edit.clear()
             self.alternate_edit.clear()
+            self.measurements_list.clear()
+            self.measurements_list.setEnabled(False)
+            self.add_measurement_button.setEnabled(False)
+            self._selected_measurement_id = None
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
@@ -81,6 +118,10 @@ class ZonePanel(QWidget):
         self.subgroup_edit.setText(zone.color_subgroup)
         self.notes_edit.setPlainText(zone.notes)
         self.alternate_edit.setPlainText("\n".join(zone.alternate_names))
+        self.measurements_list.setEnabled(True)
+        self.add_measurement_button.setEnabled(True)
+        self._selected_measurement_id = None
+        self.refresh_measurements()
 
     def apply_changes(self) -> None:
         if self._zone is None or self._panel is None:
@@ -107,3 +148,84 @@ class ZonePanel(QWidget):
 
     def current_zone_id(self) -> str | None:
         return self._zone.id if self._zone is not None else None
+
+    # ---------- measurements of the current zone ----------
+
+    def refresh_measurements(self) -> None:
+        previous = self._selected_measurement_id
+        self.measurements_list.blockSignals(True)
+        self.measurements_list.clear()
+        if self._zone is not None and self._panel is not None:
+            for measurement in self._panel.measurements:
+                if measurement.zone_id != self._zone.id:
+                    continue
+                state = measurement.source_file.resolve_state
+                label = STATE_LABEL.get(state, state)
+                caption = (
+                    f"{measurement.type} · {measurement.status} · "
+                    f"{measurement.source_file.filename}\n"
+                )
+                if measurement.name:
+                    caption += f"point : {measurement.name}"
+                    caption += " (placé)" if measurement.point is not None else " (non placé)"
+                    caption += "\n"
+                caption += f"{label} — profil {measurement.profile}"
+                item = QListWidgetItem(caption)
+                item.setData(Qt.UserRole, measurement.id)
+                if state not in ("resolved", ""):
+                    item.setForeground(Qt.red)
+                self.measurements_list.addItem(item)
+        self.measurements_list.blockSignals(False)
+        self._selected_measurement_id = None
+        if previous is not None and self.panel_measurement(previous) is not None:
+            self.select_measurement(previous)
+
+    def panel_measurement(self, measurement_id: str):
+        if self._panel is None:
+            return None
+        return self._panel.measurement(measurement_id)
+
+    def on_measurement_selected(self) -> None:
+        rows = self.measurements_list.selectedItems()
+        self._selected_measurement_id = rows[0].data(Qt.UserRole) if rows else None
+        if self._selected_measurement_id:
+            self.measurement_selected.emit(self._selected_measurement_id)
+
+    def _on_measurement_double_clicked(self, item) -> None:
+        measurement_id = item.data(Qt.UserRole)
+        if measurement_id:
+            self.open_measurement.emit(measurement_id)
+
+    def select_measurement(self, measurement_id: str) -> None:
+        """Highlight a measurement row from its id (point click, tree click)."""
+        self._selected_measurement_id = measurement_id
+        for row in range(self.measurements_list.count()):
+            item = self.measurements_list.item(row)
+            if item.data(Qt.UserRole) == measurement_id:
+                self.measurements_list.blockSignals(True)
+                self.measurements_list.setCurrentItem(item)
+                self.measurements_list.blockSignals(False)
+                return
+
+    def selected_measurement_id(self) -> str | None:
+        return self._selected_measurement_id
+
+    def add_measurement(self) -> None:
+        if self._zone is None or self._panel is None or self._factory is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Fichier de mesure", str(self._panel_dir),
+            "Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)",
+        )
+        if not path:
+            return
+        try:
+            measurement = panel_service.add_measurement(
+                self._panel, path, self._zone.id, self._factory, self._panel_dir
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Lecture impossible", str(error))
+            return
+        self.measurement_added.emit(measurement.id)
+        self.refresh_measurements()
+        self.select_measurement(measurement.id)

@@ -132,7 +132,7 @@ pixels d'image), arbre des groupes, propriétés et mesures par zone,
 assistant de relocalisation, champ commentaire par mesure, retouche des
 contours (poignées), masquage des zones, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
-masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesures) et les
+masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesure) et les
 armer toutes à la fenêtre. Cliquer une zone directement sur la photo la
 sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
 **un point de localisation** (nom + position en pixels d'image) affiché en
@@ -196,18 +196,25 @@ report = batch_import.import_by_types(
   automatique capte tous les fichiers qui se rapportent à l'un de ces noms,
   avec priorité sur les noms de zones (l'historique « noms matching »
   déclarés sur des mesures individuelles reste honoré).
-- **Fenêtre « Mesures »** : toutes les mesures de la zone sélectionnée
-  (liste, ajout manuel, revérification des fichiers, commentaire et nom du
-  point par mesure, placement/retrait du point, suppression) ; elle est
-  dockée sous « Zone d'analyse » et suit la sélection de zone.
+- **Fenêtre « Zone d'analyse »** : propriétés de la zone et liste de ses
+  mesures (type · statut · fichier, point, état du fichier) ; clic pour
+  sélectionner une mesure, double-clic pour l'ouvrir dans le lecteur de
+  spectre, bouton « Ajouter une mesure… ».
+- **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
+  sélectionnée uniquement — commentaire, nom du point, placer/déplacer le
+  point, retirer le point, suppression de la mesure.
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points
   apparaissent dans l'arbre sous leur zone et se surlignent/sélectionnent
-  au clic sur la photo ; « Retirer le point » les supprime sans toucher ni
-  à la mesure ni au fichier.
+  au clic sur la photo ; « Déplacer le point… » (bouton ou menu Zone)
+  recentre le point en un clic ; « Retirer le point » le supprime sans
+  toucher ni à la mesure ni au fichier.
+- **Visibilité individuelle des points** : chaque point de mesure de l'arbre
+  porte une case à cocher pour l'afficher ou le masquer sans toucher à la
+  mesure (masquer la zone masque de toute façon tous ses points).
 - **Lecteur de spectre** : double-clic sur une mesure (dans la fenêtre
-  « Mesures » ou via l'arbre) ouvre une fenêtre indépendante (non dockée)
+  « Zone d'analyse » ou via l'arbre) ouvre une fenêtre indépendante (non dockée)
   affichant la courbe auto-échelle avec graduations (valeurs numériques sur
   les axes, labels et unités issus du profil), les métadonnées, et un
   message d'erreur lisible si le fichier est introuvable (relocalisation

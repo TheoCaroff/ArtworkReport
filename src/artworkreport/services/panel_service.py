@@ -203,6 +203,7 @@ def add_measurement(
 def update_measurement(
     panel: Panel, measurement_id: str, name: str | None = None,
     x: float | None = None, y: float | None = None, notes: str | None = None,
+    visible: bool | None = None,
 ) -> Measurement:
     """Edit the localization point (name and/or position in image pixels),
     or the notes, of a measurement. The source file is never touched."""
@@ -215,6 +216,8 @@ def update_measurement(
         measurement.point = {"x": float(x), "y": float(y)}
     if notes is not None:
         measurement.notes = notes
+    if visible is not None:
+        measurement.visible = bool(visible)
     record(panel, f"measurement {measurement_id} updated (name={measurement.name!r}, point set={measurement.point is not None})")
     return measurement
 
