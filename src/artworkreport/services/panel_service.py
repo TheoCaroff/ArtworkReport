@@ -102,6 +102,23 @@ def remove_zone(panel: Panel, zone_id: str) -> int:
     return removed
 
 
+def remove_measurement(panel: Panel, measurement_id: str) -> None:
+    """Delete one measurement (never the file on disk). Measurements derived
+    from it lose the raw->processed link. The id is never reused."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    panel.measurements = [m for m in panel.measurements if m.id != measurement_id]
+    for other in panel.measurements:
+        if other.derived_from.get("measurement_id") == measurement_id:
+            other.derived_from = {}
+    record(
+        panel,
+        f"measurement {measurement_id} ({measurement.source_file.filename}) "
+        f"removed from zone {measurement.zone_id}",
+    )
+
+
 def register_instrument_root(
     panel: Panel, type_key: str, directory, panel_dir,
 ) -> DataRoot:

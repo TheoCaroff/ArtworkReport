@@ -188,9 +188,11 @@ def test_measurement_notes_editable_in_zone_panel(app, sample_project):
     window.zone_panel.measurements_list.setCurrentItem(rows[0])
     assert window.zone_panel.selected_measurement_id() == xrf.id
     window.zone_panel.measurement_notes_edit.setPlainText("Interprétation à valider")
+    window.zone_panel.measurement_matching_edit.setText("Vert_A2")
     window.zone_panel.apply_measurement_notes()
     assert window.panel.measurement(xrf.id).notes == "Interprétation à valider"
-    assert window.panel.audit_log[-1]["action"].endswith("comment updated")
+    assert window.panel.measurement(xrf.id).matching_name == "Vert_A2"
+    assert window.panel.audit_log[-1]["action"].endswith("matching name updated")
 
 
 def test_clicking_zone_in_image_selects_it(app, sample_project):
@@ -220,6 +222,40 @@ def test_clicking_zone_in_image_selects_it(app, sample_project):
     assert current is not None and current.data(0, Qt.UserRole) == zone_id
 
 
+def test_delete_measurement_from_zone_panel(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("DelMes")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    panel_service.add_photo(window.panel, photo, panel_dir)
+    zone = panel_service.add_zone(window.panel, "DelMes_Bleu_A", "Bleu")
+    small = panel_dir / "science"
+    small.mkdir()
+    (small / "DelMes_Bleu_A-xrf.mca").write_text(
+        "# DelMes_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    first = panel_service.add_measurement(
+        window.panel, small / "DelMes_Bleu_A-xrf.mca", zone.id, window.factory, panel_dir
+    )
+    second = panel_service.add_measurement(
+        window.panel, small / "DelMes_Bleu_A-xrf.mca", zone.id, window.factory, panel_dir
+    )
+    window.zone_panel.set_zone(zone)
+
+    window.zone_panel._do_delete_measurement(first.id)
+    assert window.panel.measurement(first.id) is None
+    assert window.panel.measurement(second.id) is second
+    assert window.zone_panel.selected_measurement_id() is None
+    assert not window.zone_panel.delete_measurement_button.isEnabled()
+    assert window.zone_panel.current_zone_id() == zone.id
+    assert any(
+        "removed from zone" in entry["action"] for entry in window.panel.audit_log
+    )
+
+
+# zone deletion (zone + all its measurements) with confirmation
 def test_delete_zone_removes_tree_and_measurements(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()

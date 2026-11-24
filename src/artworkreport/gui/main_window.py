@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self.zone_panel = ZonePanel()
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
         self.zone_panel.measurement_added.connect(self.on_measurement_added)
+        self.zone_panel.measurement_removed.connect(self.on_measurement_removed)
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
@@ -468,6 +469,12 @@ class MainWindow(QMainWindow):
 
     def on_measurement_added(self, measurement_id: str) -> None:
         self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
+
+    def on_measurement_removed(self, measurement_id: str) -> None:
+        self.refresh_zone_tree()
+        self.statusBar().showMessage(
+            f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
+        )
 
     # ---------- tools & display ----------
 

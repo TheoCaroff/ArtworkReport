@@ -89,6 +89,7 @@ class Measurement:
     metadata: dict[str, Any] = dataclasses.field(default_factory=dict)
     derived_from: dict[str, str] = dataclasses.field(default_factory=dict)
     notes: str = ""
+    matching_name: str = ""  # declared name used for automatic file association
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -106,6 +107,7 @@ class Measurement:
             "metadata": self.metadata,
             "derived_from": self.derived_from,
             "notes": self.notes,
+            "matching_name": self.matching_name,
         }
 
     @classmethod
@@ -123,6 +125,7 @@ class Measurement:
             metadata=data.get("metadata", {}),
             derived_from=data.get("derived_from", {}),
             notes=data.get("notes", ""),
+            matching_name=data.get("matching_name", ""),
         )
 
 
