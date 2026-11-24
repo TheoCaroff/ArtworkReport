@@ -133,3 +133,38 @@ def test_suggest_derivation_xrf_original_file(tmp_path, sample_dir, project):
 
     processed.derived_from = {"measurement_id": raw_m.id, "description": "integer shift"}
     assert panel.measurement(processed.derived_from["measurement_id"]) is raw_m
+
+
+def test_remove_zone_drops_measurements_and_keeps_audit():
+    import os
+    import tempfile
+
+    from artworkreport.readers.reader_factory import ReaderFactory
+    from artworkreport.services import panel_service
+
+    with tempfile.TemporaryDirectory() as base:
+        panel = panel_service.create_panel("233")
+        panel_dir = os.path.join(base, "projet")
+        os.makedirs(panel_dir, exist_ok=True)
+        zone_a = panel_service.add_zone(panel, "Vert_A", "Vert")
+        zone_b = panel_service.add_zone(panel, "Bleu_A", "Bleu")
+        small = os.path.join(base, "science")
+        os.makedirs(small, exist_ok=True)
+        path = os.path.join(small, "Vert_A-xrf.mca")
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(
+                "# Vert_A-xrf\r\n# MCA Channels: 4\r\n# Live time: 1,0\r\n#\r\n1\r\n2\r\n3\r\n4\r\n"
+            )
+        factory = ReaderFactory()
+        panel_service.add_measurement(panel, path, zone_a.id, factory, panel_dir)
+        panel_service.add_measurement(panel, path, zone_a.id, factory, panel_dir)
+
+        removed = panel_service.remove_zone(panel, zone_a.id)
+        assert removed == 2
+        assert panel.zone(zone_a.id) is None
+        assert len(panel.measurements) == 0
+        assert zone_b.id in [z.id for z in panel.zones]
+        assert any("removed" in entry["action"] for entry in panel.audit_log)
+
+        with pytest.raises(ValueError):
+            panel_service.remove_zone(panel, zone_a.id)

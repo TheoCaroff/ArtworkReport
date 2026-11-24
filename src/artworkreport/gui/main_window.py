@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
         self.viewer = PhotoViewer()
         self.viewer.zone_drawn.connect(self.on_zone_drawn)
         self.viewer.zone_resized.connect(self.on_zone_resized)
+        self.viewer.zone_clicked.connect(self.on_viewer_zone_clicked)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -55,9 +56,10 @@ class MainWindow(QMainWindow):
         self.zone_tree.itemClicked.connect(self.on_tree_clicked)
         self.zone_tree.itemChanged.connect(self.on_tree_item_changed)
         self._updating_tree = False
-        left = QDockWidget("Panneau", self)
-        left.setWidget(self.zone_tree)
-        self.addDockWidget(Qt.LeftDockWidgetArea, left)
+        self.panel_dock = QDockWidget("Panneau", self)
+        self.panel_dock.setObjectName("panelDock")
+        self.panel_dock.setWidget(self.zone_tree)
+        self.addDockWidget(Qt.LeftDockWidgetArea, self.panel_dock)
 
         self.zone_panel = ZonePanel()
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
@@ -65,9 +67,10 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
-        right = QDockWidget("Propriétés & mesures", self)
-        right.setWidget(self.zone_panel)
-        self.addDockWidget(Qt.RightDockWidgetArea, right)
+        self.properties_dock = QDockWidget("Propriétés & mesures", self)
+        self.properties_dock.setObjectName("propertiesDock")
+        self.properties_dock.setWidget(self.zone_panel)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.properties_dock)
 
         self._build_menus()
         self._update_title()
@@ -90,6 +93,23 @@ class MainWindow(QMainWindow):
         act_photo.triggered.connect(self.add_photo)
         file_menu.addAction(act_photo)
 
+        view_menu = self.menuBar().addMenu("Affic&hage")
+        self._dock_actions = []
+        for dock in (self.panel_dock, self.properties_dock):
+            action = QAction(dock.windowTitle(), self)
+            action.setCheckable(True)
+            action.setChecked(dock.isVisible())
+            action.toggled.connect(
+                lambda checked, d=dock: self._toggle_dock(checked, d)
+            )
+            view_menu.addAction(action)
+            self._dock_actions.append((action, dock))
+        view_menu.aboutToShow.connect(self._sync_dock_actions)
+        view_menu.addSeparator()
+        act_pin_docks = QAction("Arrimer tous les panneaux à la fenêtre", self)
+        act_pin_docks.triggered.connect(self._fix_docks)
+        view_menu.addAction(act_pin_docks)
+
         zone_menu = self.menuBar().addMenu("&Zone")
         act_poly = QAction("Nouvelle zone (polygone)…", self)
         act_poly.triggered.connect(lambda: self.start_drawing("polygon"))
@@ -101,6 +121,9 @@ class MainWindow(QMainWindow):
         act_resize = QAction("Redimensionner la zone sélectionnée…", self)
         act_resize.triggered.connect(self.resize_selected_zone)
         zone_menu.addAction(act_resize)
+        act_delete = QAction("Supprimer la zone sélectionnée…", self)
+        act_delete.triggered.connect(self.delete_selected_zone)
+        zone_menu.addAction(act_delete)
 
         tools_menu = self.menuBar().addMenu("&Outils")
         act_reloc = QAction("Relocaliser les fichiers (rapport)", self)
@@ -331,11 +354,31 @@ class MainWindow(QMainWindow):
 
     def on_tree_clicked(self, item: QTreeWidgetItem, column: int) -> None:
         zone_id = item.data(0, Qt.UserRole)
-        if not zone_id:
+        if zone_id:
+            self._select_zone(zone_id)
+
+    def on_viewer_zone_clicked(self, zone_id: str) -> None:
+        self._select_zone(zone_id)
+
+    def _select_zone(self, zone_id: str) -> None:
+        if self.panel is None:
             return
         zone = self.panel.zone(zone_id)
         self.zone_panel.set_zone(zone)
         self.viewer.highlight_zone(zone_id)
+        item = self._tree_item_for_zone(zone_id)
+        if item is not None:
+            self.zone_tree.setCurrentItem(item)
+
+    def _tree_item_for_zone(self, zone_id: str, item=None):
+        root_item = item or self.zone_tree.invisibleRootItem()
+        if root_item.data(0, Qt.UserRole) == zone_id:
+            return root_item
+        for index in range(root_item.childCount()):
+            found = self._tree_item_for_zone(zone_id, root_item.child(index))
+            if found is not None:
+                return found
+        return None
 
     def on_zone_updated(self, zone_id: str) -> None:
         self.refresh_zone_tree()
@@ -424,7 +467,59 @@ class MainWindow(QMainWindow):
     def on_measurement_added(self, measurement_id: str) -> None:
         self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
 
-    # ---------- tools ----------
+    # ---------- tools & display ----------
+
+    def _toggle_dock(self, checked: bool, dock: QDockWidget) -> None:
+        dock.setVisible(checked)
+
+    def _sync_dock_actions(self) -> None:
+        # setChecked only emits when the state differs; the resulting
+        # _toggle_dock call is then a no-op, so re-syncing is safe.
+        for action, dock in self._dock_actions:
+            action.setChecked(dock.isVisible())
+
+    def _fix_docks(self) -> None:
+        for dock in (self.panel_dock, self.properties_dock):
+            dock.setFloating(False)
+            dock.setVisible(True)
+        self.statusBar().showMessage("Panneaux arrimés à la fenêtre.")
+
+    def delete_selected_zone(self) -> None:
+        if self.panel is None:
+            QMessageBox.information(self, "Aucun panneau", "Créez ou ouvrez d'abord un panneau.")
+            return
+        item = self.zone_tree.currentItem()
+        zone_id = item.data(0, Qt.UserRole) if item is not None else None
+        if not zone_id:
+            QMessageBox.information(
+                self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
+            )
+            return
+        zone = self.panel.zone(zone_id)
+        if zone is None:
+            return
+        count = sum(1 for m in self.panel.measurements if m.zone_id == zone_id)
+        answer = QMessageBox.question(
+            self, "Supprimer la zone",
+            f"Supprimer « {zone.name} » ({zone_id})\n"
+            f"et ses {count} mesure(s) associée(s) ?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self._do_delete_zone(zone_id)
+
+    def _do_delete_zone(self, zone_id: str) -> None:
+        removed = panel_service.remove_zone(self.panel, zone_id)
+        if self.zone_panel.selected_current_zone_id() == zone_id:
+            self.zone_panel.set_zone(None)
+        self.refresh_zone_tree()
+        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.viewer.highlight_zone(None)
+        self.statusBar().showMessage(
+            f"Zone supprimée ({zone_id}) avec ses mesures ({removed})."
+            " Pensez à enregistrer le panneau."
+        )
 
     def relocate_all(self) -> None:
         if self.panel is None:

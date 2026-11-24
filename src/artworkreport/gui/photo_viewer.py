@@ -28,6 +28,7 @@ _EDGE_BRUSH = QColor(255, 200, 40, 90)
 class PhotoViewer(QGraphicsView):
     zone_drawn = Signal(str, list)  # "polygon"|"point", [QPointF image pixels]
     zone_resized = Signal(str, list)  # zone id, new [QPointF] in image pixels
+    zone_clicked = Signal(str)      # zone id picked with the mouse in the image
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,6 +91,14 @@ class PhotoViewer(QGraphicsView):
             self.setDragMode(QGraphicsView.ScrollHandDrag)
 
     def mousePressEvent(self, event) -> None:
+        if (self._mode is None and self._edit_zone is None
+                and event.button() == Qt.LeftButton and self._zone_items
+                and self.scene() is not None):
+            zone_id = self._zone_id_at(self.mapToScene(event.position().toPoint()))
+            if zone_id:
+                self.zone_clicked.emit(zone_id)
+                event.accept()
+                return
         if self._edit_zone is not None and event.button() == Qt.LeftButton:
             scene_pos = self.mapToScene(event.position().toPoint())
             index = self._handle_at(scene_pos)
@@ -309,3 +318,13 @@ class PhotoViewer(QGraphicsView):
 
     def is_zone_visible(self, zone_id: str) -> bool:
         return self._visible.get(zone_id, True)
+
+    def _zone_id_at(self, scene_pos: QPointF) -> str | None:
+        scene = self.scene()
+        if scene is None:
+            return None
+        for item in scene.items(scene_pos):
+            for zone_id, zone_item in self._zone_items.items():
+                if zone_item is item:
+                    return zone_id
+        return None

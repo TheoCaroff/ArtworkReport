@@ -205,6 +205,9 @@ class ZonePanel(QWidget):
     def selected_measurement_id(self) -> str | None:
         return self._measurement_id
 
+    def current_zone_id(self) -> str | None:
+        return self._zone.id if self._zone is not None else None
+
     def resolve_measurement_at(self, row: int, search_dirs) -> bool:
         if self._panel is None or self._zone is None:
             return False

@@ -127,7 +127,11 @@ Coquille v1 : création/ouverture/enregistrement d'un panneau, visionneuse
 photo avec zoom/pan, tracé de zones (polygone ou point, coordonnées en
 pixels d'image), arbre des groupes, propriétés et mesures par zone,
 assistant de relocalisation, champ commentaire par mesure, retouche des
-contours (poignées) et masquage des zones.
+contours (poignées), masquage des zones, suppression d'une zone
+(menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
+masquer les panneaux latéraux (Panneau, Propriétés & mesures) et les
+armer tous à la fenêtre. Cliquer une zone directement sur la photo la
+sélectionne (arbre + propriétés + surlignage).
 
 Dans l'interface : Outils → « Importer les données par type… » pour
 déclarer un dossier par bloc (Raman brut, OAS brut TVIS, …) et importer
@@ -171,6 +175,11 @@ report = batch_import.import_by_types(
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
   enfants, l'état survit au rechargement de la vue.
+- **Supprimer** : Zone → « Supprimer la zone sélectionnée… » ; la zone et
+  toutes ses mesures sont retirées après confirmation, l'action est
+  journalisée (pensez à enregistrer).
+- **Sélection au clic** : cliquer une zone sur la photo la sélectionne
+  partout (arbre, propriétés, surlignage rouge).
 
 ## Profils utilisateur
 

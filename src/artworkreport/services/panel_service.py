@@ -86,6 +86,22 @@ def register_data_root(panel: Panel, directory, panel_dir) -> DataRoot:
     return root
 
 
+def remove_zone(panel: Panel, zone_id: str) -> int:
+    """Delete a zone and all its measurements. Returns the number of
+    measurements removed. The zone id is never reused."""
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    removed = sum(1 for m in panel.measurements if m.zone_id == zone_id)
+    panel.zones = [z for z in panel.zones if z.id != zone_id]
+    panel.measurements = [m for m in panel.measurements if m.zone_id != zone_id]
+    record(
+        panel,
+        f"zone {zone_id} ({zone.name!r}) removed with {removed} measurements",
+    )
+    return removed
+
+
 def register_instrument_root(
     panel: Panel, type_key: str, directory, panel_dir,
 ) -> DataRoot:

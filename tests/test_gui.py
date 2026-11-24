@@ -14,7 +14,7 @@ except Exception as error:  # missing system libraries or gui extra
     pytest.skip(f"Qt indisponible : {error}", allow_module_level=True)
 
 import pytest as _pytest  # noqa: E402
-
+from PySide6.QtCore import Qt  # noqa: E402
 from artworkreport.gui.main_window import MainWindow  # noqa: E402
 from artworkreport.gui.photo_viewer import PhotoViewer  # noqa: E402
 from artworkreport.persistence import panel_repository  # noqa: E402
@@ -191,3 +191,80 @@ def test_measurement_notes_editable_in_zone_panel(app, sample_project):
     window.zone_panel.apply_measurement_notes()
     assert window.panel.measurement(xrf.id).notes == "Interprétation à valider"
     assert window.panel.audit_log[-1]["action"].endswith("comment updated")
+
+
+def test_clicking_zone_in_image_selects_it(app, sample_project):
+    from PySide6.QtCore import QPointF
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Clic")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Clic_Bleu_A", "Bleu",
+        coordinates={"x": [10, 60, 40], "y": [10, 20, 60]}, photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+    zone_id = window.panel.zones[0].id
+
+    assert window.viewer._zone_id_at(QPointF(40, 30)) == zone_id
+    assert window.viewer._zone_id_at(QPointF(119, 89)) is None
+
+    window.viewer.zone_clicked.emit(zone_id)
+    assert window.zone_panel.current_zone_id() == zone_id
+    current = window.zone_tree.currentItem()
+    assert current is not None and current.data(0, Qt.UserRole) == zone_id
+
+
+def test_delete_zone_removes_tree_and_measurements(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Del")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone = panel_service.add_zone(
+        window.panel, "Del_Vert_A", "Vert",
+        coordinates={"x": [5, 30, 15], "y": [5, 25, 35]}, photo_id=photo_ref.id,
+    )
+    other = panel_service.add_zone(window.panel, "Del_Bleu_A", "Bleu", photo_id=photo_ref.id)
+    window.zone_panel.set_zone(zone)
+    window.refresh_zone_tree()
+
+    window._do_delete_zone(zone.id)
+    assert window.panel.zone(zone.id) is None
+    assert window.zone_panel.current_zone_id() is None
+    assert window.zone_tree.topLevelItemCount() == 1
+    assert window.panel.audit_log[-1]["action"].endswith("measurements")
+
+    window._do_delete_zone(other.id)
+    assert window.zone_tree.topLevelItemCount() == 0
+
+
+def test_display_menu_docks_and_fix_all(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Vue")
+    window.panel_dir = panel_dir
+
+    names = [action.text() for action in window.menuBar().actions()]
+    assert any("Affichage" in name for name in names)
+    assert names[0].startswith("&Fichier")
+
+    self_action = window._dock_actions[0][0]
+    dock = window._dock_actions[0][1]
+    self_action.setChecked(False)
+    assert not dock.isVisible()
+    self_action.setChecked(True)
+    assert dock.isVisible()
+
+    dock.setFloating(True)
+    dock.setVisible(False)
+    window._fix_docks()
+    assert not dock.isFloating() and dock.isVisible()
