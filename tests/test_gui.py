@@ -253,9 +253,9 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
     window.panel = panel_service.create_panel("Vue")
     window.panel_dir = panel_dir
 
-    names = [action.text() for action in window.menuBar().actions()]
-    assert any("Affichage" in name for name in names)
-    assert names[0].startswith("&Fichier")
+    names = [action.text().replace("&", "") for action in window.menuBar().actions()]
+    assert names[0] == "Fichier"
+    assert names[1] == "Affichage"
 
     self_action = window._dock_actions[0][0]
     dock = window._dock_actions[0][1]

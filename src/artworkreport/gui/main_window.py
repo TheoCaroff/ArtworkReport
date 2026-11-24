@@ -511,7 +511,7 @@ class MainWindow(QMainWindow):
 
     def _do_delete_zone(self, zone_id: str) -> None:
         removed = panel_service.remove_zone(self.panel, zone_id)
-        if self.zone_panel.selected_current_zone_id() == zone_id:
+        if self.zone_panel.current_zone_id() == zone_id:
             self.zone_panel.set_zone(None)
         self.refresh_zone_tree()
         self.viewer.display_zones(self.panel.zones, self.current_photo_id)
