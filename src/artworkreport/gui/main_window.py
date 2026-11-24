@@ -424,14 +424,23 @@ class MainWindow(QMainWindow):
         if not dialog.exec():
             return
         type_dirs = dialog.collect()
-        for key, directory in type_dirs.items():
-            if not directory:
+        panel_dir = self.panel_dir or "."
+        for key, directories in type_dirs.items():
+            if not directories:
                 continue
-            panel_dir = self.panel_dir or "."
-            current = panel_service.instrument_root_path(self.panel, key, panel_dir)
-            if current is None or pathlib.Path(current) != pathlib.Path(directory):
+            known = {
+                pathlib.Path(p)
+                for p in panel_service.instrument_root_paths(
+                    self.panel, key, panel_dir
+                )
+            }
+            for directory in directories:
+                if pathlib.Path(directory) in known:
+                    continue
                 try:
-                    panel_service.register_instrument_root(self.panel, key, directory, panel_dir)
+                    panel_service.register_instrument_root(
+                        self.panel, key, directory, panel_dir
+                    )
                 except Exception as error:
                     QMessageBox.warning(
                         self, f"Dossier invalide ({key})", str(error)

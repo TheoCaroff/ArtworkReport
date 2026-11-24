@@ -79,12 +79,15 @@ class ZonePanel(QWidget):
         self.refresh_button.clicked.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
 
-        self.measurement_matching_label = QLabel("Nom matching (association automatique)")
-        layout.addWidget(self.measurement_matching_label)
-        self.measurement_matching_edit = QLineEdit()
-        self.measurement_matching_edit.setPlaceholderText(
-            "Si renseigné, ce nom sert à associer les fichiers"
+        self.measurement_matching_label = QLabel(
+            "Noms matching (association automatique, une chaîne par ligne)"
         )
+        layout.addWidget(self.measurement_matching_label)
+        self.measurement_matching_edit = QPlainTextEdit()
+        self.measurement_matching_edit.setPlaceholderText(
+            "Si renseignés, ces noms (un par ligne) servent à associer les fichiers"
+        )
+        self.measurement_matching_edit.setMaximumHeight(70)
         self.measurement_matching_edit.setEnabled(False)
         layout.addWidget(self.measurement_matching_edit)
 
@@ -95,7 +98,7 @@ class ZonePanel(QWidget):
         self.measurement_notes_edit.setEnabled(False)
         layout.addWidget(self.measurement_notes_edit)
         self.measurement_note_button = QPushButton(
-            "Enregistrer la mesure (commentaire, nom matching)"
+            "Enregistrer la mesure (commentaire, noms matching)"
         )
         self.measurement_note_button.setEnabled(False)
         layout.addWidget(self.measurement_note_button)
@@ -190,8 +193,11 @@ class ZonePanel(QWidget):
                 f"{measurement.type} · {measurement.status} · "
                 f"{measurement.source_file.filename}\n"
             )
-            if measurement.matching_name:
-                caption += f"nom matching : {measurement.matching_name}\n"
+            if measurement.matching_names:
+                caption += (
+                    "nom(s) matching : "
+                    + ", ".join(measurement.matching_names) + "\n"
+                )
             caption += f"{label} — profil {measurement.profile}"
             item = QListWidgetItem(caption)
             item.setData(Qt.UserRole, measurement.id)
@@ -218,7 +224,9 @@ class ZonePanel(QWidget):
         self.measurement_notes_edit.setPlainText(measurement.notes)
         self.measurement_notes_edit.setEnabled(True)
         self.measurement_note_button.setEnabled(True)
-        self.measurement_matching_edit.setText(measurement.matching_name)
+        self.measurement_matching_edit.setPlainText(
+            "\n".join(measurement.matching_names)
+        )
         self.measurement_matching_edit.setEnabled(True)
         self.delete_measurement_button.setEnabled(True)
 
@@ -229,11 +237,15 @@ class ZonePanel(QWidget):
         if measurement is None:
             return
         measurement.notes = self.measurement_notes_edit.toPlainText()
-        measurement.matching_name = self.measurement_matching_edit.text().strip()
+        measurement.matching_names = [
+            line.strip()
+            for line in self.measurement_matching_edit.toPlainText().splitlines()
+            if line.strip()
+        ]
         panel_service.record(
-            self._panel, f"measurement {self._measurement_id} notes and matching name updated"
+            self._panel, f"measurement {self._measurement_id} notes and matching names updated"
         )
-        self.status_message.emit("Mesure enregistrée (commentaire, nom matching).")
+        self.status_message.emit("Mesure enregistrée (commentaire, noms matching).")
         self.refresh_measurements()
         rows = self.measurements_list.findItems(
             f"{measurement.type} · {measurement.status} · "

@@ -122,32 +122,54 @@ def remove_measurement(panel: Panel, measurement_id: str) -> None:
 def register_instrument_root(
     panel: Panel, type_key: str, directory, panel_dir,
 ) -> DataRoot:
-    """Declare the source directory of one instrumental data type.
+    """Declare one source directory of an instrumental data type.
 
-    The directory becomes an anchored data root; ``panel.instrument_roots``
-    maps the type key to its root id. Re-declaring replaces the mapping
-    (the previous root entry is kept for already attached files).
+    Several directories can be declared for the same type: each new
+    directory becomes an anchored data root appended to
+    ``panel.instrument_roots[type_key]`` (the list of root ids).
+    Re-declaring a directory already mapped to the type returns its
+    existing root instead of creating a duplicate.
     """
+    directory = pathlib.Path(directory)
+    for root_id in panel.instrument_roots.get(type_key) or []:
+        root = next((r for r in panel.data_roots if r.id == root_id), None)
+        if root is None:
+            continue
+        path, state = file_integrity.resolve_ref(
+            root.file, panel_dir, [panel_dir], panel.data_roots
+        )
+        if (
+            state == FileRef.RESOLVED and path is not None
+            and path.parent.resolve() == directory.resolve()
+        ):
+            return root
     root = register_data_root(panel, directory, panel_dir)
-    panel.instrument_roots[type_key] = root.id
+    root_ids = panel.instrument_roots.setdefault(type_key, [])
+    if root.id not in root_ids:
+        root_ids.append(root.id)
     record(panel, f"instrument root for {type_key!r} declared {directory}")
     return root
 
 
+def instrument_root_paths(panel: Panel, type_key: str, panel_dir) -> list:
+    """Current directories of a type's data roots (resolved only)."""
+    paths = []
+    for root_id in panel.instrument_roots.get(type_key) or []:
+        root = next((r for r in panel.data_roots if r.id == root_id), None)
+        if root is None:
+            continue
+        path, state = file_integrity.resolve_ref(
+            root.file, panel_dir, [panel_dir], panel.data_roots
+        )
+        if state == FileRef.RESOLVED and path is not None:
+            paths.append(path.parent)
+    return paths
+
+
 def instrument_root_path(panel: Panel, type_key: str, panel_dir):
-    """Current directory of a type's data root, or None if unrelocated."""
-    root_id = panel.instrument_roots.get(type_key)
-    if not root_id:
-        return None
-    root = next((r for r in panel.data_roots if r.id == root_id), None)
-    if root is None:
-        return None
-    path, state = file_integrity.resolve_ref(
-        root.file, panel_dir, [panel_dir], panel.data_roots
-    )
-    if state == FileRef.RESOLVED and path is not None:
-        return path.parent
-    return None
+    """First resolved directory of a type's data roots, or None."""
+    paths = instrument_root_paths(panel, type_key, panel_dir)
+    return paths[0] if paths else None
 
 
 def add_measurement(
