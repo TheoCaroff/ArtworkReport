@@ -291,6 +291,41 @@ def test_delete_measurement_from_zone_panel(app, sample_project):
     )
 
 
+def test_raw_data_checkbox_filters_measurement_list(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("RawChk")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    panel_service.add_photo(window.panel, photo, panel_dir)
+    zone = panel_service.add_zone(window.panel, "RawChk_Bleu_A", "Bleu")
+    small = panel_dir / "science"
+    small.mkdir()
+    (small / "RawChk_Bleu_A-xrf.mca").write_text(
+        "# RawChk_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    panel_service.add_measurement(
+        window.panel, small / "RawChk_Bleu_A-xrf.mca", zone.id, window.factory, panel_dir
+    )
+    processed = panel_service.add_measurement(
+        window.panel, small / "RawChk_Bleu_A-xrf.mca", zone.id, window.factory, panel_dir
+    )
+    processed.status = "processed"
+    window.zone_panel.set_zone(zone)
+
+    assert window.zone_panel.show_raw_checkbox.isChecked()
+    assert window.zone_panel.measurements_list.count() == 2
+
+    window.zone_panel.show_raw_checkbox.setChecked(False)
+    assert window.zone_panel.measurements_list.count() == 1
+    item = window.zone_panel.measurements_list.item(0)
+    assert item.data(Qt.UserRole) == processed.id
+
+    window.zone_panel.show_raw_checkbox.setChecked(True)
+    assert window.zone_panel.measurements_list.count() == 2
+
+
 # zone deletion (zone + all its measurements) with confirmation
 def test_delete_zone_removes_tree_and_measurements(app, sample_project):
     panel_dir, photo = sample_project

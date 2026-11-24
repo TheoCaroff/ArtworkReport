@@ -7,8 +7,10 @@ import pathlib
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -76,17 +78,27 @@ class ZonePanel(QWidget):
         self.apply_button = QPushButton("Mettre à jour la zone")
         layout.addWidget(self.apply_button)
 
+        measurements_row = QHBoxLayout()
         self.measurements_label = QLabel("Mesures de la zone")
-        layout.addWidget(self.measurements_label)
+        self.show_raw_checkbox = QCheckBox("données brutes")
+        self.show_raw_checkbox.setChecked(True)
+        self.show_raw_checkbox.setToolTip(
+            "Afficher aussi les mesures brutes ; décoché, seules les "
+            "mesures traitées sont listées"
+        )
+        measurements_row.addWidget(self.measurements_label)
+        measurements_row.addStretch(1)
+        measurements_row.addWidget(self.show_raw_checkbox)
+        layout.addLayout(measurements_row)
         self.measurements_list = QListWidget()
         layout.addWidget(self.measurements_list, 1)
         self.add_measurement_button = QPushButton("Ajouter une mesure…")
         self.add_measurement_button.setEnabled(False)
         layout.addWidget(self.add_measurement_button)
-        layout.addStretch(1)
 
         self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
+        self.show_raw_checkbox.toggled.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
         self.set_zone(None)
@@ -109,6 +121,7 @@ class ZonePanel(QWidget):
             self.alternate_edit.clear()
             self.measurements_list.clear()
             self.measurements_list.setEnabled(False)
+            self.show_raw_checkbox.setEnabled(False)
             self.add_measurement_button.setEnabled(False)
             self._selected_measurement_id = None
             return
@@ -119,6 +132,7 @@ class ZonePanel(QWidget):
         self.notes_edit.setPlainText(zone.notes)
         self.alternate_edit.setPlainText("\n".join(zone.alternate_names))
         self.measurements_list.setEnabled(True)
+        self.show_raw_checkbox.setEnabled(True)
         self.add_measurement_button.setEnabled(True)
         self._selected_measurement_id = None
         self.refresh_measurements()
@@ -155,9 +169,12 @@ class ZonePanel(QWidget):
         previous = self._selected_measurement_id
         self.measurements_list.blockSignals(True)
         self.measurements_list.clear()
+        show_raw = self.show_raw_checkbox.isChecked()
         if self._zone is not None and self._panel is not None:
             for measurement in self._panel.measurements:
                 if measurement.zone_id != self._zone.id:
+                    continue
+                if not show_raw and measurement.status == "raw":
                     continue
                 state = measurement.source_file.resolve_state
                 label = STATE_LABEL.get(state, state)

@@ -199,7 +199,9 @@ report = batch_import.import_by_types(
 - **Fenêtre « Zone d'analyse »** : propriétés de la zone et liste de ses
   mesures (type · statut · fichier, point, état du fichier) ; clic pour
   sélectionner une mesure, double-clic pour l'ouvrir dans le lecteur de
-  spectre, bouton « Ajouter une mesure… ».
+  spectre, bouton « Ajouter une mesure… ». La case « données brutes »
+  (en face de « Mesures de la zone ») fait apparaître les mesures brutes ;
+  décochée, seules les mesures traitées sont listées.
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
   sélectionnée uniquement — commentaire, nom du point, placer/déplacer le
   point, retirer le point, suppression de la mesure.
