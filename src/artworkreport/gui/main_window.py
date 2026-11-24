@@ -330,6 +330,7 @@ class MainWindow(QMainWindow):
     def on_measurement_point_placed(self, measurement_id: str, x: float, y: float) -> None:
         if self.panel is None:
             return
+        self.viewer.set_placing_mode(None)
         panel_service.update_measurement(self.panel, measurement_id, x=x, y=y)
         self.refresh_overlays()
         self.refresh_zone_tree()
