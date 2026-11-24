@@ -291,6 +291,22 @@ def test_delete_measurement_from_zone_panel(app, sample_project):
     )
 
 
+def test_tree_point_label_falls_back_to_instrument_family(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Lbl")
+    panel_service.update_measurement(window.panel, measurement.id, x=10.0, y=10.0)
+    window.refresh_zone_tree()
+
+    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    assert zone_item.child(0).text(0) == "XRF"
+
+    panel_service.update_measurement(window.panel, measurement.id, name="Raman_2")
+    window.refresh_zone_tree()
+    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    assert zone_item.child(0).text(0) == "Raman_2"
+
+
 def test_raw_data_checkbox_filters_measurement_list(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
@@ -436,6 +452,7 @@ def test_measurement_point_placement_and_tree(app, sample_project):
     assert zone_item.childCount() == 1
     measurement_item = zone_item.child(0)
     assert measurement_item.data(0, Qt.UserRole) == ("measurement", measurement.id)
+    assert measurement_item.text(0) == "Raman_2"
     window.on_tree_clicked(measurement_item, 0)
     assert window.measures_panel.selected_measurement_id() == measurement.id
     assert window.zone_panel.current_zone_id() == zone.id
