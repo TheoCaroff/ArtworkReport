@@ -2,6 +2,7 @@ import shutil
 
 import pytest
 
+from artworkreport.model.panel import Panel
 from artworkreport.services import file_integrity
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import panel_service
@@ -238,13 +239,17 @@ def test_match_zone_matching_names_declared_on_measurements():
     measured = panel_service.Measurement(
         id="m-1", zone_id=vert_c.id, type="raman_processed_glass",
         status="processed", source_file=None,
-        matching_name="Spectre_X7",
+        matching_names=["Spectre_X7", "Autre_Nom"],
     )
     panel.measurements.append(measured)
     declared = batch_import._declared_matching_names(panel)
 
     matched, _ = association.match_zone(
         "run2026_spectre_x7_results.csv", panel.zones, declared
+    )
+    assert matched is vert_c
+    matched, _ = association.match_zone(
+        "CDV_Autre_Nom_treatment.csv", panel.zones, declared
     )
     assert matched is vert_c
 
@@ -255,6 +260,35 @@ def test_match_zone_matching_names_declared_on_measurements():
         "run2026_spectre_x7_results.csv", panel.zones, declared_ambiguous
     )
     assert matched is None and len(candidates) == 2
+
+
+def test_legacy_matching_name_and_string_roots_normalized():
+    import os
+    import tempfile
+
+    from artworkreport.readers.reader_factory import ReaderFactory
+    from artworkreport.services import panel_service
+    from artworkreport.model.panel import Measurement
+    panel = create_panel("Legacy")
+    zone = add_zone(panel, "Vert_C", "Vert")
+    with tempfile.TemporaryDirectory() as base:
+        panel_dir = os.path.join(base, "projet")
+        os.makedirs(panel_dir, exist_ok=True)
+        path = os.path.join(base, "dat.mca")
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write("# d\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n")
+        measurement = panel_service.add_measurement(
+            panel, path, zone.id, ReaderFactory(), panel_dir
+        )
+    legacy_measurement = Measurement.from_dict(
+        measurement.to_dict() | {"matching_name": " Old_Name "}
+    )
+    assert legacy_measurement.matching_names == ["Old_Name"]
+
+    legacy_panel = Panel.from_dict(
+        panel.to_dict() | {"instrument_roots": {"raman_raw": "r-aaaaaaaaaaaa"}}
+    )
+    assert legacy_panel.instrument_roots == {"raman_raw": ["r-aaaaaaaaaaaa"]}
 
 
 def test_remove_measurement_keeps_others_and_drops_derivation_links():

@@ -17,6 +17,16 @@ from artworkreport.model.file_ref import FileRef
 SCHEMA_VERSION = 1
 
 
+def _normalize_instrument_roots(raw: Any) -> dict[str, list[str]]:
+    """Stored form maps a type key to a list of root ids; legacy panels
+    carry a single id string."""
+    roots: dict[str, list[str]] = {}
+    for key, value in dict(raw).items():
+        root_ids = value if isinstance(value, list) else [value]
+        roots[str(key)] = [str(root_id) for root_id in root_ids]
+    return roots
+
+
 @dataclasses.dataclass
 class Photo:
     id: str
@@ -89,7 +99,8 @@ class Measurement:
     metadata: dict[str, Any] = dataclasses.field(default_factory=dict)
     derived_from: dict[str, str] = dataclasses.field(default_factory=dict)
     notes: str = ""
-    matching_name: str = ""  # declared name used for automatic file association
+    matching_names: list[str] = dataclasses.field(default_factory=list)
+    # declared names used for automatic file association
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -107,7 +118,7 @@ class Measurement:
             "metadata": self.metadata,
             "derived_from": self.derived_from,
             "notes": self.notes,
-            "matching_name": self.matching_name,
+            "matching_names": list(self.matching_names),
         }
 
     @classmethod
@@ -125,8 +136,20 @@ class Measurement:
             metadata=data.get("metadata", {}),
             derived_from=data.get("derived_from", {}),
             notes=data.get("notes", ""),
-            matching_name=data.get("matching_name", ""),
+            matching_names=cls._normalize_matching_names(data),
         )
+
+    @staticmethod
+    def _normalize_matching_names(data: dict[str, Any]) -> list[str]:
+        """Stored form is a list; legacy panels carry a single string."""
+        raw = data.get("matching_names")
+        if not raw:
+            raw = data.get("matching_name")
+        if raw is None:
+            return []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [str(name).strip() for name in raw if str(name).strip()]
 
 
 @dataclasses.dataclass
@@ -167,7 +190,7 @@ class Panel:
     zones: list[Zone] = dataclasses.field(default_factory=list)
     measurements: list[Measurement] = dataclasses.field(default_factory=list)
     data_roots: list[DataRoot] = dataclasses.field(default_factory=list)
-    instrument_roots: dict[str, str] = dataclasses.field(default_factory=dict)
+    instrument_roots: dict[str, list[str]] = dataclasses.field(default_factory=dict)
     read_profiles: dict[str, str] = dataclasses.field(default_factory=dict)
     audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
@@ -198,7 +221,9 @@ class Panel:
             "zones": [z.to_dict() for z in self.zones],
             "measurements": [m.to_dict() for m in self.measurements],
             "data_roots": [r.to_dict() for r in self.data_roots],
-            "instrument_roots": dict(self.instrument_roots),
+            "instrument_roots": {
+                key: list(root_ids) for key, root_ids in self.instrument_roots.items()
+            },
             "read_profiles": dict(self.read_profiles),
             "audit_log": list(self.audit_log),
         }
@@ -224,7 +249,9 @@ class Panel:
             zones=[Zone.from_dict(z) for z in data.get("zones", [])],
             measurements=[Measurement.from_dict(m) for m in data.get("measurements", [])],
             data_roots=[DataRoot.from_dict(r) for r in data.get("data_roots", [])],
-            instrument_roots=dict(data.get("instrument_roots", {})),
+            instrument_roots=_normalize_instrument_roots(
+                data.get("instrument_roots", {})
+            ),
             read_profiles=data.get("read_profiles", {}),
             audit_log=list(data.get("audit_log", [])),
         )

@@ -99,7 +99,8 @@
             "additionalProperties": false
           },
           "notes": {"type": "string"},
-          "matching_name": {"type": "string"}
+          "matching_name": {"type": "string"},
+          "matching_names": {"type": "array", "items": {"type": "string"}}
         },
         "additionalProperties": false
       }

@@ -188,11 +188,11 @@ def test_measurement_notes_editable_in_zone_panel(app, sample_project):
     window.zone_panel.measurements_list.setCurrentItem(rows[0])
     assert window.zone_panel.selected_measurement_id() == xrf.id
     window.zone_panel.measurement_notes_edit.setPlainText("Interprétation à valider")
-    window.zone_panel.measurement_matching_edit.setText("Vert_A2")
+    window.zone_panel.measurement_matching_edit.setPlainText("Vert_A2\nbarbe_grise")
     window.zone_panel.apply_measurement_notes()
     assert window.panel.measurement(xrf.id).notes == "Interprétation à valider"
-    assert window.panel.measurement(xrf.id).matching_name == "Vert_A2"
-    assert window.panel.audit_log[-1]["action"].endswith("matching name updated")
+    assert window.panel.measurement(xrf.id).matching_names == ["Vert_A2", "barbe_grise"]
+    assert window.panel.audit_log[-1]["action"].endswith("matching names updated")
 
 
 def test_clicking_zone_in_image_selects_it(app, sample_project):
@@ -220,6 +220,26 @@ def test_clicking_zone_in_image_selects_it(app, sample_project):
     assert window.zone_panel.current_zone_id() == zone_id
     current = window.zone_tree.currentItem()
     assert current is not None and current.data(0, Qt.UserRole) == zone_id
+
+
+def test_import_types_dialog_links_tvis_and_tnir(app, sample_project):
+    from artworkreport.gui.import_types import ImportTypesDialog
+
+    panel_dir, photo = sample_project
+    panel = panel_service.create_panel("Dlg")
+    dialog = ImportTypesDialog(panel, panel_dir)
+    tvis = next(row for row in dialog.rows if row.key == "oas_raw_tvis")
+    tnir = next(row for row in dialog.rows if row.key == "oas_raw_tnir")
+
+    shared = str(panel_dir / "donnees_oas")
+    tvis.add_directory(shared)
+    assert tnir.directories() == [shared]
+    collected = dialog.collect()
+    assert collected["oas_raw_tvis"] == [shared]
+    assert collected["oas_raw_tnir"] == [shared]
+
+    tvis.set_directories([])
+    assert tnir.directories() == [shared]
 
 
 def test_delete_measurement_from_zone_panel(app, sample_project):
