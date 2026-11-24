@@ -199,15 +199,18 @@ report = batch_import.import_by_types(
 - **Fenêtre « Zone d'analyse »** : propriétés de la zone et liste de ses
   mesures (type · statut · fichier, point, état du fichier) ; clic pour
   sélectionner une mesure, double-clic pour l'ouvrir dans le lecteur de
-  spectre, bouton « Ajouter une mesure… ».
+  spectre, bouton « Ajouter une mesure… ». La case « données brutes »
+  (en face de « Mesures de la zone ») fait apparaître les mesures brutes ;
+  décochée, seules les mesures traitées sont listées.
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
   sélectionnée uniquement — commentaire, nom du point, placer/déplacer le
   point, retirer le point, suppression de la mesure.
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points
-  apparaissent dans l'arbre sous leur zone et se surlignent/sélectionnent
-  au clic sur la photo ; « Déplacer le point… » (bouton ou menu Zone)
+  apparaissent dans l'arbre sous leur zone (seul le nom rentré manuellement
+  y est affiché, à défaut la famille instrumentale : OAS, Raman, XRF) et se
+  surlignent/sélectionnent au clic sur la photo ; « Déplacer le point… » (bouton ou menu Zone)
   recentre le point en un clic ; « Retirer le point » le supprime sans
   toucher ni à la mesure ni au fichier.
 - **Visibilité individuelle des points** : chaque point de mesure de l'arbre

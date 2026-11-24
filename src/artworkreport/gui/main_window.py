@@ -28,7 +28,12 @@ from artworkreport.gui.zone_panel import ZonePanel
 from artworkreport.model.panel import Photo
 from artworkreport.persistence import panel_repository
 from artworkreport.readers.reader_factory import ReaderFactory
-from artworkreport.services import batch_import, file_integrity, panel_service
+from artworkreport.services import (
+    batch_import,
+    file_integrity,
+    instrument_types,
+    panel_service,
+)
 
 
 class MainWindow(QMainWindow):
@@ -435,12 +440,9 @@ class MainWindow(QMainWindow):
                     )
                     parent.addChild(item)
                     for measurement in self._zone_measurements(zone.id):
-                        label = measurement.name or measurement.type
-                        caption = (
-                            f"{label} — {measurement.type} · "
-                            f"{measurement.source_file.filename}"
+                        child = QTreeWidgetItem(
+                            [self._measurement_point_label(measurement)]
                         )
-                        child = QTreeWidgetItem([caption])
                         child.setData(0, Qt.UserRole, ("measurement", measurement.id))
                         child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
                         child.setCheckState(
@@ -463,6 +465,20 @@ class MainWindow(QMainWindow):
             m for m in self.panel.measurements
             if m.zone_id == zone_id and m.point is not None
         ]
+
+    def _measurement_point_label(self, measurement) -> str:
+        """Tree caption of a measurement point: the manually typed name when
+        set, otherwise the instrumental family (OAS, Raman, XRF, …)."""
+        if measurement.name:
+            return measurement.name
+        key = (measurement.type or "").casefold()
+        for prefix, word in (
+            ("xrf", "XRF"), ("raman", "Raman"),
+            ("oas", "OAS"), ("optical", "OAS"),
+        ):
+            if key.startswith(prefix):
+                return word
+        return instrument_types.label_for_key(measurement.type)
 
     def _zone_items_below(self, item: QTreeWidgetItem):
         for index in range(item.childCount()):
