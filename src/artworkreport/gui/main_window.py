@@ -83,6 +83,7 @@ class MainWindow(QMainWindow):
             lambda text: self.statusBar().showMessage(text)
         )
         self.measures_panel.place_point.connect(self.start_point_placement)
+        self.measures_panel.measurement_changed.connect(self.on_measurement_changed)
         self.spectrum_windows: list = []
         self.measures_dock = QDockWidget("Mesure", self)
         self.measures_dock.setObjectName("measuresDock")
@@ -666,6 +667,10 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
         )
+
+    def on_measurement_changed(self, measurement_id: str) -> None:
+        self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
 
     # ---------- tools & display ----------
 

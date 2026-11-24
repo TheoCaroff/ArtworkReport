@@ -490,6 +490,7 @@ def test_point_visibility_checkbox_in_tree(app, sample_project):
     window = MainWindow()
     zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Chk")
     panel_service.update_measurement(window.panel, measurement.id, x=50.0, y=40.0)
+    window.refresh_zone_tree()
     window.refresh_overlays()
     zone_item = window.zone_tree.topLevelItem(0).child(0)
     point_item = zone_item.child(0)
