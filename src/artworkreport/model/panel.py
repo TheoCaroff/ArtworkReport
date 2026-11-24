@@ -71,6 +71,8 @@ class Zone:
     )
     photo_id: str = ""
     notes: str = ""
+    alternate_names: list[str] = dataclasses.field(default_factory=list)
+    # alternative names of the zone used by the automatic association
     custom_variables: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -83,7 +85,9 @@ class Zone:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Zone":
         known = {f.name for f in dataclasses.fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in known})
+        zone = cls(**{k: v for k, v in data.items() if k in known})
+        zone.alternate_names = [str(n).strip() for n in zone.alternate_names or [] if str(n).strip()]
+        return zone
 
 
 @dataclasses.dataclass

@@ -132,8 +132,8 @@ pixels d'image), arbre des groupes, propriétés et mesures par zone,
 assistant de relocalisation, champ commentaire par mesure, retouche des
 contours (poignées), masquage des zones, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
-masquer les panneaux latéraux (Panneau, Propriétés & mesures) et les
-armer tous à la fenêtre. Cliquer une zone directement sur la photo la
+masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesures) et les
+armer toutes à la fenêtre. Cliquer une zone directement sur la photo la
 sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
 **un point de localisation** (nom + position en pixels d'image) affiché en
 vert sur la photo et listé sous sa zone dans l'arbre ; un double-clic sur
@@ -183,30 +183,35 @@ report = batch_import.import_by_types(
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
-  enfants, l'état survit au rechargement de la vue.
+  enfants, l'état survit au rechargement de la vue. Masquer une zone masque
+  aussi ses points de mesure ; l'arbre n'affiche que les points créés par
+  l'utilisateur, rangés sous leur zone.
 - **Supprimer** : Zone → « Supprimer la zone sélectionnée… » ; la zone et
   toutes ses mesures sont retirées après confirmation, l'action est
   journalisée (pensez à enregistrer).
 - **Sélection au clic** : cliquer une zone sur la photo la sélectionne
   partout (arbre, propriétés, surlignage rouge).
-- **Propriétés de mesure** : pour la mesure sélectionnée, « Noms matching »
-  (une chaîne par ligne ; si renseignés, ces noms servent à l'association
-  automatique des fichiers, avec priorité sur les noms de zones) et
-  commentaire, enregistrés ensemble.
-- **Supprimer une mesure** : bouton « Supprimer la mesure sélectionnée… »
-  du panneau Propriétés ; confirmation, fichier d'origine intact, liens
-  brut → traité vers cette mesure retirés, action journalisée.
+- **Noms alternatifs** : dans la fenêtre « Zone d'analyse », une liste de
+  noms alternatifs de la zone (une chaîne par ligne) ; l'association
+  automatique capte tous les fichiers qui se rapportent à l'un de ces noms,
+  avec priorité sur les noms de zones (l'historique « noms matching »
+  déclarés sur des mesures individuelles reste honoré).
+- **Fenêtre « Mesures »** : toutes les mesures de la zone sélectionnée
+  (liste, ajout manuel, revérification des fichiers, commentaire et nom du
+  point par mesure, placement/retrait du point, suppression) ; elle est
+  dockée sous « Zone d'analyse » et suit la sélection de zone.
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points
   apparaissent dans l'arbre sous leur zone et se surlignent/sélectionnent
   au clic sur la photo ; « Retirer le point » les supprime sans toucher ni
   à la mesure ni au fichier.
-- **Lecteur de spectre** : double-clic sur une mesure (dans la liste des
-  propriétés ou via l'arbre) ouvre une fenêtre indépendante (non dockée)
-  affichant la courbe auto-échelle (labels et unités issus du profil), les
-  métadonnées, et un message d'erreur lisible si le fichier est introuvable
-  (relocalisation nécessaire). La lecture ne modifie jamais le fichier.
+- **Lecteur de spectre** : double-clic sur une mesure (dans la fenêtre
+  « Mesures » ou via l'arbre) ouvre une fenêtre indépendante (non dockée)
+  affichant la courbe auto-échelle avec graduations (valeurs numériques sur
+  les axes, labels et unités issus du profil), les métadonnées, et un
+  message d'erreur lisible si le fichier est introuvable (relocalisation
+  nécessaire). La lecture ne modifie jamais le fichier.
 
 ## Profils utilisateur
 
