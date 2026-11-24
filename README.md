@@ -134,7 +134,11 @@ contours (poignées), masquage des zones, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
 masquer les panneaux latéraux (Panneau, Propriétés & mesures) et les
 armer tous à la fenêtre. Cliquer une zone directement sur la photo la
-sélectionne (arbre + propriétés + surlignage).
+sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
+**un point de localisation** (nom + position en pixels d'image) affiché en
+vert sur la photo et listé sous sa zone dans l'arbre ; un double-clic sur
+une mesure ouvre le **lecteur de spectre** (fenêtre indépendante, tracé
+effectué avec le même service de lecture que le futur export HTML).
 
 Dans l'interface : Outils → « Importer les données par type… » pour
 déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
@@ -192,6 +196,17 @@ report = batch_import.import_by_types(
 - **Supprimer une mesure** : bouton « Supprimer la mesure sélectionnée… »
   du panneau Propriétés ; confirmation, fichier d'origine intact, liens
   brut → traité vers cette mesure retirés, action journalisée.
+- **Point de localisation d'une mesure** : champ « Nom du point » (ex.
+  `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
+  Zone), puis un clic sur la photo pose le point (Échap annule). Les points
+  apparaissent dans l'arbre sous leur zone et se surlignent/sélectionnent
+  au clic sur la photo ; « Retirer le point » les supprime sans toucher ni
+  à la mesure ni au fichier.
+- **Lecteur de spectre** : double-clic sur une mesure (dans la liste des
+  propriétés ou via l'arbre) ouvre une fenêtre indépendante (non dockée)
+  affichant la courbe auto-échelle (labels et unités issus du profil), les
+  métadonnées, et un message d'erreur lisible si le fichier est introuvable
+  (relocalisation nécessaire). La lecture ne modifie jamais le fichier.
 
 ## Profils utilisateur
 

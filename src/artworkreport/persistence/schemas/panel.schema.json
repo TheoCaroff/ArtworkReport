@@ -100,7 +100,17 @@
           },
           "notes": {"type": "string"},
           "matching_name": {"type": "string"},
-          "matching_names": {"type": "array", "items": {"type": "string"}}
+          "matching_names": {"type": "array", "items": {"type": "string"}},
+          "name": {"type": "string"},
+          "point": {
+            "type": ["object", "null"],
+            "required": ["x", "y"],
+            "properties": {
+              "x": {"type": "number"},
+              "y": {"type": "number"}
+            },
+            "additionalProperties": false
+          }
         },
         "additionalProperties": false
       }

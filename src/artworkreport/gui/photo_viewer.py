@@ -17,11 +17,13 @@ from PySide6.QtWidgets import (
     QGraphicsPathItem,
     QGraphicsPolygonItem,
     QGraphicsRectItem,
+    QGraphicsSimpleTextItem,
     QGraphicsView,
 )
 
 _POINT_RADIUS = 5.0
 _HANDLE_RADIUS = 6.0
+_MEASURE_RADIUS = 7.0
 _EDGE_BRUSH = QColor(255, 200, 40, 90)
 
 
@@ -29,6 +31,8 @@ class PhotoViewer(QGraphicsView):
     zone_drawn = Signal(str, list)  # "polygon"|"point", [QPointF image pixels]
     zone_resized = Signal(str, list)  # zone id, new [QPointF] in image pixels
     zone_clicked = Signal(str)      # zone id picked with the mouse in the image
+    measurement_point_placed = Signal(str, float, float)  # id, x, y (image pixels)
+    measurement_point_clicked = Signal(str)  # measurement id picked in the image
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -45,6 +49,9 @@ class PhotoViewer(QGraphicsView):
         self._edit_zone: str | None = None
         self._handles: list[QGraphicsRectItem] = []
         self._drag_index: int | None = None
+        self._point_items: dict[str, QGraphicsItem] = {}
+        self._placing_measurement: str | None = None
+        self._points_visible = True
 
     def load_photo(self, path: str | Path) -> bool:
         self.clear_overlays()
@@ -90,15 +97,41 @@ class PhotoViewer(QGraphicsView):
         else:
             self.setDragMode(QGraphicsView.ScrollHandDrag)
 
+    def set_placing_mode(self, measurement_id: str | None) -> None:
+        """Enter/leave point placement for a measurement localization point."""
+        self._placing_measurement = measurement_id
+        if measurement_id:
+            self.set_drawing_mode(None)
+            self.setDragMode(QGraphicsView.NoDrag)
+        else:
+            self.setDragMode(QGraphicsView.ScrollHandDrag)
+
+    def is_placing(self) -> bool:
+        return self._placing_measurement is not None
+
     def mousePressEvent(self, event) -> None:
-        if (self._mode is None and self._edit_zone is None
-                and event.button() == Qt.LeftButton and self._zone_items
-                and self.scene() is not None):
-            zone_id = self._zone_id_at(self.mapToScene(event.position().toPoint()))
-            if zone_id:
-                self.zone_clicked.emit(zone_id)
+        scene_pos = self.mapToScene(event.position().toPoint())
+        if (self._placing_measurement is not None and event.button() == Qt.LeftButton
+                and self._pixmap_item is not None):
+            if 0 <= scene_pos.x() <= self._pixmap_item.pixmap().width() and 0 <= scene_pos.y() <= self._pixmap_item.pixmap().height():
+                measurement_id = self._placing_measurement
+                self.set_placing_mode(None)
+                self.measurement_point_placed.emit(measurement_id, scene_pos.x(), scene_pos.y())
                 event.accept()
                 return
+        if (self._mode is None and self._edit_zone is None
+                and event.button() == Qt.LeftButton and self.scene() is not None):
+            point_id = self._measurement_point_at(scene_pos)
+            if point_id:
+                self.measurement_point_clicked.emit(point_id)
+                event.accept()
+                return
+            if self._zone_items:
+                zone_id = self._zone_id_at(scene_pos)
+                if zone_id:
+                    self.zone_clicked.emit(zone_id)
+                    event.accept()
+                    return
         if self._edit_zone is not None and event.button() == Qt.LeftButton:
             scene_pos = self.mapToScene(event.position().toPoint())
             index = self._handle_at(scene_pos)
@@ -149,7 +182,10 @@ class PhotoViewer(QGraphicsView):
             event.accept()
             return
         if event.key() == Qt.Key_Escape:
-            self.set_drawing_mode(self._mode)
+            if self._placing_measurement is not None:
+                self.set_placing_mode(None)
+            else:
+                self.set_drawing_mode(self._mode)
             event.accept()
             return
         super().keyPressEvent(event)
@@ -181,6 +217,7 @@ class PhotoViewer(QGraphicsView):
 
     def clear_overlays(self) -> None:
         self._zone_items = {}
+        self._point_items = {}
 
     def display_zones(self, zones, photo_id: str) -> None:
         scene = self.scene()
@@ -306,7 +343,46 @@ class PhotoViewer(QGraphicsView):
             return [QPointF(p) for p in item.polygon()]
         return [item.rect().center()]
 
-    # ---------- zone visibility ----------
+    # ---------- measurement localization points ----------
+
+    def display_measurement_points(self, points, photo_id: str) -> None:
+        """Draw measurement localization points; ``points`` is a list of
+        dicts {"id", "name", "x", "y"} in image pixels."""
+        scene = self.scene()
+        if scene is None:
+            return
+        for item in list(self._point_items.values()):
+            try:
+                scene.removeItem(item)
+            except RuntimeError:
+                pass
+        self._point_items.clear()
+        for point in points:
+            if point.get("photo_id", photo_id) != photo_id or point.get("x") is None:
+                continue
+            x, y = float(point["x"]), float(point["y"])
+            marker = QGraphicsEllipseItem(
+                x - _MEASURE_RADIUS, y - _MEASURE_RADIUS,
+                2 * _MEASURE_RADIUS, 2 * _MEASURE_RADIUS,
+            )
+            marker.setBrush(QColor(40, 180, 80, 200))
+            marker.setPen(QPen(QColor(20, 120, 50), 0))
+            marker.setZValue(15)
+            marker.setToolTip(point.get("name") or point["id"])
+            scene.addItem(marker)
+            self._point_items[point["id"]] = marker
+            label = QGraphicsSimpleTextItem(point.get("name") or point["id"])
+            label.setPos(x + _MEASURE_RADIUS + 1, y - _MEASURE_RADIUS - 1)
+            label.setBrush(QColor(20, 120, 50))
+            label.setZValue(16)
+            scene.addItem(label)
+            self._point_items[point["id"] + "#label"] = label
+        self.set_points_visible(self._points_visible)
+
+    def set_points_visible(self, visible: bool) -> None:
+        self._points_visible = visible
+        for item in self._point_items.values():
+            item.setVisible(visible)
 
     def set_zone_visible(self, zone_id: str, visible: bool) -> None:
         self._visible[zone_id] = visible
@@ -318,6 +394,16 @@ class PhotoViewer(QGraphicsView):
 
     def is_zone_visible(self, zone_id: str) -> bool:
         return self._visible.get(zone_id, True)
+
+    def _measurement_point_at(self, scene_pos: QPointF) -> str | None:
+        for measurement_id, item in self._point_items.items():
+            if measurement_id.endswith("#label") or not item.isVisible():
+                continue
+            center = item.mapRectToScene(item.boundingRect()).center()
+            if (abs(scene_pos.x() - center.x()) <= _MEASURE_RADIUS * 1.5
+                    and abs(scene_pos.y() - center.y()) <= _MEASURE_RADIUS * 1.5):
+                return measurement_id
+        return None
 
     def _zone_id_at(self, scene_pos: QPointF) -> str | None:
         scene = self.scene()

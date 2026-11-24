@@ -101,6 +101,8 @@ class Measurement:
     notes: str = ""
     matching_names: list[str] = dataclasses.field(default_factory=list)
     # declared names used for automatic file association
+    name: str = ""  # localization point name, e.g. "Raman_2"
+    point: dict[str, float] | None = None  # {"x", "y"} in image pixels
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -119,6 +121,8 @@ class Measurement:
             "derived_from": self.derived_from,
             "notes": self.notes,
             "matching_names": list(self.matching_names),
+            "name": self.name,
+            "point": dict(self.point) if self.point is not None else None,
         }
 
     @classmethod
@@ -137,7 +141,18 @@ class Measurement:
             derived_from=data.get("derived_from", {}),
             notes=data.get("notes", ""),
             matching_names=cls._normalize_matching_names(data),
+            name=data.get("name", ""),
+            point=cls._normalize_point(data.get("point")),
         )
+
+    @staticmethod
+    def _normalize_point(raw: Any) -> dict[str, float] | None:
+        if not isinstance(raw, dict):
+            return None
+        try:
+            return {"x": float(raw["x"]), "y": float(raw["y"])}
+        except (KeyError, TypeError, ValueError):
+            return None
 
     @staticmethod
     def _normalize_matching_names(data: dict[str, Any]) -> list[str]:
