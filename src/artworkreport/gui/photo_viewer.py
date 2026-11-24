@@ -390,6 +390,11 @@ class PhotoViewer(QGraphicsView):
         self._points_visible = visible
         self._apply_point_visibility()
 
+    def set_point_visible(self, measurement_id: str, visible: bool) -> None:
+        """Show/hide one measurement localization point (zone-tree checkbox)."""
+        self._point_visible[measurement_id] = bool(visible)
+        self._apply_point_visibility()
+
     def set_zone_visible(self, zone_id: str, visible: bool) -> None:
         self._visible[zone_id] = visible
         item = self._zone_items.get(zone_id)

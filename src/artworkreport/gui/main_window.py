@@ -503,7 +503,7 @@ class MainWindow(QMainWindow):
                 panel_service.update_measurement(
                     self.panel, data[1], visible=visible
                 )
-                self.refresh_overlays()
+                self.viewer.set_point_visible(data[1], visible)
                 return
             zone_id = item.data(0, Qt.UserRole)
             if zone_id:
