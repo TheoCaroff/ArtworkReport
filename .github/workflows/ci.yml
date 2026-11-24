@@ -25,6 +25,6 @@ jobs:
         run: pip install -e .[dev,gui]
       - name: Run tests
         run: python -m pytest tests -q
-        timeout-minutes: 10
+        timeout-minutes: 2
         env:
           QT_QPA_PLATFORM: offscreen
