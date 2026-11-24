@@ -69,15 +69,15 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
-        self.zone_panel.measurement_selected.connect(self.measures_panel.select_measurement)
-        self.zone_panel.measurement_added.connect(self.on_measurement_added)
-        self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.properties_dock = QDockWidget("Zone d'analyse", self)
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.properties_dock)
 
         self.measures_panel = MeasurementPanel()
+        self.zone_panel.measurement_selected.connect(self.measures_panel.select_measurement)
+        self.zone_panel.measurement_added.connect(self.on_measurement_added)
+        self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.measures_panel.measurement_removed.connect(self.on_measurement_removed)
         self.measures_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
