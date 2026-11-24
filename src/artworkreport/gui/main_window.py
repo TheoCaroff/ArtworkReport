@@ -45,6 +45,8 @@ class MainWindow(QMainWindow):
         self.viewer.zone_drawn.connect(self.on_zone_drawn)
         self.viewer.zone_resized.connect(self.on_zone_resized)
         self.viewer.zone_clicked.connect(self.on_viewer_zone_clicked)
+        self.viewer.measurement_point_placed.connect(self.on_measurement_point_placed)
+        self.viewer.measurement_point_clicked.connect(self.on_measurement_point_clicked)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -68,6 +70,9 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
+        self.zone_panel.place_point.connect(self.start_point_placement)
+        self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
+        self.spectrum_windows: list = []
         self.properties_dock = QDockWidget("Propriétés & mesures", self)
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
@@ -118,6 +123,21 @@ class MainWindow(QMainWindow):
         act_delete = QAction("Supprimer la zone sélectionnée…", self)
         act_delete.triggered.connect(self.delete_selected_zone)
         self.zone_menu.addAction(act_delete)
+        self.zone_menu.addSeparator()
+        act_place_point = QAction("Placer le point de la mesure sélectionnée…", self)
+        act_place_point.triggered.connect(
+            lambda: self.start_point_placement(self.zone_panel.selected_measurement_id())
+        )
+        self.zone_menu.addAction(act_place_point)
+        act_remove_point = QAction("Retirer le point de la mesure sélectionnée", self)
+        act_remove_point.triggered.connect(self.clear_selected_measurement_point)
+        self.zone_menu.addAction(act_remove_point)
+        self.zone_menu.addSeparator()
+        act_spectrum = QAction("Ouvrir la mesure sélectionnée (lecteur de spectre)", self)
+        act_spectrum.triggered.connect(
+            lambda: self.open_measurement_viewer(self.zone_panel.selected_measurement_id())
+        )
+        self.zone_menu.addAction(act_spectrum)
 
         self.tools_menu = self.menuBar().addMenu("&Outils")
         act_reloc = QAction("Relocaliser les fichiers (rapport)", self)
@@ -225,7 +245,7 @@ class MainWindow(QMainWindow):
         )
         loaded = self.viewer.load_photo(path) if path is not None else False
         if loaded:
-            self.viewer.display_zones(self.panel.zones, photo.id)
+            self.refresh_overlays()
         else:
             self.statusBar().showMessage(
                 f"Photo introuvable ({photo.file.filename}) — utilisez Outils → Relocaliser"
@@ -254,9 +274,99 @@ class MainWindow(QMainWindow):
             coordinates={"x": [p.x() for p in points], "y": [p.y() for p in points]},
             photo_id=self.current_photo_id,
         )
-        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.refresh_overlays()
         self.refresh_zone_tree()
         self.statusBar().showMessage(f"Zone « {zone.name} » créée ({zone.id})")
+
+    # ---------- overlays (zones + measurement points) ----------
+
+    def refresh_overlays(self) -> None:
+        """Redraw zones and measurement localization points on the photo."""
+        if self.panel is None or self.current_photo_id is None:
+            return
+        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.viewer.display_measurement_points(self._measurement_points(), self.current_photo_id)
+
+    def _measurement_points(self) -> list[dict]:
+        points = []
+        for measurement in self.panel.measurements:
+            if measurement.point is None:
+                continue
+            zone = self.panel.zone(measurement.zone_id)
+            points.append({
+                "id": measurement.id,
+                "name": measurement.name or measurement.type,
+                "x": measurement.point["x"],
+                "y": measurement.point["y"],
+                "photo_id": zone.photo_id if zone is not None else "",
+            })
+        return points
+
+    def start_point_placement(self, measurement_id: str | None) -> None:
+        if not measurement_id:
+            QMessageBox.information(
+                self, "Aucune mesure",
+                "Sélectionnez d'abord une mesure dans le panneau Propriétés & mesures.",
+            )
+            return
+        if self.panel is None or self.current_photo_id is None:
+            QMessageBox.information(self, "Photo requise", "Ajoutez d'abord une photographie.")
+            return
+        self.viewer.set_placing_mode(measurement_id)
+        self.statusBar().showMessage(
+            "Cliquez sur la photo pour placer le point de la mesure ; Échap pour annuler."
+        )
+
+    def clear_selected_measurement_point(self) -> None:
+        measurement_id = self.zone_panel.selected_measurement_id()
+        if not measurement_id or self.panel is None:
+            return
+        panel_service.clear_measurement_point(self.panel, measurement_id)
+        self.refresh_overlays()
+        self.refresh_zone_tree()
+        self.zone_panel.select_measurement(measurement_id)
+        self.statusBar().showMessage("Point de la mesure retiré — pensez à enregistrer.")
+
+    def on_measurement_point_placed(self, measurement_id: str, x: float, y: float) -> None:
+        if self.panel is None:
+            return
+        panel_service.update_measurement(self.panel, measurement_id, x=x, y=y)
+        self.refresh_overlays()
+        self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
+        self.zone_panel.select_measurement(measurement_id)
+        self.statusBar().showMessage(
+            f"Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer."
+        )
+
+    def on_measurement_point_clicked(self, measurement_id: str) -> None:
+        if self.panel is None:
+            return
+        measurement = self.panel.measurement(measurement_id)
+        if measurement is None:
+            return
+        self._select_zone(measurement.zone_id)
+        self.zone_panel.select_measurement(measurement_id)
+
+    def open_measurement_viewer(self, measurement_id: str | None) -> None:
+        if not measurement_id or self.panel is None:
+            return
+        if self.panel_dir is None:
+            QMessageBox.information(
+                self, "Panneau non enregistré",
+                "Enregistrez le panneau avant de consulter les spectres.",
+            )
+            return
+        from artworkreport.gui.spectrum_viewer import SpectrumViewerWindow
+
+        window = SpectrumViewerWindow(
+            self.panel, self.panel_dir, measurement_id, self.factory, self
+        )
+        window.destroyed.connect(
+            lambda: self.spectrum_windows.remove(window)
+        )
+        self.spectrum_windows.append(window)
+        window.show()
 
     # ---------- zone tree & properties ----------
 
@@ -294,6 +404,16 @@ class MainWindow(QMainWindow):
                         0, Qt.Checked if self.viewer.is_zone_visible(zone.id) else Qt.Unchecked
                     )
                     parent.addChild(item)
+                    for measurement in self._zone_measurements(zone.id):
+                        label = measurement.name or measurement.type
+                        caption = (
+                            f"{label} — {measurement.type} · "
+                            f"{measurement.source_file.filename}"
+                        )
+                        child = QTreeWidgetItem([caption])
+                        child.setData(0, Qt.UserRole, ("measurement", measurement.id))
+                        child.setFlags(Qt.ItemIsEnabled)
+                        item.addChild(child)
         self.zone_tree.expandAll()
         self.zone_tree.blockSignals(True)
         for index in range(self.zone_tree.topLevelItemCount()):
@@ -301,11 +421,16 @@ class MainWindow(QMainWindow):
         self.zone_tree.blockSignals(False)
         self._updating_tree = False
 
+    def _zone_measurements(self, zone_id: str):
+        if self.panel is None:
+            return []
+        return [m for m in self.panel.measurements if m.zone_id == zone_id]
+
     def _zone_items_below(self, item: QTreeWidgetItem):
         for index in range(item.childCount()):
             child = item.child(index)
             zone_id = child.data(0, Qt.UserRole)
-            if zone_id:
+            if isinstance(zone_id, str) and zone_id:
                 yield child, zone_id
             yield from self._zone_items_below(child)
 
@@ -347,9 +472,15 @@ class MainWindow(QMainWindow):
             self._updating_tree = False
 
     def on_tree_clicked(self, item: QTreeWidgetItem, column: int) -> None:
-        zone_id = item.data(0, Qt.UserRole)
-        if zone_id:
-            self._select_zone(zone_id)
+        data = item.data(0, Qt.UserRole)
+        if isinstance(data, tuple) and len(data) == 2 and data[0] == "measurement":
+            measurement = self.panel.measurement(data[1]) if self.panel else None
+            if measurement is not None:
+                self._select_zone(measurement.zone_id)
+                self.zone_panel.select_measurement(data[1])
+            return
+        if data:
+            self._select_zone(data)
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
         self._select_zone(zone_id)
@@ -376,7 +507,7 @@ class MainWindow(QMainWindow):
 
     def on_zone_updated(self, zone_id: str) -> None:
         self.refresh_zone_tree()
-        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.refresh_overlays()
         self.statusBar().showMessage(f"Zone mise à jour ({zone_id}) — pensez à enregistrer.")
 
     def on_zone_resized(self, zone_id: str, points) -> None:
@@ -389,7 +520,7 @@ class MainWindow(QMainWindow):
         panel_service.record(
             self.panel, f"zone {zone.id} geometry updated ({len(points)} vertices)"
         )
-        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.refresh_overlays()
         self.viewer.highlight_zone(zone_id)
         self.statusBar().showMessage(
             f"Contour de « {zone.name} » mis à jour — pensez à enregistrer."
@@ -525,7 +656,7 @@ class MainWindow(QMainWindow):
         if self.zone_panel.current_zone_id() == zone_id:
             self.zone_panel.set_zone(None)
         self.refresh_zone_tree()
-        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
+        self.refresh_overlays()
         self.viewer.highlight_zone(None)
         self.statusBar().showMessage(
             f"Zone supprimée ({zone_id}) avec ses mesures ({removed})."

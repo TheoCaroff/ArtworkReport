@@ -328,3 +328,106 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
     window._fix_docks()
     assert not dock.isFloating()
     assert toggle.isChecked()
+
+
+# ---------- measurement localization points & spectrum viewer ----------
+
+def _panel_with_zone_and_measurement(window, panel_dir, photo, tag):
+    """Build a panel (photo + zone + one MCA measurement) inside ``window``."""
+    window.panel = panel_service.create_panel(tag)
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone = panel_service.add_zone(
+        window.panel, f"{tag}_Bleu_A", "Bleu",
+        coordinates={"x": [5, 40, 25], "y": [5, 30, 50]}, photo_id=photo_ref.id,
+    )
+    data_dir = panel_dir / "science"
+    data_dir.mkdir(exist_ok=True)
+    (data_dir / f"{tag}_Bleu_A-xrf.mca").write_text(
+        f"# {tag}_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    measurement = panel_service.add_measurement(
+        window.panel, data_dir / f"{tag}_Bleu_A-xrf.mca", zone.id,
+        window.factory, panel_dir,
+    )
+    window.zone_panel.set_zone(zone)
+    return zone, measurement
+
+
+def test_measurement_point_placement_and_tree(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Pt")
+
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+    window.zone_panel.measurement_name_edit.setText("Raman_2")
+    window.zone_panel.place_point_button.click()
+    assert window.viewer.is_placing()
+
+    window.viewer.measurement_point_placed.emit(measurement.id, 20.0, 30.0)
+    stored = window.panel.measurement(measurement.id)
+    assert stored.point == {"x": 20.0, "y": 30.0}
+    assert stored.name == "Raman_2"
+    assert not window.viewer.is_placing()
+    assert any(item for mid, item in window.viewer._point_items.items() if mid == measurement.id)
+    window.refresh_overlays()
+    assert any(
+        mid.endswith("#label") is False
+        for mid in window.viewer._point_items
+    )
+
+    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    assert zone_item.childCount() == 1
+    measurement_item = zone_item.child(0)
+    assert measurement_item.data(0, Qt.UserRole) == ("measurement", measurement.id)
+    window.on_tree_clicked(measurement_item, 0)
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+    assert window.zone_panel.current_zone_id() == zone.id
+
+
+def test_point_clicked_in_image_selects_measurement(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Pick")
+    panel_service.update_measurement(window.panel, measurement.id, x=60.0, y=45.0)
+    window.refresh_overlays()
+    window.viewer.measurement_point_clicked.emit(measurement.id)
+    assert window.zone_panel.current_zone_id() == zone.id
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+
+
+def test_remove_point_from_zone_panel(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Rmpt")
+    panel_service.update_measurement(window.panel, measurement.id, x=8.0, y=9.0)
+    window.viewer.display_measurement_points(
+        window._measurement_points(), window.current_photo_id
+    )
+    window.zone_panel.select_measurement(measurement.id)
+    assert window.zone_panel.remove_point_button.isEnabled()
+    window.zone_panel.remove_point_button.click()
+    assert window.panel.measurement(measurement.id).point is None
+    assert not window.zone_panel.remove_point_button.isEnabled()
+
+
+def test_double_click_measurement_opens_spectrum_viewer(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Spect")
+    import shutil
+    shutil.copy(
+        panel_dir / "science" / "Spect_Bleu_A-xrf.mca",
+        panel_dir / "Spect_Bleu_A-xrf.mca",
+    )
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    window.zone_panel.open_measurement.emit(measurement.id)
+    assert window.spectrum_windows, "the spectrum window must be kept (anti-GC)"
+    viewer_window = window.spectrum_windows[-1]
+    assert viewer_window.windowTitle().startswith("Spectre")
+    assert viewer_window.isVisible()

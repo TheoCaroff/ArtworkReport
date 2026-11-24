@@ -198,6 +198,35 @@ def add_measurement(
     return measurement
 
 
+def update_measurement(
+    panel: Panel, measurement_id: str, name: str | None = None,
+    x: float | None = None, y: float | None = None, notes: str | None = None,
+) -> Measurement:
+    """Edit the localization point (name and/or position in image pixels),
+    or the notes, of a measurement. The source file is never touched."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    if name is not None:
+        measurement.name = name
+    if x is not None and y is not None:
+        measurement.point = {"x": float(x), "y": float(y)}
+    if notes is not None:
+        measurement.notes = notes
+    record(panel, f"measurement {measurement_id} updated (name={measurement.name!r}, point set={measurement.point is not None})")
+    return measurement
+
+
+def clear_measurement_point(panel: Panel, measurement_id: str) -> None:
+    """Remove the localization point of a measurement (the measurement
+    and its file stay attached to the zone)."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    measurement.point = None
+    record(panel, f"measurement point removed {measurement_id}")
+
+
 def resolve_measurement(panel: Panel, measurement_id: str, panel_dir, search_dirs):
     """Relocate one measurement's source file (anchors + SHA-256), then update."""
     measurement = panel.measurement(measurement_id)

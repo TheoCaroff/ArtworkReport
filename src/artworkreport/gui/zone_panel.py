@@ -36,6 +36,8 @@ class ZonePanel(QWidget):
     measurement_added = Signal(str)  # measurement id
     measurement_removed = Signal(str)  # measurement id
     status_message = Signal(str)
+    place_point = Signal(str)        # measurement id: start point placement
+    open_measurement = Signal(str)   # measurement id: open the spectrum viewer
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -78,6 +80,7 @@ class ZonePanel(QWidget):
         self.add_measurement_button.clicked.connect(self.add_measurement)
         self.refresh_button.clicked.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
+        self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
 
         self.measurement_matching_label = QLabel(
             "Noms matching (association automatique, une chaîne par ligne)"
@@ -103,6 +106,22 @@ class ZonePanel(QWidget):
         self.measurement_note_button.setEnabled(False)
         layout.addWidget(self.measurement_note_button)
         self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
+        self.measurement_name_label = QLabel("Nom du point (localisation de la mesure)")
+        layout.addWidget(self.measurement_name_label)
+        self.measurement_name_edit = QLineEdit()
+        self.measurement_name_edit.setPlaceholderText("Ex. OAS_1, Raman_2")
+        self.measurement_name_edit.setEnabled(False)
+        layout.addWidget(self.measurement_name_edit)
+        point_buttons = QHBoxLayout()
+        self.place_point_button = QPushButton("Placer le point sur la photo…")
+        self.remove_point_button = QPushButton("Retirer le point")
+        self.place_point_button.setEnabled(False)
+        self.remove_point_button.setEnabled(False)
+        point_buttons.addWidget(self.place_point_button)
+        point_buttons.addWidget(self.remove_point_button)
+        layout.addLayout(point_buttons)
+        self.place_point_button.clicked.connect(self._emit_place_point)
+        self.remove_point_button.clicked.connect(self.remove_selected_point)
         self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
         self.delete_measurement_button.setEnabled(False)
         layout.addWidget(self.delete_measurement_button)
@@ -134,6 +153,10 @@ class ZonePanel(QWidget):
             self.measurement_matching_edit.clear()
             self.measurement_matching_edit.setEnabled(False)
             self.delete_measurement_button.setEnabled(False)
+            self.measurement_name_edit.clear()
+            self.measurement_name_edit.setEnabled(False)
+            self.place_point_button.setEnabled(False)
+            self.remove_point_button.setEnabled(False)
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
@@ -147,6 +170,10 @@ class ZonePanel(QWidget):
         self.measurement_matching_edit.clear()
         self.measurement_matching_edit.setEnabled(False)
         self.delete_measurement_button.setEnabled(False)
+        self.measurement_name_edit.clear()
+        self.measurement_name_edit.setEnabled(False)
+        self.place_point_button.setEnabled(False)
+        self.remove_point_button.setEnabled(False)
         self.refresh_measurements()
 
     def apply_changes(self) -> None:
@@ -193,6 +220,10 @@ class ZonePanel(QWidget):
                 f"{measurement.type} · {measurement.status} · "
                 f"{measurement.source_file.filename}\n"
             )
+            if measurement.name:
+                caption += f"point : {measurement.name}"
+                caption += " (placé)" if measurement.point is not None else " (non placé)"
+                caption += "\n"
             if measurement.matching_names:
                 caption += (
                     "nom(s) matching : "
@@ -215,6 +246,10 @@ class ZonePanel(QWidget):
             self.measurement_matching_edit.clear()
             self.measurement_matching_edit.setEnabled(False)
             self.delete_measurement_button.setEnabled(False)
+            self.measurement_name_edit.clear()
+            self.measurement_name_edit.setEnabled(False)
+            self.place_point_button.setEnabled(False)
+            self.remove_point_button.setEnabled(False)
             return
         self._measurement_id = rows[0].data(Qt.UserRole)
         measurement = self._panel.measurement(self._measurement_id)
@@ -228,6 +263,10 @@ class ZonePanel(QWidget):
             "\n".join(measurement.matching_names)
         )
         self.measurement_matching_edit.setEnabled(True)
+        self.measurement_name_edit.setText(measurement.name)
+        self.measurement_name_edit.setEnabled(True)
+        self.place_point_button.setEnabled(True)
+        self.remove_point_button.setEnabled(measurement.point is not None)
         self.delete_measurement_button.setEnabled(True)
 
     def apply_measurement_notes(self) -> None:
@@ -242,10 +281,14 @@ class ZonePanel(QWidget):
             for line in self.measurement_matching_edit.toPlainText().splitlines()
             if line.strip()
         ]
-        panel_service.record(
-            self._panel, f"measurement {self._measurement_id} notes and matching names updated"
+        panel_service.update_measurement(
+            self._panel, self._measurement_id,
+            name=self.measurement_name_edit.text().strip(),
         )
-        self.status_message.emit("Mesure enregistrée (commentaire, noms matching).")
+        self.remove_point_button.setEnabled(measurement.point is not None)
+        self.status_message.emit(
+            "Mesure enregistrée (commentaire, noms matching, nom du point)."
+        )
         self.refresh_measurements()
         rows = self.measurements_list.findItems(
             f"{measurement.type} · {measurement.status} · "
@@ -283,9 +326,39 @@ class ZonePanel(QWidget):
             self.measurement_note_button.setEnabled(False)
             self.measurement_matching_edit.clear()
             self.measurement_matching_edit.setEnabled(False)
+            self.measurement_name_edit.clear()
+            self.measurement_name_edit.setEnabled(False)
+            self.place_point_button.setEnabled(False)
+            self.remove_point_button.setEnabled(False)
             self.delete_measurement_button.setEnabled(False)
         self.refresh_measurements()
         self.measurement_removed.emit(measurement_id)
+
+    def _emit_place_point(self) -> None:
+        if self._measurement_id is not None:
+            self.place_point.emit(self._measurement_id)
+
+    def remove_selected_point(self) -> None:
+        if self._measurement_id is None or self._panel is None:
+            return
+        panel_service.clear_measurement_point(self._panel, self._measurement_id)
+        self.remove_point_button.setEnabled(False)
+        self.status_message.emit("Point de la mesure retiré.")
+        self.refresh_measurements()
+        self.measurement_removed.emit(self._measurement_id)  # refresh overlays
+
+    def _on_measurement_double_clicked(self, item) -> None:
+        measurement_id = item.data(Qt.UserRole)
+        if measurement_id:
+            self.open_measurement.emit(measurement_id)
+
+    def select_measurement(self, measurement_id: str) -> None:
+        """Select a measurement row from its id (tree click, viewer open)."""
+        for row in range(self.measurements_list.count()):
+            item = self.measurements_list.item(row)
+            if item.data(Qt.UserRole) == measurement_id:
+                self.measurements_list.setCurrentItem(item)
+                return
 
     def selected_measurement_id(self) -> str | None:
         return self._measurement_id
