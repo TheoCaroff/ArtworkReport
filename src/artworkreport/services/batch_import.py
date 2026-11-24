@@ -221,6 +221,19 @@ def import_all(
     }
 
 
+def _oas_profile_type(scan_key: str, profile_id: str) -> str:
+    """Inside the shared "OAS brut" block, the measurement type follows the
+    detected reading profile (TVIS, TNIR, processed joint) instead of the
+    block key."""
+    from artworkreport.services import instrument_types
+
+    if not scan_key.startswith("oas_raw") or not profile_id.startswith("optical_"):
+        return scan_key
+    mapped = "oas_" + profile_id[len("optical_"):]
+    keys = {item.key for item in instrument_types.INSTRUMENT_TYPES}
+    return mapped if mapped in keys else scan_key
+
+
 def import_by_types(
     panel,
     panel_dir,
@@ -316,7 +329,7 @@ def import_by_types(
                 apply_proposal(
                     panel, proposal, panel_dir, factory,
                     zone_id=overrides.get(proposal.filename),
-                    measure_type=key,
+                    measure_type=_oas_profile_type(key, profile.id),
                 )
             except ValueError as error:
                 entry["needs_manual"].append({"file": path.name, "reason": str(error)})

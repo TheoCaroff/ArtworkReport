@@ -222,24 +222,27 @@ def test_clicking_zone_in_image_selects_it(app, sample_project):
     assert current is not None and current.data(0, Qt.UserRole) == zone_id
 
 
-def test_import_types_dialog_links_tvis_and_tnir(app, sample_project):
+def test_import_types_dialog_single_oas_raw_row(app, sample_project):
     from artworkreport.gui.import_types import ImportTypesDialog
 
     panel_dir, photo = sample_project
     panel = panel_service.create_panel("Dlg")
     dialog = ImportTypesDialog(panel, panel_dir)
-    tvis = next(row for row in dialog.rows if row.key == "oas_raw_tvis")
-    tnir = next(row for row in dialog.rows if row.key == "oas_raw_tnir")
+    oas_rows = [row for row in dialog.rows if row.key.startswith("oas_raw")]
+    assert len(oas_rows) == 1
+    row = oas_rows[0]
+    assert len(row.keys) == 2
+    assert all(k.startswith("oas_raw") for k in row.keys)
 
     shared = str(panel_dir / "donnees_oas")
-    tvis.add_directory(shared)
-    assert tnir.directories() == [shared]
+    row.add_directory(shared)
     collected = dialog.collect()
-    assert collected["oas_raw_tvis"] == [shared]
-    assert collected["oas_raw_tnir"] == [shared]
+    assert collected[row.keys[0]] == [shared]
+    assert collected[row.keys[1]] == [shared]
 
-    tvis.set_directories([])
-    assert tnir.directories() == [shared]
+    row.clear_directories()
+    assert dialog.collect()[row.keys[0]] is None
+    assert dialog.collect()[row.keys[1]] is None
 
 
 def test_delete_measurement_from_zone_panel(app, sample_project):

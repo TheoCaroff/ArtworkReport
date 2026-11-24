@@ -137,24 +137,25 @@ armer tous à la fenêtre. Cliquer une zone directement sur la photo la
 sélectionne (arbre + propriétés + surlignage).
 
 Dans l'interface : Outils → « Importer les données par type… » pour
-déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut TVIS, …)
-et importer d'un coup les fichiers des zones déjà identifiées. Les deux
-lignes OAS brut TVIS et OAS brut TNIR sont liées : elles partagent
-forcément le même dossier.
+déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
+et importer d'un coup les fichiers des zones déjà identifiées. La ligne
+« OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
 ## Types de données instrumentales
 
 Les blocs proposés : Raman brut, Raman traité verre, Raman traité
-altération, OAS brut TVIS, OAS brut TNIR, OAS traité (_joint), XRF brut
-20/50 keV, XRF traité 20/50 keV ; la composition chimique est prévue mais
+altération, OAS brut (une seule ligne, couvrant TVIS et TNIR),
+OAS traité (_joint), XRF brut 20/50 keV, XRF traité 20/50 keV ;
+la composition chimique est prévue mais
 non encore prise en charge. Des champs libres (noms de types à la carte)
 sont ajoutables à la demande.
 
 Dans l'interface (Outils → « Importer les données par type… ») chaque bloc
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
 que les fichiers dont le nom correspond à une zone déjà identifiée, met leur
-attribut `type` au bloc concerné, ignore les types sans dossier et ne
-réimporte jamais un fichier déjà présent (SHA-256). En bibliothèque :
+attribut `type` au bloc concerné (dans le bloc « OAS brut », le type
+suit le profil détecté : TVIS, TNIR ou fichier joint), ignore les types
+sans dossier et ne réimporte jamais un fichier déjà présent (SHA-256). En bibliothèque :
 
 ```python
 from artworkreport.services import batch_import, panel_service
@@ -164,8 +165,7 @@ report = batch_import.import_by_types(
     panel, dir_du_projet, factory,
     {
         "raman_raw": ["/labo/Raman", "/archives/Raman"],  # plusieurs dossiers
-        "oas_raw_tvis": "/labo/OAS",
-        "oas_raw_tnir": "/labo/OAS",   # forcément le même que TVIS
+        "oas_raw_tvis": "/labo/OAS",   # TVIS + TNIR : même bloc, même dossier
     },
 )
 ```

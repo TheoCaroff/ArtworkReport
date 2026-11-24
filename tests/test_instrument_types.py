@@ -125,6 +125,41 @@ def test_import_by_types_never_reimports_same_file(zones_panel, project):
     assert len(panel.measurements) == 1
 
 
+def test_import_by_types_oas_block_types_by_profile(zones_panel, sample_dir, tmp_path):
+    panel, panel_dir = zones_panel
+    panel_service.add_zone(panel, "Blanc_A", "Blanc")
+    factory = ReaderFactory()
+    oas_keys = [
+        item.key for item in instrument_types.INSTRUMENT_TYPES
+        if item.key.startswith("oas_")
+    ]
+    tvis_key = next(k for k in oas_keys if k.endswith("tvis"))
+    tnir_key = next(k for k in oas_keys if k.endswith("tnir"))
+    joint_key = next(k for k in oas_keys if "processed" in k)
+    data_dir = tmp_path / "oas"
+    data_dir.mkdir()
+    for source in (
+        sample_dir / "Cluny_233_Blanc_A_TVIS__0__06.txt",
+        sample_dir / "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        sample_dir / "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+    ):
+        shutil.copy(source, data_dir / source.name)
+
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {tvis_key: str(data_dir)}
+    )
+    assert sorted(report[tvis_key]["imported"]) == [
+        "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+        "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        "Cluny_233_Blanc_A_TVIS__0__06.txt",
+    ]
+    types = {m.source_file.filename: m.type for m in panel.measurements}
+    assert types["Cluny_233_Blanc_A_TVIS__0__06.txt"] == tvis_key
+    assert types["Cluny_233_Blanc_A_TNIR__0__06.txt"] == tnir_key
+    assert types["242_VA_Blanc_A_TVIS__0__27_jointNIR.csv"] == joint_key
+    assert all(m.zone_id == panel.zones[-1].id for m in panel.measurements)
+
+
 def test_import_by_types_accepts_several_directories_per_type(
     zones_panel, tmp_path, project,
 ):
