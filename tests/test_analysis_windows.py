@@ -256,76 +256,49 @@ def _panel_with_photos_and_raman(window, sample_project, sample_dir, tmp_path):
     return zone, data
 
 
-def test_selection_rules_pointless_measurements_of_visible_zones(
-    app, sample_project, sample_dir, tmp_path
-):
+def test_checked_zone_shows_all_measurements(app, sample_project, sample_dir, tmp_path):
+    """Simple rule: a checked zone displays ALL its matching measurements,
+    except the ones attached to an unchecked measurement point."""
     window = MainWindow()
     zone, _data = _panel_with_photos_and_raman(
         window, sample_project, sample_dir, tmp_path
     )
     raw = window.panel.measurements[0]
     processed = window.panel.measurements[1]
-    # both are pointless and the zone is visible -> both displayed
-    shown = [m.id for m in window._analysis_measurements("raman")]
-    assert set(shown) == {raw.id, processed.id}
-    # a measurement with a point that is not selected is hidden
-    panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
-    shown = [m.id for m in window._analysis_measurements("raman")]
-    assert shown == [raw.id]
-    # selecting the point brings it back; the raw measurement, pointless but
-    # attached to the same visible zone, is still displayed (rule 2)
-    window.analysis_selection = [processed.id]
-    shown = [m.id for m in window._analysis_measurements("raman")]
-    assert shown == [processed.id, raw.id]
-    # xrf window: nothing to show
-    assert window._analysis_measurements("xrf") == []
-
-
-def test_selection_rules_zone_selection_shows_all_zone_measurements(
-    app, sample_project, sample_dir, tmp_path
-):
-    """Selecting a ZONE in the Panneau tree displays ALL of its matching
-    measurements, pointed or not; deselecting reverts to the fallback rule."""
-    window = MainWindow()
-    zone, _data = _panel_with_photos_and_raman(
-        window, sample_project, sample_dir, tmp_path
-    )
-    raw = window.panel.measurements[0]
-    processed = window.panel.measurements[1]
-    panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
-    # zone selected -> even the pointed measurement is displayed
-    window.analysis_zone_selection = [zone.id]
+    # checked zone: everything is displayed (points or not)
     shown = {m.id for m in window._analysis_measurements("raman")}
     assert shown == {raw.id, processed.id}
-    # zone deselected -> pointed measurement hidden again (point not selected)
-    window.analysis_zone_selection = []
-    shown = [m.id for m in window._analysis_measurements("raman")]
-    assert shown == [raw.id]
-    # other analysis windows show nothing
+    # unchecking the point attached to one measurement hides only it
+    panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
+    panel_service.update_measurement(window.panel, processed.id, visible=False)
+    shown = {m.id for m in window._analysis_measurements("raman")}
+    assert shown == {raw.id}
+    # re-checking the point brings it back
+    panel_service.update_measurement(window.panel, processed.id, visible=True)
+    shown = {m.id for m in window._analysis_measurements("raman")}
+    assert shown == {raw.id, processed.id}
+    # other analysis windows: nothing to show
     assert window._analysis_measurements("xrf") == []
     assert window._analysis_measurements("oas") == []
 
 
-def test_photo_point_click_no_longer_drives_analysis_windows(
+def test_photo_point_click_does_not_change_analysis_display(
     app, sample_project, sample_dir, tmp_path
 ):
     """Clicking a point on the photo still selects the measurement in the
-    panels but never changes what the analysis windows display."""
+    panels; the analysis windows stay driven by the tree checkboxes only."""
     window = MainWindow()
     _zone, _data = _panel_with_photos_and_raman(
         window, sample_project, sample_dir, tmp_path
     )
-    raw = window.panel.measurements[0]
     processed = window.panel.measurements[1]
     panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
+    before = [m.id for m in window._analysis_measurements("raman")]
     window.on_measurement_point_clicked(processed.id)
-    shown = [m.id for m in window._analysis_measurements("raman")]
-    assert window.analysis_selection == []
-    assert shown == [raw.id]  # only the pointless fallback remains
-    # the tree point row still drives the analysis selection
-    window.analysis_selection = [processed.id]
-    shown = {m.id for m in window._analysis_measurements("raman")}
-    assert shown == {raw.id, processed.id}
+    after = [m.id for m in window._analysis_measurements("raman")]
+    assert before == after
+
+
 
 
 def test_selection_rules_hidden_zone_excludes_its_pointless_measurements(

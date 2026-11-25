@@ -110,8 +110,6 @@ class MainWindow(QMainWindow):
         # Analysis windows (XRF / OAS / Raman): created lazily at the first
         # activation of their Affichage menu action, floating and dockable;
         # hidden by default and never created when unused.
-        self.analysis_selection: list[str] = []  # measurement points selected in the tree
-        self.analysis_zone_selection: list[str] = []  # zones selected in the tree
         self._analysis_refresh_timer = QTimer(self)
         self._analysis_refresh_timer.setSingleShot(True)
         self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
@@ -233,8 +231,6 @@ class MainWindow(QMainWindow):
         self.panel = panel_service.create_panel(name.strip())
         self.panel_dir = pathlib.Path(directory)
         self.current_photo_id = None
-        self.analysis_selection = []
-        self.analysis_zone_selection = []
         self.refresh_zone_tree()
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
@@ -255,8 +251,6 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Ouverture impossible", str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
-        self.analysis_selection = []
-        self.analysis_zone_selection = []
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -496,51 +490,24 @@ class MainWindow(QMainWindow):
                 continue
             window.set_payload(payload)
 
-    def _sync_analysis_zone_selection(self) -> None:
-        """Mirror the zones currently selected in the zone tree (extended
-        selection: Ctrl+click accumulates, plain click replaces)."""
-        self.analysis_zone_selection = [
-            item.data(0, Qt.UserRole)
-            for item in self.zone_tree.selectedItems()
-            if isinstance(item.data(0, Qt.UserRole), str) and item.data(0, Qt.UserRole)
-        ]
-
     def _analysis_measurements(self, analysis_key: str) -> list:
         """Measurements displayed by one analysis window.
 
-        Rules (agreed with the user; the Panneau window drives everything):
-        - measurements whose localization point is selected in the tree;
-        - ALL measurements (with or without point) of zones selected in the
-          tree, whatever the photo;
-        - plus, as a fallback, point-less measurements attached to a visible
-          zone of the current photo — even when the zone is not selected.
+        Simple rule (agreed with the user): a CHECKED zone in the tree shows
+        ALL its measurements of the analysis type, except the ones attached
+        to a UNCHECKED measurement point (checkbox on the point row).
         """
         wanted = ANALYSIS_TYPES.get(analysis_key, set())
         result = []
-
-        def add(measurement) -> None:
-            if measurement is None or measurement.type not in wanted:
-                return
-            if any(m.id == measurement.id for m in result):
-                return
-            result.append(measurement)
-
-        for measurement_id in list(self.analysis_selection):
-            add(self.panel.measurement(measurement_id))
-
-        selected_zones = set(self.analysis_zone_selection)
         for measurement in self.panel.measurements:
-            if measurement.zone_id in selected_zones:
-                add(measurement)  # zone selection: pointed or not
+            if measurement.type not in wanted:
                 continue
-            if measurement.point is not None:
-                continue  # with points: selected ones only
             zone = self.panel.zone(measurement.zone_id)
             if zone is None or not self.viewer.is_zone_visible(zone.id):
                 continue
-            if self.current_photo_id and zone.photo_id and zone.photo_id != self.current_photo_id:
-                continue
-            add(measurement)
+            if measurement.point is not None and not measurement.visible:
+                continue  # the point is unchecked: keep it hidden
+            result.append(measurement)
         return result
 
     def _analysis_payload(self, analysis_key: str) -> dict:
@@ -714,24 +681,9 @@ class MainWindow(QMainWindow):
                 self._select_zone(measurement.zone_id)
                 self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
-                # Analysis selection: Ctrl-click accumulates, plain click replaces.
-                modifiers = QApplication.keyboardModifiers()
-                analyzing_id = data[1]
-                if modifiers & Qt.ControlModifier:
-                    if analyzing_id in self.analysis_selection:
-                        self.analysis_selection.remove(analyzing_id)
-                    else:
-                        self.analysis_selection.append(analyzing_id)
-                else:
-                    self.analysis_selection = [analyzing_id]
-                self.schedule_analysis_refresh()
             return
         if data:
             self._select_zone(data)
-            # The analysis windows follow the zones selected in this tree.
-            if not self._updating_tree:
-                self._sync_analysis_zone_selection()
-                self.schedule_analysis_refresh()
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
         self._select_zone(zone_id)
@@ -866,8 +818,6 @@ class MainWindow(QMainWindow):
     def on_measurement_removed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
-        if measurement_id in self.analysis_selection:
-            self.analysis_selection.remove(measurement_id)
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
