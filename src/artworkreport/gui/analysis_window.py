@@ -318,7 +318,10 @@ class AnalysisWindowBase(QDockWidget):
             return
         self._view = QWebEngineView(self)
         self._view.page().loadFinished.connect(self._on_page_loaded)
-        self._view.setHtml(_page_html(), QUrl("http://artworkreport.local/"))
+        # setHtml() truncates beyond ~2 MB (data URL conversion) while the
+        # embedded plotly.js alone is ~3.5 MB: load from a cached local
+        # file instead (no limit, no Internet needed either).
+        self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
         self.widget().layout().insertWidget(self._webhost_index, self._view)
 
     def _on_page_loaded(self, ok: bool) -> None:
