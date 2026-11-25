@@ -532,6 +532,16 @@
     // is plottable (or when drawing itself failed). Written through the
     // DOM so both the Qt page and the future HTML export behave alike.
     function showNotice(container, text) {
+        // Purge Plotly's internal graph state BEFORE wiping the DOM:
+        // leaving stale internal references on a div whose children were
+        // removed made the next Plotly.react() rebuild the plot against
+        // dead state (blank canvas in QtWebEngine after returning from
+        // the "no data" mode, with fatal GPU-context errors on Windows).
+        try {
+            if (typeof Plotly !== "undefined" && Plotly.purge) {
+                Plotly.purge(container);
+            }
+        } catch (err) { /* never block the notice on a purge failure */ }
         container.innerHTML = "";
         var notice = document.createElement("div");
         notice.className = "ar-empty";

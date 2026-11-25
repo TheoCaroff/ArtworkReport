@@ -903,11 +903,17 @@ def main() -> int:
     # QApplication is created.
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
     # QWebEngineView inside a dock window can end with a blank chart after
-    # docking/undocking ("Compositor returned null texture"): force the
-    # Chromium rasterizer do its work in software instead of relying on
-    # flaky GPU compositing (negligible cost for 2D spectra, big win on
-    # stability). Keep a user-provided value intact.
-    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+    # docking/undocking ("Compositor returned null texture") and blank
+    # charts when redrawing after the "no data" mode. Full --disable-gpu
+    # turned out to make it WORSE on some Windows GPU drivers: the
+    # SwiftShader fallback then fails fatally at "create shared context
+    # for virtualization". Disabling only GPU COMPOSITING removes the
+    # flaky compositor path while keeping the rasterizer (negligible
+    # cost for 2D spectra, big win on stability). Keep a user-provided
+    # value intact.
+    os.environ.setdefault(
+        "QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu-compositing"
+    )
     app = QApplication(sys.argv)
     app.setApplicationName("ArtworkReport")
     window = MainWindow()

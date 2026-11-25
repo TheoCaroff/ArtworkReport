@@ -361,8 +361,13 @@ class AnalysisWindowBase(QDockWidget):
     def _schedule_view_nudge(self) -> None:
         if self._view is None:
             return
-        # Deferred: the dock layout has not settled at signal time.
+        # Deferred: the dock layout has not settled at signal time. A
+        # second, delayed pass gives the compositor another chance once
+        # the docking animation/layout has really finished: a single
+        # immediate nudge still left a blank chart when docking, while
+        # undocking (which nudges again on its own events) restored it.
         QTimer.singleShot(0, self._nudge_view)
+        QTimer.singleShot(150, self._nudge_view)
 
     def _nudge_view(self) -> None:
         """Force the embedded page to rebuild its rendering buffer.
