@@ -16,6 +16,7 @@ instantiated offscreen (CI) without a Chromium context.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 
 from PySide6.QtCore import QTimer, QUrl, Signal
@@ -33,12 +34,16 @@ from PySide6.QtWidgets import (
 
 from artworkreport.plots import resources
 
-try:  # QtWebEngine ships in PySide6-Addons (installed with extra gui)
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-except ImportError:  # graceful fallback: the app stays usable
-    QWebEngineView = None
-
-WEBENGINE_AVAILABLE = QWebEngineView is not None
+# QtWebEngine ships in PySide6-Addons (installed with extra gui). Its
+# module is only imported lazily, when a web view is actually created:
+# importing it eagerly spawns Chromium machinery that can crash teardown
+# in headless/offscreen runs and slows down every process start.
+try:
+    WEBENGINE_AVAILABLE = importlib.util.find_spec(
+        "PySide6.QtWebEngineWidgets"
+    ) is not None
+except (ImportError, ModuleNotFoundError):  # pragma: no cover
+    WEBENGINE_AVAILABLE = False
 
 NORMALIZE_MODES = [
     ("Aucune", "none"),
@@ -289,6 +294,21 @@ class AnalysisWindowBase(QDockWidget):
 
     def _ensure_view(self) -> None:
         if not WEBENGINE_AVAILABLE or self._view is not None:
+            return
+        try:
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+        except ImportError as exc:  # graceful fallback: the app stays usable
+            globals()["WEBENGINE_AVAILABLE"] = False
+            self._web_placeholder.setText(
+                "Moteur d'affichage indisponible : installez PySide6-Addons\n"
+                f"(pip install -e \".[gui]\"). ({exc})"
+            )
+            return
+        if QWebEngineView is None:  # pragma: no cover
+            self._web_placeholder.setText(
+                "Moteur d'affichage indisponible : installez PySide6-Addons\n"
+                "(pip install -e \".[gui]\")."
+            )
             return
         self._view = QWebEngineView(self)
         self._view.page().loadFinished.connect(self._on_page_loaded)

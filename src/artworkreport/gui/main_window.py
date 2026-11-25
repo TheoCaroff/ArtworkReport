@@ -477,11 +477,11 @@ class MainWindow(QMainWindow):
             if measurement is None or measurement.type not in wanted:
                 continue
             result.append(measurement)
-        seated = set(result)
+        seated = {m.id for m in result}
         for measurement in self.panel.measurements:
             if measurement.point is not None or measurement.type not in wanted:
                 continue  # with points: selected ones only
-            if measurement in seated:
+            if measurement.id in seated:
                 continue
             zone = self.panel.zone(measurement.zone_id)
             if zone is None or not self.viewer.is_zone_visible(zone.id):
