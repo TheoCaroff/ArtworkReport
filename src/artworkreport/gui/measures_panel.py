@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -39,6 +40,12 @@ class MeasurementPanel(QWidget):
 
         layout = QVBoxLayout(self)
         self.title = QLabel("Mesure sélectionnée")
+        # Long file names ("Mesure sélectionnée — type · fichier.txt") must
+        # wrap over several lines instead of widening the floating window:
+        # the label never dictates the window width (Ignored) and the text
+        # flows according to the available space.
+        self.title.setWordWrap(True)
+        self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         layout.addWidget(self.title)
         self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
         layout.addWidget(self.no_measurement_hint)
@@ -57,6 +64,14 @@ class MeasurementPanel(QWidget):
         self.measurement_name_edit.setEnabled(False)
         layout.addWidget(self.measurement_name_edit)
 
+        # Raman laser excitation wavelength (editable per measurement)
+        self.excitation_label = QLabel("λ d'excitation (nm, Raman)")
+        layout.addWidget(self.excitation_label)
+        self.excitation_edit = QLineEdit()
+        self.excitation_edit.setPlaceholderText("532")
+        self.excitation_edit.setEnabled(False)
+        layout.addWidget(self.excitation_edit)
+
         point_buttons = QHBoxLayout()
         self.place_point_button = QPushButton("Placer le point sur la photo…")
         self.remove_point_button = QPushButton("Retirer le point")
@@ -69,7 +84,7 @@ class MeasurementPanel(QWidget):
         self.remove_point_button.clicked.connect(self.remove_selected_point)
 
         self.measurement_note_button = QPushButton(
-            "Enregistrer la mesure (commentaire, nom du point)"
+            "Enregistrer la mesure (commentaire, nom du point, λ)"
         )
         self.measurement_note_button.setEnabled(False)
         layout.addWidget(self.measurement_note_button)
@@ -109,6 +124,14 @@ class MeasurementPanel(QWidget):
         self.measurement_note_button.setEnabled(True)
         self.measurement_name_edit.setText(measurement.name)
         self.measurement_name_edit.setEnabled(True)
+        # λ d'excitation : Raman only (532 nm default, editable per measure)
+        is_raman = (measurement.type or "").casefold().startswith("raman")
+        self.excitation_edit.setEnabled(is_raman)
+        self.excitation_label.setEnabled(is_raman)
+        self.excitation_edit.setText(
+            str(getattr(measurement, "excitation_nm", 532.0) or 532.0)
+            if is_raman else ""
+        )
         self.place_point_button.setEnabled(True)
         self.place_point_button.setText(
             "Déplacer le point sur la photo…"
@@ -132,6 +155,9 @@ class MeasurementPanel(QWidget):
         self.measurement_note_button.setEnabled(False)
         self.measurement_name_edit.clear()
         self.measurement_name_edit.setEnabled(False)
+        self.excitation_edit.clear()
+        self.excitation_edit.setEnabled(False)
+        self.excitation_label.setEnabled(False)
         self.place_point_button.setEnabled(False)
         self.place_point_button.setText("Placer le point sur la photo…")
         self.remove_point_button.setEnabled(False)
@@ -152,12 +178,22 @@ class MeasurementPanel(QWidget):
         measurement = self._panel.measurement(self._measurement_id)
         if measurement is None:
             return
-        panel_service.update_measurement(
-            self._panel, self._measurement_id,
+        kw = dict(
             name=self.measurement_name_edit.text().strip(),
             notes=self.measurement_notes_edit.toPlainText(),
         )
-        self.status_message.emit("Mesure enregistrée (commentaire, nom du point).")
+        if self.excitation_edit.isEnabled():
+            try:
+                kw["excitation_nm"] = float(
+                    self.excitation_edit.text().replace(",", ".") or "532"
+                )
+            except ValueError:
+                self.status_message.emit(
+                    "λ d'excitation invalide (nombre attendu, ex. 532) : non enregistrée."
+                )
+                return
+        panel_service.update_measurement(self._panel, self._measurement_id, **kw)
+        self.status_message.emit("Mesure enregistrée (commentaire, nom du point, λ).")
         self.measurement_changed.emit(self._measurement_id)
 
     def delete_selected_measurement(self) -> None:

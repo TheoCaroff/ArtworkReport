@@ -3,10 +3,11 @@ zone properties and measurements."""
 
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,12 +22,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.analysis_window import (
+    OasAnalysisWindow,
+    RamanAnalysisWindow,
+    XrfAnalysisWindow,
+)
 from artworkreport.gui.import_types import ImportTypesDialog
 from artworkreport.gui.photo_viewer import PhotoViewer
 from artworkreport.gui.measures_panel import MeasurementPanel
 from artworkreport.gui.zone_panel import ZonePanel
 from artworkreport.model.panel import Photo
 from artworkreport.persistence import panel_repository
+from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import (
     batch_import,
@@ -61,6 +68,9 @@ class MainWindow(QMainWindow):
 
         self.zone_tree = QTreeWidget()
         self.zone_tree.setHeaderLabel("Zones (groupe / sous-groupe)  ☑ = visible")
+        from PySide6.QtWidgets import QAbstractItemView
+
+        self.zone_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.zone_tree.itemClicked.connect(self.on_tree_clicked)
         self.zone_tree.itemChanged.connect(self.on_tree_item_changed)
         self._updating_tree = False
@@ -98,6 +108,19 @@ class MainWindow(QMainWindow):
             self.properties_dock, self.measures_dock, Qt.Vertical
         )
 
+        # Analysis windows (XRF / OAS / Raman): created lazily at the first
+        # activation of their Affichage menu action, floating and dockable;
+        # hidden by default and never created when unused.
+        self._analysis_refresh_timer = QTimer(self)
+        self._analysis_refresh_timer.setSingleShot(True)
+        self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
+        self.analysis_windows = {}
+        self._analysis_action_classes = {
+            "xrf": XrfAnalysisWindow,
+            "oas": OasAnalysisWindow,
+            "raman": RamanAnalysisWindow,
+        }
+
         self._build_menus()
         self._update_title()
 
@@ -124,6 +147,22 @@ class MainWindow(QMainWindow):
             toggle = dock.toggleViewAction()
             toggle.setText(dock.windowTitle())
             self.view_menu.addAction(toggle)
+        self.view_menu.addSeparator()
+        # Floating analysis windows (XRF / OAS / Raman), created on demand.
+        self._analysis_actions = {}
+        for key, title in (
+            ("xrf", "Analyse XRF"),
+            ("oas", "Analyse OAS"),
+            ("raman", "Analyse Raman"),
+        ):
+            action = QAction(title, self)
+            action.setCheckable(True)
+            action.setChecked(False)
+            action.toggled.connect(
+                lambda checked, k=key: self._toggle_analysis_window(k, checked)
+            )
+            self._analysis_actions[key] = action
+            self.view_menu.addAction(action)
         self.view_menu.addSeparator()
         act_pin_docks = QAction("Arrimer tous les panneaux à la fenêtre", self)
         act_pin_docks.triggered.connect(self._fix_docks)
@@ -357,6 +396,7 @@ class MainWindow(QMainWindow):
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.measures_panel.select_measurement(measurement_id)
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage("Point de la mesure retiré — pensez à enregistrer.")
 
     def on_measurement_point_placed(self, measurement_id: str, x: float, y: float) -> None:
@@ -369,6 +409,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             f"Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer."
         )
@@ -382,6 +423,102 @@ class MainWindow(QMainWindow):
         self._select_zone(measurement.zone_id)
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        # The analysis windows are driven by the Panneau window only.
+
+    # ---------- analysis windows (XRF / OAS / Raman) ----------
+
+    def _toggle_analysis_window(self, analysis_key: str, checked: bool) -> None:
+        """Show (creating if first use) or hide one analysis window."""
+        window = self.analysis_windows.get(analysis_key)
+        if checked:
+            if window is None:
+                window = self._create_analysis_window(analysis_key)
+            window.show()
+            window.raise_()
+            window.activateWindow()
+        elif window is not None:
+            window.hide()
+
+    def _create_analysis_window(self, analysis_key: str):
+        window_class = self._analysis_action_classes[analysis_key]
+        window = window_class(self)
+        window.setObjectName(f"analysisDock{analysis_key}")
+        window.setFloating(True)
+        window.resize(880, 560)
+        window.hide()
+        window.status_message.connect(
+            lambda text: self.statusBar().showMessage(text)
+        )
+        window.refresh_requested.connect(self._on_analysis_window_shown)
+        window.visibilityChanged.connect(
+            lambda visible, k=analysis_key: self._sync_analysis_action(k, visible)
+        )
+        self.analysis_windows[analysis_key] = window
+        return window
+
+    def _sync_analysis_action(self, analysis_key: str, visible: bool) -> None:
+        """Closing a window with its X (or docking it) keeps the menu in sync."""
+        action = self._analysis_actions.get(analysis_key)
+        if action is None or action.isChecked() == visible:
+            return
+        action.blockSignals(True)
+        action.setChecked(visible)
+        action.blockSignals(False)
+
+    def _on_analysis_window_shown(self, analysis_key: str) -> None:
+        """A window was just (re)shown: (re)build its payload, deferred."""
+        self.schedule_analysis_refresh()
+
+    def schedule_analysis_refresh(self) -> None:
+        """Deferred refresh: never rebuild payloads inside a click handler
+        (synchronous signal re-entrancy hangs Windows). The single-shot
+        timer is owned by this window so it can never fire on a destroyed
+        object (teardown safety)."""
+        self._analysis_refresh_timer.start(0)
+
+    def refresh_analysis_windows(self) -> None:
+        """Push a fresh payload to each visible analysis window; hidden
+        windows are refreshed when they are shown again."""
+        if self.panel is None:
+            return
+        for key, window in self.analysis_windows.items():
+            if not window.isVisible():
+                continue
+            try:
+                payload = self._analysis_payload(key)
+            except Exception as error:  # reading never breaks the windows
+                window.status_message.emit(f"Erreur de lecture : {error}")
+                continue
+            window.set_payload(payload)
+
+    def _analysis_measurements(self, analysis_key: str) -> list:
+        """Measurements displayed by one analysis window.
+
+        Simple rule (agreed with the user): a CHECKED zone in the tree shows
+        ALL its measurements of the analysis type, except the ones attached
+        to a UNCHECKED measurement point (checkbox on the point row).
+        """
+        wanted = ANALYSIS_TYPES.get(analysis_key, set())
+        result = []
+        for measurement in self.panel.measurements:
+            if measurement.type not in wanted:
+                continue
+            zone = self.panel.zone(measurement.zone_id)
+            if zone is None or not self.viewer.is_zone_visible(zone.id):
+                continue
+            if measurement.point is not None and not measurement.visible:
+                continue  # the point is unchecked: keep it hidden
+            result.append(measurement)
+        return result
+
+    def _analysis_payload(self, analysis_key: str) -> dict:
+        return build_analysis_payload(
+            self.panel,
+            self._analysis_measurements(analysis_key),
+            self.panel_dir or ".",
+            analysis_key,
+            self.factory,
+        )
 
     def open_measurement_viewer(self, measurement_id: str | None) -> None:
         if not measurement_id or self.panel is None:
@@ -520,6 +657,7 @@ class MainWindow(QMainWindow):
                     self.panel, data[1], visible=visible
                 )
                 self.viewer.set_point_visible(data[1], visible)
+                self.schedule_analysis_refresh()
                 return
             zone_id = item.data(0, Qt.UserRole)
             if zone_id:
@@ -532,6 +670,7 @@ class MainWindow(QMainWindow):
                     )
             for index in range(self.zone_tree.topLevelItemCount()):
                 self._sync_parent_state(self.zone_tree.topLevelItem(index))
+            self.schedule_analysis_refresh()
         finally:
             self._updating_tree = False
 
@@ -680,6 +819,7 @@ class MainWindow(QMainWindow):
     def on_measurement_removed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
         )
@@ -687,6 +827,7 @@ class MainWindow(QMainWindow):
     def on_measurement_changed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
+        self.schedule_analysis_refresh()
 
     # ---------- tools & display ----------
 
@@ -758,6 +899,21 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    # Required by QtWebEngine (analysis windows): must be set before the
+    # QApplication is created.
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
+    # QWebEngineView inside a dock window can end with a blank chart after
+    # docking/undocking ("Compositor returned null texture") and blank
+    # charts when redrawing after the "no data" mode. Full --disable-gpu
+    # turned out to make it WORSE on some Windows GPU drivers: the
+    # SwiftShader fallback then fails fatally at "create shared context
+    # for virtualization". Disabling only GPU COMPOSITING removes the
+    # flaky compositor path while keeping the rasterizer (negligible
+    # cost for 2D spectra, big win on stability). Keep a user-provided
+    # value intact.
+    os.environ.setdefault(
+        "QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu-compositing"
+    )
     app = QApplication(sys.argv)
     app.setApplicationName("ArtworkReport")
     window = MainWindow()

@@ -145,6 +145,44 @@ déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
+## Fenêtres d'analyse (XRF / OAS / Raman)
+
+Trois fenêtres flottantes, **cachées au démarrage** et débrayables depuis
+le menu Affichage (« Analyse XRF », « Analyse OAS », « Analyse Raman ») :
+elles peuvent être ancrées à la fenêtre principale par simple glissement.
+Elles tracent en Plotly (rendu local, aucune connexion Internet) les
+données de la photo affichée pour leur type d'analyse :
+
+L'affichage suit simplement **les cases à cocher de la fenêtre
+« Panneau »** :
+
+- **zone cochée** : TOUTES ses mesures du type de la fenêtre sont
+  affichées, avec ou sans point de localisation ;
+- **case du point décochée** (sur la ligne d'un point dans l'arbre) : la
+  mesure rattachée à ce point est retirée du tracé, la zone reste cochée ;
+- **zone décochée** : toutes ses mesures disparaissent des fenêtres
+  d'analyse.
+
+Chaque fenêtre embarque : la bascule **données brutes / données traitées**,
+les **modes de normalisation** (aire totale, soustraction du minimum,
+maximum = 1, minimum soustrait puis maximum = 1) avec **bornes de
+normalisation** sur l'axe X, et les unités
+propres à chaque technique :
+
+- **OAS** : absorbance vs nm par défaut ; boutons Transmittance, cm⁻¹ et
+  eV ; en cm⁻¹ ou eV une **double échelle en nm** apparaît en haut du
+  graphique ; une case « Couleurs absorbées » superpose l'arc-en-ciel
+  (350–850 nm) au bord supérieur de la figure, recalculé au zoom ;
+- **Raman** : décalage Raman (cm⁻¹) par défaut ; bouton nm ; la longueur
+  d'onde d'excitation se **règle mesure par mesure** dans la fenêtre
+  « Mesure » (champ « λ d'excitation », 532 nm par défaut) ;
+- **XRF** : intensité vs keV ; bouton Canal (reconstruction depuis la
+  calibration des fichiers MCA ; grisé si elle est indisponible).
+
+Les unités indisponibles pour les données affichées sont automatiquement
+grisées (par exemple cm⁻¹/eV sans axe en longueur d'onde, absorbance sur
+des comptages bruts, canal sans calibration).
+
 ## Socle d'affichage partagé (Plotly)
 
 La couche `artworkreport.plots` prépare les données des futures fenêtres

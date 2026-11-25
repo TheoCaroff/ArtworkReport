@@ -12,7 +12,10 @@ future self-contained HTML export.
 from __future__ import annotations
 
 import functools
+import hashlib
 import importlib.resources
+import pathlib
+import tempfile
 
 
 def engine_js_source() -> str:
@@ -30,3 +33,23 @@ def plotly_js_source() -> str:
     from plotly.offline import get_plotlyjs  # lazy: plots helpers only
 
     return get_plotlyjs()
+
+
+def page_html_cache(html: str) -> str:
+    """Write a self-contained page to a cached temp file and return its path.
+
+    QWebEngineView.setHtml() silently truncates its content beyond ~2 MB
+    (the whole page is converted to a data URL), while the embedded
+    plotly.js alone is about 3.5 MB. Loading from a local file has no such
+    limit; the file is content-addressed so it is written only once per
+    (plotly, engine) version pair and is shared by all windows.
+    """
+    digest = hashlib.sha256(html.encode("utf-8")).hexdigest()[:16]
+    base = pathlib.Path(tempfile.gettempdir()) / "artworkreport"
+    base.mkdir(exist_ok=True)
+    path = base / f"spectra-page-{digest}.html"
+    if not path.exists():
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(html, encoding="utf-8")
+        tmp.replace(path)  # atomic: readers never see a partial page
+    return str(path)

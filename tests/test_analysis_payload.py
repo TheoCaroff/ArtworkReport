@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pathlib
 
 import pytest
 
@@ -215,11 +216,46 @@ def test_engine_js_shipped_and_namespaced():
     assert "Plotly.react" in source
 
 
+def test_engine_js_covers_java_and_minmax_normalization_modes():
+    """Keep the JS engine and the Python combo in sync: every mode name
+    pushed by window options (analysis_window.NORMALIZE_MODES, not
+    imported here so the test runs without Qt) must be implemented in
+    the engine.
+    """
+    source = resources.engine_js_source()
+    for mode in ("none", "min", "max", "area", "min_max"):
+        assert f'"{mode}"' in source, f"mode {mode} absent du moteur JS"
+
+
 def test_plotly_js_source_available():
     plotly = pytest.importorskip("plotly")
     source = resources.plotly_js_source()
     assert len(source) > 100_000
     assert "plotly" in source.lower()
+
+
+def test_page_html_cache_is_content_addressed_and_cached():
+    """setHtml() truncates beyond ~2 MB; the window loads a cached temp
+    page file instead. Same content -> same path, written once atomically;
+    different content -> a dedicated file."""
+    html = "<html><body>probe-page</body></html>"
+    first = pathlib.Path(resources.page_html_cache(html))
+    try:
+        assert first.is_file()
+        assert first.suffix == ".html"
+        assert "probe-page" in first.read_text(encoding="utf-8")
+        # the file is written atomically: no temporary result left behind
+        assert not list(first.parent.glob(f"{first.name}*.tmp"))
+        # same content -> same path, immediately reusable
+        assert resources.page_html_cache(html) == str(first)
+        assert "probe-page" in first.read_text(encoding="utf-8")
+        # different content -> its own file
+        other = pathlib.Path(resources.page_html_cache("<html>other</html>"))
+        assert other != first
+        assert "other" in other.read_text(encoding="utf-8")
+        other.unlink(missing_ok=True)
+    finally:
+        first.unlink(missing_ok=True)
 
 
 def test_roundtrip_through_panel_repository(raman_panel, tmp_path):
@@ -233,3 +269,18 @@ def test_roundtrip_through_panel_repository(raman_panel, tmp_path):
         reloaded, reloaded.measurements, project, "raman"
     )
     assert json.dumps(after, sort_keys=True) == json.dumps(before, sort_keys=True)
+
+
+def test_analysis_types_cover_the_catalogue_keys():
+    """The automatic import stores catalogue keys in Measurement.type; every
+    available catalogue key must be reachable from exactly one analysis
+    window (oas/XRF/Raman), plus the legacy generic names."""
+    from artworkreport.services.instrument_types import INSTRUMENT_TYPES
+
+    covered = set().union(*payload_module.ANALYSIS_TYPES.values())
+    for item in INSTRUMENT_TYPES:
+        if item.available:
+            assert item.key in covered, f"catalogue key orphan: {item.key}"
+    assert {"oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint"} <= payload_module.ANALYSIS_TYPES["oas"]
+    assert {"raman_raw", "raman_processed_glass", "raman_processed_alteration"} <= payload_module.ANALYSIS_TYPES["raman"]
+    assert {"xrf_raw_20kev", "xrf_processed_20kev"} <= payload_module.ANALYSIS_TYPES["xrf"]

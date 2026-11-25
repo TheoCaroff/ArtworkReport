@@ -15,7 +15,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-gui = ["PySide6-Essentials>=6.5", "plotly>=5.13"]
+gui = [
+    "PySide6-Essentials>=6.5",
+    "PySide6-Addons>=6.5",
+    # QtWebEngine is no longer shipped by PySide6-Addons since PySide6 6.12:
+    # it moved to its own wheel, PySide6-WebEngine.
+    "PySide6-WebEngine>=6.12",
+    "plotly>=5.13",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

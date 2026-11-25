@@ -206,6 +206,22 @@ def test_measurement_notes_and_zone_alternate_names(app, sample_project):
     assert saved in declared[normalize("barbe_grise")]
 
 
+def test_measure_selection_wraps_instead_of_widening_window(app, sample_project):
+    """A long file name must wrap on several lines, never widen the fixed
+    size windows: the 'Mesure sélectionnée' title ignores the width it
+    would like (word wrap) and the zone's list wraps its captions."""
+    from PySide6.QtWidgets import QSizePolicy
+
+    window = MainWindow()
+    title = window.measures_panel.title
+    assert title.wordWrap() is True
+    # Ignored: the label never pushes the dock window wider, the text
+    # flows over several lines according to the available width.
+    assert title.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+    assert window.zone_panel.measurements_list.wordWrap() is True
+    window.close()
+
+
 def test_clicking_zone_in_image_selects_it(app, sample_project):
     from PySide6.QtCore import QPointF
 

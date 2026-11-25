@@ -12,7 +12,8 @@
  *     Raman shift -> nm with the laser excitation, XRF keV <-> canal
  *     from the calibration table), y axis (absorbance <-> transmittance)
  *   - normalisation modes: total area, minimum subtraction, maximum = 1,
- *     optionally restricted to bounds given in the displayed axis unit
+ *     minimum subtracted then maximum = 1 (map to [0, 1]), optionally
+ *     restricted to bounds given in the displayed axis unit
  *   - the dual nm scale at the top when cm^-1 or eV is displayed
  *   - the visible-light "rainbow" band pinned to the top of the plot,
  *     regenerated on zoom (port of SpectreVIScm / wavelength_to_rgb,
@@ -244,6 +245,13 @@
         } else if (mode === "max") {
             if (xmax === 0) return values;
             for (i = 0; i < values.length; i++) out[i] = values[i] / xmax;
+        } else if (mode === "min_max") {
+            // "Soustraire le minimum puis normaliser l'intensité à 1",
+            // in one pass: the curve is mapped to [0, 1].
+            if (!(xmax - xmin > 0)) return values; // flat window: leave as is
+            for (i = 0; i < values.length; i++) {
+                out[i] = (values[i] - xmin) / (xmax - xmin);
+            }
         } else if (mode === "area") {
             for (i = 0; i < values.length - 1; i++) {
                 if (isFinite(values[i]) && isFinite(values[i + 1]) &&
@@ -268,6 +276,7 @@
         var analysis = payload.analysis;
         var options = {
             show_raw: false,           // raw/processed toggle (default: traite)
+            legend: true,              // "Légende" checkbox in the windows
             x_mode: "native",
             y_mode: "native",
             normalize: "none",
@@ -298,6 +307,19 @@
         "native": "",
     };
 
+    // Axis title, adjusted by analysis type: in cm^-1 the Raman window
+    // shows a Raman shift while the OAS window shows an absolute
+    // wavenumber.
+    function xTitle(payload, options, series) {
+        if (options.x_mode === "cm^-1" && payload.analysis === "oas") {
+            return "Nombre d'onde (cm⁻¹)";
+        }
+        if (AXIS_TITLES[options.x_mode] !== undefined) {
+            return AXIS_TITLES[options.x_mode];
+        }
+        return (series && series.x && series.x.unit) || "";
+    }
+
     function yTitle(payload, options, s) {
         var native = s ? nativeYMode(s) : "other";
         var convertible = native === "absorbance" || native === "transmittance";
@@ -315,12 +337,24 @@
     function dualAxisLayout(payload, options, xmin, xmax) {
         var isSpectral = payload.analysis === "oas" &&
             (options.x_mode === "cm^-1" || options.x_mode === "eV");
-        if (!isSpectral) return null;
+        if (!isSpectral || !isFinite(xmin) || !isFinite(xmax)) return null;
         // Values in nm covered by the current (reversed) spectral range:
         // the smallest spectral value corresponds to the largest nm.
         var nmLow = xMaxToNm(Math.max(xmin, xmax), options.x_mode);
         var nmHigh = xMaxToNm(Math.min(xmin, xmax), options.x_mode);
-        var step = niceStep(Math.abs(nmHigh - nmLow));
+        if (!isFinite(nmLow) || !isFinite(nmHigh)) return null;
+        var span = Math.abs(nmHigh - nmLow);
+        if (!(span > 0)) return null;
+        var step = niceStep(span);
+        // Safety net: a degenerate range (e.g. the 0..1 fallback used when
+        // no curve is plottable, or x=0 converted to an infinite spectral
+        // value) must never generate an unbounded tick loop -- the ticks
+        // array would grow until the JS engine raises
+        // "RangeError: Invalid array length" and the whole window goes
+        // blank. Cap the tick count instead.
+        if (span / step > 60) {
+            step = Math.max(1000, Math.ceil(span / 60 / 1000) * 1000);
+        }
         var ticks = [];
         for (var nm = Math.ceil(nmLow / step) * step; nm <= nmHigh; nm += step) {
             ticks.push(nm);
@@ -417,33 +451,60 @@
         return values.length > 0;
     }
 
-    function seriesTraces(payload, options, s, colors, index) {
-        if (!s.ok) return [{ error: s.error, label: s.label }];
-        var x = convertX(s.x.values, options.x_mode, s, payload, options);
-        var nativeY = nativeYMode(s);
-        var convertible = nativeY === "absorbance" || nativeY === "transmittance";
-        var yTarget = options.y_mode;
-        if (yTarget !== "native" && !convertible) yTarget = "native";
-        var y = convertY(s.y.values, nativeY, yTarget);
-        var bounds = options.norm_bounds;
-        y = normalize(y, x, options.normalize, bounds);
+    // Build the Plotly trace of one series. Returns {trace: {...}} on
+    // success or {message: "..."} when the series cannot be displayed:
+    // a broken series must degrade into a status message, never abort
+    // the whole figure (a thrown error leaves the window permanently
+    // blank, so every step here is guarded).
+    function seriesData(payload, options, s, colors, index) {
+        var xs = s && s.x && Array.isArray(s.x.values) ? s.x.values : null;
+        var ys = s && s.y && Array.isArray(s.y.values) ? s.y.values : null;
+        if (!xs || !ys) {
+            return { message: ((s && s.label) || "série") + " : données x/y absentes" };
+        }
+        var x, y;
+        try {
+            x = convertX(xs, options.x_mode, s, payload, options);
+            var nativeY = nativeYMode(s);
+            var convertible = nativeY === "absorbance" || nativeY === "transmittance";
+            var yTarget = options.y_mode;
+            if (yTarget !== "native" && !convertible) yTarget = "native";
+            y = convertY(ys, nativeY, yTarget);
+            var bounds = options.norm_bounds;
+            y = normalize(y, x, options.normalize, bounds);
+        } catch (err) {
+            return { message: ((s && s.label) || "série") + " : conversion impossible (" +
+                (err && err.message ? err.message : err) + ")" };
+        }
+        // Keep only plottable (finite) pairs. Raw acquisitions routinely
+        // contain detector glitches (x <= 0, saturations, NaN) that would
+        // otherwise break plotting or silently corrupt the x range.
+        var fx = [], fy = [];
+        for (var i = 0; i < x.length && i < y.length; i++) {
+            if (isFinite(x[i]) && isFinite(y[i])) {
+                fx.push(x[i]);
+                fy.push(y[i]);
+            }
+        }
+        if (!fx.length) {
+            return { message: ((s && s.label) || "série") + " : aucune valeur affichable" };
+        }
 
-        var name = s.label;
-        if (s.point) name = name + " ·" + (s.status === "raw" ? " brut" : " traité");
-        else name = name + " (" + (s.status === "raw" ? "brut" : "traité") + ")";
+        var name = s.label;  // no raw/processed status in the legend: the
+        // toggle button already tells the current mode
 
         var trace = {
             type: "scatter",
             mode: "lines",
-            x: x,
-            y: y,
+            x: fx,
+            y: fy,
             name: name,
             legendgroup: s.id,
             line: { color: colors[index % colors.length], width: 1.5 },
             hovertemplate: s.label + "<br>" + "%{x:.4g} — %{y:.4g}<extra></extra>",
             meta: { id: s.id, zone_id: s.zone_id },
         };
-        return [trace];
+        return { trace: trace };
     }
 
     var PALETTE = [
@@ -467,11 +528,45 @@
         draw(container);
     }
 
+    // A status/notice line shown inside the chart container when nothing
+    // is plottable (or when drawing itself failed). Written through the
+    // DOM so both the Qt page and the future HTML export behave alike.
+    function showNotice(container, text) {
+        // Purge Plotly's internal graph state BEFORE wiping the DOM:
+        // leaving stale internal references on a div whose children were
+        // removed made the next Plotly.react() rebuild the plot against
+        // dead state (blank canvas in QtWebEngine after returning from
+        // the "no data" mode, with fatal GPU-context errors on Windows).
+        try {
+            if (typeof Plotly !== "undefined" && Plotly.purge) {
+                Plotly.purge(container);
+            }
+        } catch (err) { /* never block the notice on a purge failure */ }
+        container.innerHTML = "";
+        var notice = document.createElement("div");
+        notice.className = "ar-empty";
+        notice.textContent = text;
+        container.appendChild(notice);
+    }
+
     function draw(container) {
         var st = _state.get(container);
         if (!st || typeof Plotly === "undefined") return;
-        var payload = st.payload, options = st.options;
+        // A display bug must never leave the window permanently blank:
+        // show the error inline instead and stay ready for the next
+        // render/update (the previous behaviour -- an uncaught error
+        // aborting before Plotly.react, with no visible message -- is
+        // exactly what made a failed toggle look like "nothing works
+        // anymore").
+        try {
+            _draw(container, st.payload, st.options);
+        } catch (err) {
+            showNotice(container, "Erreur d'affichage : " +
+                (err && err.message ? err.message : String(err)));
+        }
+    }
 
+    function _draw(container, payload, options) {
         var visible = payload.series.filter(function (s) {
             if (options.show_raw) return s.status === "raw";
             return s.status !== "raw"; // processed or interpreted
@@ -482,11 +577,13 @@
         var plotable = [];
         visible.forEach(function (s) {
             if (s.ok) plotable.push(s);
-            else messages.push(s.label + " : " + s.error);
+            else messages.push((s.label || "série") + " : " + s.error);
         });
 
         plotable.forEach(function (s, i) {
-            traces.push.apply(traces, seriesTraces(payload, options, s, PALETTE, i));
+            var built = seriesData(payload, options, s, PALETTE, i);
+            if (built.trace) traces.push(built.trace);
+            else messages.push(built.message);
         });
 
         // Determine the x range for the rainbow + dual axis.
@@ -500,13 +597,17 @@
         });
         if (xmin === Infinity) { xmin = 0; xmax = 1; }
 
-        var xTitleText = AXIS_TITLES[options.x_mode] !== undefined
-            ? AXIS_TITLES[options.x_mode]
-            : (payload.series.length ? (payload.series[0].x.unit || "") : "");
+        var xTitleText = xTitle(payload, options, plotable[0]);
+
+        var dual = dualAxisLayout(payload, options, xmin, xmax);
+        // The extra top margin only makes sense when the dual nm scale
+        // is actually displayed (OAS in cm^-1/eV): without it the reserved
+        // band shows up as blank space above the plot (Raman, XRF, OAS nm).
+        var topMargin = dual ? 46 : 24;
 
         var layout = {
-            margin: { l: 68, r: 24, t: 46, b: 52 },
-            showlegend: traces.length > 1,
+            margin: { l: 68, r: 24, t: topMargin, b: 52 },
+            showlegend: options.legend !== false && traces.length > 1,
             legend: { orientation: "v" },
             hovermode: "closest",
             xaxis: {
@@ -520,7 +621,6 @@
             shapes: rainbowShapes(payload, options, xmin, xmax),
         };
 
-        var dual = dualAxisLayout(payload, options, xmin, xmax);
         if (dual) layout.xaxis2 = dual;
 
         Plotly.react(container, traces, layout, {
@@ -529,13 +629,19 @@
             modeBarButtonsToRemove: ["lasso2d", "select2d"],
         }).then(function () {
             if (traces.length === 0) {
-                container.innerHTML = "";
-                var notice = document.createElement("div");
-                notice.className = "ar-empty";
-                notice.textContent = messages.length
+                showNotice(container, messages.length
                     ? messages.join(" — ")
-                    : "Aucune mesure à afficher pour ce mode.";
-                container.appendChild(notice);
+                    : "Aucune mesure à afficher pour ce mode. Cliquez un point "
+                      + "de mesure sur la photo (ou une mesure dans la fenêtre "
+                      + "« Zone d'analyse ») ; les mesures sans point des zones "
+                      + "visibles s'affichent automatiquement.");
+            } else {
+                // Drop a stale "empty" notice so a plain container is left
+                // to Plotly.react (a leftover notice would otherwise float
+                // above the curves after recovering from an empty state).
+                var stale = container.querySelector
+                    && container.querySelector(".ar-empty");
+                if (stale && stale.remove) stale.remove();
             }
         });
 
