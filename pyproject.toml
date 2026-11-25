@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "artworkreport"
 version = "0.1.0"
 description = "Documentation, archivage et publication en science ouverte d'analyses scientifiques sur vitraux (socle de données)"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = [
     "PyYAML>=6.0",

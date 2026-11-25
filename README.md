@@ -230,3 +230,20 @@ Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
 première ligne, tokens de nom de fichier et sonde de colonnes ; encodage,
 séparateur, décimales, entêtes, métadonnées, grandeurs/unités et
 représentation déclarés sans toucher au code.
+
+## Licences
+
+ArtworkReport est distribué sous licence **MIT** (voir [LICENSE](LICENSE)).
+
+L'application fait appel aux bibliothèques suivantes, citées ici conformément
+aux conditions de redistribution :
+
+- **Qt / PySide6** — boutons, galeries et affichage : licence **LGPL-3.0**
+  (utilisée sous forme non modifiée, chargée dynamiquement). Conformément à
+  cette licence, il est possible de remplacer la version de Qt utilisée ; son
+  texte de licence est disponible sur
+  [qt.io/licensing](https://www.qt.io/licensing/).
+- **PyYAML** — lecture des profils de lecture : licence MIT.
+- **jsonschema** (et ses dépendances) — validation de la base JSON : licences
+  MIT et apparentées.
+- **plotly** (export HTML interactif) : licence MIT.
