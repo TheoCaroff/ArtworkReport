@@ -534,7 +534,10 @@
                 notice.className = "ar-empty";
                 notice.textContent = messages.length
                     ? messages.join(" — ")
-                    : "Aucune mesure à afficher pour ce mode.";
+                    : "Aucune mesure à afficher pour ce mode. Cliquez un point "
+                      + "de mesure sur la photo (ou une mesure dans la fenêtre "
+                      + "« Zone d'analyse ») ; les mesures sans point des zones "
+                      + "visibles s'affichent automatiquement.";
                 container.appendChild(notice);
             }
         });
