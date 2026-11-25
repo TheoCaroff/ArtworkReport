@@ -388,11 +388,15 @@ class AnalysisWindowBase(QDockWidget):
         # killing the Chromium renderer (fatal "create shared context"+
         # blank chart, up until the window is undocked). A reload restarts
         # the renderer; _on_page_loaded then re-renders the payload.
+        # A DEAD renderer never answers the probe: a QTimer watchdog
+        # reloads anyway when the probe stays unanswered.
+        self._probe_answered = False
         self._view.page().runJavaScript(
             "var el = document.getElementById('chart');"
             "el ? el.childElementCount : null",
             self._check_render_integrity,
         )
+        QTimer.singleShot(600, self._reload_if_probe_unanswered)
 
     def _check_render_integrity(self, count) -> None:
         """Reload the engine page when its graph content was lost.
@@ -402,6 +406,7 @@ class AnalysisWindowBase(QDockWidget):
         chart: reload once per second at most (throttled), everything is
         pushed again by _on_page_loaded -> _render_payload.
         """
+        self._probe_answered = True
         if self._view is None or not self.isVisible():
             return
         if isinstance(count, int) and count > 0:
@@ -409,6 +414,23 @@ class AnalysisWindowBase(QDockWidget):
         now = time.monotonic()
         if now - self._last_render_reload < 1.0:
             return  # throttle: never reload in a loop
+        self._last_render_reload = now
+        self._view.reload()
+
+    def _reload_if_probe_unanswered(self) -> None:
+        """Reload when the render probe never came back (dead renderer).
+
+        runJavaScript() silently never calls its callback once the Chromium
+        renderer is gone, so "content lost" must also be detected from the
+        Python side: unanswered probe after 600 ms -> reload (throttled).
+        """
+        if self._probe_answered:
+            return
+        if self._view is None or not self.isVisible():
+            return
+        now = time.monotonic()
+        if now - self._last_render_reload < 1.0:
+            return
         self._last_render_reload = now
         self._view.reload()
 
