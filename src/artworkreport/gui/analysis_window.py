@@ -355,10 +355,17 @@ class AnalysisWindowBase(QDockWidget):
     # ---------- dock lifetime (web view repaint) ----------
 
     def _on_dock_geometry_changed(self, floating: bool) -> None:
-        self._schedule_view_nudge()
+        if floating:
+            self._schedule_view_nudge()
+        else:
+            # Docked: the simple hide/show nudge proved insufficient on
+            # Windows (chart stays black although the page and renderer
+            # are alive) - the native window of the view does not survive
+            # the re-parenting. Rebuild the whole view in the new place.
+            QTimer.singleShot(0, self._rebuild_view)
 
     def _on_dock_location_changed(self, area) -> None:
-        self._schedule_view_nudge()
+        QTimer.singleShot(0, self._rebuild_view)
 
     def _schedule_view_nudge(self) -> None:
         if self._view is None:
@@ -370,6 +377,28 @@ class AnalysisWindowBase(QDockWidget):
         # undocking (which nudges again on its own events) restored it.
         QTimer.singleShot(0, self._nudge_view)
         QTimer.singleShot(150, self._nudge_view)
+
+    def _rebuild_view(self) -> None:
+        """Rebuild the web view from scratch (dock transitions).
+
+        Re-parenting a QWebEngineView between a floating dock and a docked
+        area breaks its native window on some Windows GPU/driver setups:
+        the chart stays black even though the Chromium renderer itself is
+        healthy (the page answers probes, undocking restores the chart).
+        Nudging and reloading do not fix the presentation layer, so replace
+        the widget entirely: a fresh view, page reloaded from the local
+        cache, payload and options re-rendered on load (deterministic,
+        no reliance on Chromium's re-parenting behaviour).
+        """
+        if self._view is None or not self.isVisible():
+            return
+        old_view = self._view
+        self._view = None
+        self._page_loaded = False
+        old_view.hide()
+        old_view.setParent(None)  # detach from the layout immediately
+        self._ensure_view()
+        old_view.deleteLater()
 
     def _nudge_view(self) -> None:
         """Force the embedded page to rebuild its rendering buffer.

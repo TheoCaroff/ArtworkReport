@@ -104,20 +104,22 @@ def test_display_menu_offers_the_three_analysis_windows(app):
 
 
 def test_dock_transition_nudges_the_web_view(app):
-    """Floating <-> docked transitions re-show the web view so the
-    embedded page rebuilds its rendering buffer (blank chart +
-    "Compositor returned null texture" bug).
+    """Floating <-> docked transitions: undocking re-shows the web view
+    (nudge), while docking rebuilds the whole view - re-parenting breaks
+    its native window on some Windows GPU drivers (black docked chart).
     """
     window = OasAnalysisWindow()
-    window._view = object()  # pretend the web view exists (_schedule guard)
-    nudged = []
+    window._view = object()  # pretend the web view exists (guard)
+    nudged, rebuilt = [], []
     window._nudge_view = lambda: nudged.append(True)  # noqa: SLF001 (probe)
-    window.topLevelChanged.emit(True)
-    window.topLevelChanged.emit(False)
-    window.dockLocationChanged.emit(1)
+    window._rebuild_view = lambda: rebuilt.append(True)  # noqa: SLF001
+    window.topLevelChanged.emit(True)  # became floating: nudge
+    window.topLevelChanged.emit(False)  # became docked: full rebuild
+    window.dockLocationChanged.emit(1)  # docked elsewhere: full rebuild
     QApplication.processEvents()
     QApplication.processEvents()
-    assert len(nudged) == 3
+    assert nudged == [True]
+    assert len(rebuilt) == 2
     window.close()
 
 
