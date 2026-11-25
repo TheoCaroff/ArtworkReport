@@ -21,6 +21,7 @@ import json
 
 from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDockWidget,
@@ -104,6 +105,12 @@ class AnalysisWindowBase(QDockWidget):
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
         self._usable_axes: list[str] = []
         self._usable_y_modes: list[str] = []
+        # Docking/undocking reparents the dock widget and can leave the
+        # embedded web view with a blank buffer ("Compositor returned null
+        # texture"): nudge the view (hide/show/repaint) after any dock
+        # geometry change.
+        self.topLevelChanged.connect(self._on_dock_geometry_changed)
+        self.dockLocationChanged.connect(self._on_dock_location_changed)
 
         content = QWidget()
         layout = QVBoxLayout(content)
@@ -327,6 +334,34 @@ class AnalysisWindowBase(QDockWidget):
         # file instead (no limit, no Internet needed either).
         self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
         self.widget().layout().insertWidget(self._webhost_index, self._view)
+
+    # ---------- dock lifetime (web view repaint) ----------
+
+    def _on_dock_geometry_changed(self, floating: bool) -> None:
+        self._schedule_view_nudge()
+
+    def _on_dock_location_changed(self, area) -> None:
+        self._schedule_view_nudge()
+
+    def _schedule_view_nudge(self) -> None:
+        if self._view is None:
+            return
+        # Deferred: the dock layout has not settled at signal time.
+        QTimer.singleShot(0, self._nudge_view)
+
+    def _nudge_view(self) -> None:
+        """Force the embedded page to rebuild its rendering buffer.
+
+        After a dock -> floating (or floating -> dock) transition the web
+        view keeps a stale (sometimes null) texture. Hiding and re-showing
+        the view -- then repainting -- re-creates that buffer.
+        """
+        if self._view is None or not self.isVisible():
+            return
+        self._view.hide()
+        QApplication.processEvents()
+        self._view.show()
+        self._view.update()
 
     def _show_unavailable_notice(self, text: str) -> None:
         """Display the WebEngine-missing message, with a host if needed.

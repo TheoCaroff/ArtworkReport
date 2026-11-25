@@ -3,6 +3,7 @@ zone properties and measurements."""
 
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 
@@ -901,6 +902,12 @@ def main() -> int:
     # Required by QtWebEngine (analysis windows): must be set before the
     # QApplication is created.
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
+    # QWebEngineView inside a dock window can end with a blank chart after
+    # docking/undocking ("Compositor returned null texture"): force the
+    # Chromium rasterizer do its work in software instead of relying on
+    # flaky GPU compositing (negligible cost for 2D spectra, big win on
+    # stability). Keep a user-provided value intact.
+    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
     app = QApplication(sys.argv)
     app.setApplicationName("ArtworkReport")
     window = MainWindow()

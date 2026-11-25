@@ -103,6 +103,24 @@ def test_display_menu_offers_the_three_analysis_windows(app):
 # ---------------------------------------------------------------------------
 
 
+def test_dock_transition_nudges_the_web_view(app):
+    """Floating <-> docked transitions re-show the web view so the
+    embedded page rebuilds its rendering buffer (blank chart +
+    "Compositor returned null texture" bug).
+    """
+    window = OasAnalysisWindow()
+    window._view = object()  # pretend the web view exists (_schedule guard)
+    nudged = []
+    window._nudge_view = lambda: nudged.append(True)  # noqa: SLF001 (probe)
+    window.topLevelChanged.emit(True)
+    window.topLevelChanged.emit(False)
+    window.dockLocationChanged.emit(1)
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert len(nudged) == 3
+    window.close()
+
+
 def test_raw_toggle_switches_option(app):
     window = OasAnalysisWindow()
     assert window.options()["show_raw"] is False

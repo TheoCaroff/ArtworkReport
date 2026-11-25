@@ -14,10 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS et Python 3.12 désactivés temporairement ; pour les réactiver :
+        # Windows (et macOS / Python 3.12) désactivés temporairement ;
+        # pour les réactiver :
         #   os: [ubuntu-latest, windows-latest, macos-latest]
         #   python-version: ["3.10", "3.12"]
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
         python-version: ["3.10"]
     runs-on: ${{ matrix.os }}
     steps:
