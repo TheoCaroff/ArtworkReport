@@ -935,6 +935,9 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    # Required by QtWebEngine (analysis windows): must be set before the
+    # QApplication is created.
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
     app = QApplication(sys.argv)
     app.setApplicationName("ArtworkReport")
     window = MainWindow()

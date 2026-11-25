@@ -34,7 +34,8 @@ from PySide6.QtWidgets import (
 
 from artworkreport.plots import resources
 
-# QtWebEngine ships in PySide6-Addons (installed with extra gui). Its
+# QtWebEngine ships in PySide6-WebEngine (part of the gui extra; it left
+# PySide6-Addons when PySide6 6.12 was released). Its
 # module is only imported lazily, when a web view is actually created:
 # importing it eagerly spawns Chromium machinery that can crash teardown
 # in headless/offscreen runs and slows down every process start.
@@ -143,7 +144,7 @@ class AnalysisWindowBase(QDockWidget):
 
         self._webhost_index = layout.count()
         self._web_placeholder = QLabel(
-            "Moteur d'affichage indisponible : installez PySide6-Addons\n"
+            "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
             "(pip install -e \".[gui]\")."
             if not WEBENGINE_AVAILABLE
             else ""
@@ -295,18 +296,23 @@ class AnalysisWindowBase(QDockWidget):
     def _ensure_view(self) -> None:
         if not WEBENGINE_AVAILABLE or self._view is not None:
             return
+        if not self.isVisible():
+            # A deferred singleShot() from a previous show could still be
+            # pending while the window is hidden again: creating a Chromium
+            # context for a hidden window is useless (and unsafe in tests).
+            return
         try:
             from PySide6.QtWebEngineWidgets import QWebEngineView
         except ImportError as exc:  # graceful fallback: the app stays usable
             globals()["WEBENGINE_AVAILABLE"] = False
             self._web_placeholder.setText(
-                "Moteur d'affichage indisponible : installez PySide6-Addons\n"
+                "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
                 f"(pip install -e \".[gui]\"). ({exc})"
             )
             return
         if QWebEngineView is None:  # pragma: no cover
             self._web_placeholder.setText(
-                "Moteur d'affichage indisponible : installez PySide6-Addons\n"
+                "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
                 "(pip install -e \".[gui]\")."
             )
             return
