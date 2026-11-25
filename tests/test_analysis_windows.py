@@ -125,10 +125,14 @@ def test_chart_widget_absorbs_extra_vertical_space(app):
     """The control rows keep their natural height; the chart widget gets
     all the leftover vertical space (stretch=1 in _insert_chart_widget),
     so no blank bands spread the controls apart when the window is
-    taller than its sizeHint. A plain widget stands in for the web view:
-    Chromium must never run in the test suite (it segfaults teardown).
+    taller than its sizeHint. A plain widget stands in for the web view.
     """
     window = RamanAnalysisWindow()
+    # Chromium must never run in the test suite: claiming the web view slot
+    # makes showEvent's deferred _ensure_view a no-op, and stubbing
+    # _nudge_view keeps the dock transition handlers widget-free too.
+    window._view = object()
+    window._nudge_view = lambda: None
     probe = QLabel("chart")
     window._insert_chart_widget(probe)
     window.setFloating(True)

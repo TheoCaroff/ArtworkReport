@@ -8,19 +8,32 @@ import sys
 
 import pytest
 
+_qt_session_exit_status = None
+
+
 def pytest_sessionfinish(session, exitstatus):
-    # Qt 6.12: teardown of RHI/Vulkan/GBM (offscreen platform) - and of
-    # Chromium if any web view was created - segfaults the interpreter AFTER
-    # test reports have been written (segfault at exit, exit code 139).
-    # Exiting early preserves the pytest status: a segfault at teardown no
-    # longer masks a green run, and a red run keeps its failing exit code.
+    # Remember the status: the early exit happens later, in
+    # pytest_unconfigure, so the terminal summary ("N passed") is still
+    # printed before the process is terminated.
+    global _qt_session_exit_status
     if "PySide6.QtWidgets" in sys.modules:
+        _qt_session_exit_status = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    # Qt 6.12: interpreter finalisation - cyclic-GC destruction of leftover
+    # Qt/Chromium objects, RHI/Vulkan/GBM offscreen teardown - segfaults the
+    # process AFTER all test reports (segfault at exit, exit code 139, or an
+    # access violation on Windows). Exiting here, while everything is still
+    # consistent, preserves the pytest status: a green run no longer turns
+    # purple/red at teardown, and a red run keeps its failing exit code.
+    if _qt_session_exit_status is not None:
         try:
             sys.stdout.flush()
             sys.stderr.flush()
         except Exception:
             pass
-        os._exit(int(exitstatus))
+        os._exit(_qt_session_exit_status)
 
 
 @pytest.fixture(scope="session", autouse=True)
