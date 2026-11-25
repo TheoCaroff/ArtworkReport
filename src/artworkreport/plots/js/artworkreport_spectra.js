@@ -589,8 +589,14 @@
 
         var xTitleText = xTitle(payload, options, plotable[0]);
 
+        var dual = dualAxisLayout(payload, options, xmin, xmax);
+        // The extra top margin only makes sense when the dual nm scale
+        // is actually displayed (OAS in cm^-1/eV): without it the reserved
+        // band shows up as blank space above the plot (Raman, XRF, OAS nm).
+        var topMargin = dual ? 46 : 24;
+
         var layout = {
-            margin: { l: 68, r: 24, t: 46, b: 52 },
+            margin: { l: 68, r: 24, t: topMargin, b: 52 },
             showlegend: traces.length > 1,
             legend: { orientation: "v" },
             hovermode: "closest",
@@ -605,7 +611,6 @@
             shapes: rainbowShapes(payload, options, xmin, xmax),
         };
 
-        var dual = dualAxisLayout(payload, options, xmin, xmax);
         if (dual) layout.xaxis2 = dual;
 
         Plotly.react(container, traces, layout, {
