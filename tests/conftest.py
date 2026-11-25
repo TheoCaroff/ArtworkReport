@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
+import sys
 
 import pytest
+
+def pytest_sessionfinish(session, exitstatus):
+    # Qt 6.12: teardown of RHI/Vulkan/GBM (offscreen platform) - and of
+    # Chromium if any web view was created - segfaults the interpreter AFTER
+    # test reports have been written (segfault at exit, exit code 139).
+    # Exiting early preserves the pytest status: a segfault at teardown no
+    # longer masks a green run, and a red run keeps its failing exit code.
+    if "PySide6.QtWidgets" in sys.modules:
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        except Exception:
+            pass
+        os._exit(int(exitstatus))
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _dispose_qt_widgets_at_session_end():

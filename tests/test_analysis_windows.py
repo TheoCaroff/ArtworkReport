@@ -135,14 +135,23 @@ def test_chart_widget_absorbs_extra_vertical_space(app):
     window.resize(880, 560)
     window.show()
     QApplication.processEvents()
-    QApplication.processEvents()
     layout = window.widget().layout()
     for i in range(layout.count() - 1):  # every row before the chart
         item = layout.itemAt(i)
         if item.layout() is not None:  # control rows (QHBoxLayout)
             extra = item.geometry().height() - item.sizeHint().height()
             assert extra <= 2, f"rangée {i} étirée de {extra}px"
-    assert probe.geometry().height() > 300, f"graphique trop petit : {probe.geometry().height()}px"
+    # The chart receives everything left beyond the natural rows sizes
+    # (font metrics vary across platforms, so compare against the actual
+    # layout budget rather than a fixed pixel threshold).
+    margin = layout.contentsMargins()
+    rows = sum(
+        layout.itemAt(i).sizeHint().height() for i in range(layout.count() - 1)
+    )
+    expected = (layout.geometry().height() - margin.top() - margin.bottom()
+                - rows - layout.spacing() * (layout.count() - 1))
+    probe_h = probe.geometry().height()
+    assert probe_h >= expected - 4, f"graphique {probe_h}px, attendu ~{expected}px"
 
 
 def test_raw_toggle_switches_option(app):
