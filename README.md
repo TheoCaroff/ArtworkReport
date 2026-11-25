@@ -145,6 +145,19 @@ déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
+## Socle d'affichage partagé (Plotly)
+
+La couche `artworkreport.plots` prépare les données des futures fenêtres
+d'analyse (`payload` construit sur le même service de lecture que le
+lecteur de spectre) et embarque un moteur d'affichage JavaScript partagé
+(`artworkreport_spectra.js`, basé sur plotly.js — licence MIT — fourni en
+local par le paquet plotly, aucune connexion Internet). Le JavaScript
+effectue toutes les transformations d'affichage (unités nm/cm⁻¹/eV,
+absorbance/transmittance, normalisation et bornes, échelle nm en haut,
+arc-en-ciel des couleurs absorbées) : les fenêtres flottantes (XRF, OAS,
+Raman) et l'export HTML autonome afficheront exactement les mêmes courbes
+à partir des mêmes fichiers.
+
 ## Types de données instrumentales
 
 Les blocs proposés : Raman brut, Raman traité verre, Raman traité
