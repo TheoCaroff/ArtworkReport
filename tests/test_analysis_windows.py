@@ -9,7 +9,7 @@ import pytest
 try:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtGui import QImage, QPainter  # noqa: E402
-    from PySide6.QtWidgets import QApplication  # noqa: E402
+    from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 except Exception as error:  # missing system libraries or gui extra
     pytest.skip(f"Qt indisponible : {error}", allow_module_level=True)
 
@@ -121,45 +121,28 @@ def test_dock_transition_nudges_the_web_view(app):
     window.close()
 
 
-def test_web_view_absorbs_extra_vertical_space(app):
-    """The control rows keep their natural height; the web view receives
-    all the leftover vertical space (stretch=1), so no blank bands spread
-    the controls apart when the window is taller than its sizeHint.
+def test_chart_widget_absorbs_extra_vertical_space(app):
+    """The control rows keep their natural height; the chart widget gets
+    all the leftover vertical space (stretch=1 in _insert_chart_widget),
+    so no blank bands spread the controls apart when the window is
+    taller than its sizeHint. A plain widget stands in for the web view:
+    Chromium must never run in the test suite (it segfaults teardown).
     """
-    import time
-
     window = RamanAnalysisWindow()
+    probe = QLabel("chart")
+    window._insert_chart_widget(probe)
     window.setFloating(True)
     window.resize(880, 560)
     window.show()
-    if not analysis_window.WEBENGINE_AVAILABLE:
-        pytest.skip("WebEngine indisponible sur cette machine")
-    for _ in range(250):
-        QApplication.processEvents()
-        if window._view is not None and window._page_loaded:
-            break
-        time.sleep(0.02)
-    if window._view is None or not window._page_loaded:
-        pytest.skip("vue web non créée/chargée sur cette machine")
+    QApplication.processEvents()
+    QApplication.processEvents()
     layout = window.widget().layout()
-    for i in range(layout.count() - 1):  # every row before the web view
+    for i in range(layout.count() - 1):  # every row before the chart
         item = layout.itemAt(i)
         if item.layout() is not None:  # control rows (QHBoxLayout)
             extra = item.geometry().height() - item.sizeHint().height()
             assert extra <= 2, f"rangée {i} étirée de {extra}px"
-    view_h = window._view.geometry().height()
-    assert view_h > 300, f"vue web trop petite : {view_h}px"
-    # Deterministic disposal: an in-flight page load kept alive at
-    # interpreter exit segfaults the process ("WebEnginePage still not
-    # deleted"). Stop it, then drop view + page before leaving.
-    view = window._view
-    window._view = None
-    view.stop()
-    view.page().deleteLater()
-    view.deleteLater()
-    window.close()
-    for _ in range(5):
-        QApplication.processEvents()
+    assert probe.geometry().height() > 300, f"graphique trop petit : {probe.geometry().height()}px"
 
 
 def test_raw_toggle_switches_option(app):
