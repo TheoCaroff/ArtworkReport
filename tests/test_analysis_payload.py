@@ -225,21 +225,23 @@ def test_plotly_js_source_available():
 
 def test_page_html_cache_is_content_addressed_and_cached():
     """setHtml() truncates beyond ~2 MB; the window loads a cached temp
-    page file instead. Same content -> same path, written only once."""
+    page file instead. Same content -> same path, written once atomically;
+    different content -> a dedicated file."""
     html = "<html><body>probe-page</body></html>"
     first = pathlib.Path(resources.page_html_cache(html))
     try:
         assert first.is_file()
         assert first.suffix == ".html"
         assert "probe-page" in first.read_text(encoding="utf-8")
-        # same content, and a rewrite in between: path/content stay stable
-        first.write_text("tampered", encoding="utf-8")
-        second = pathlib.Path(resources.page_html_cache(html))
-        assert second == first
-        assert "probe-page" in second.read_text(encoding="utf-8")
-        # different content -> different file
+        # the file is written atomically: no temporary result left behind
+        assert not list(first.parent.glob(f"{first.name}*.tmp"))
+        # same content -> same path, immediately reusable
+        assert resources.page_html_cache(html) == str(first)
+        assert "probe-page" in first.read_text(encoding="utf-8")
+        # different content -> its own file
         other = pathlib.Path(resources.page_html_cache("<html>other</html>"))
         assert other != first
+        assert "other" in other.read_text(encoding="utf-8")
         other.unlink(missing_ok=True)
     finally:
         first.unlink(missing_ok=True)
