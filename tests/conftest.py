@@ -33,6 +33,20 @@ def pytest_unconfigure(config):
             sys.stderr.flush()
         except Exception:
             pass
+        if sys.platform == "win32":
+            # os._exit() ends with ExitProcess, which still runs the DLL
+            # detach (DllMain) of every loaded library while Qt worker
+            # threads are alive - an access violation there turns a green
+            # run into a 0xC0000005 exit on Windows. TerminateProcess kills
+            # the process immediately with the same exit code, nothing
+            # else runs.
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            kernel32.TerminateProcess(
+                kernel32.GetCurrentProcess(),
+                ctypes.c_uint(_qt_session_exit_status & 0xFFFFFFFF),
+            )
         os._exit(_qt_session_exit_status)
 
 
