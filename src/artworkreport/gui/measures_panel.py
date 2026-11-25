@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -39,6 +40,12 @@ class MeasurementPanel(QWidget):
 
         layout = QVBoxLayout(self)
         self.title = QLabel("Mesure sélectionnée")
+        # Long file names ("Mesure sélectionnée — type · fichier.txt") must
+        # wrap over several lines instead of widening the floating window:
+        # the label never dictates the window width (Ignored) and the text
+        # flows according to the available space.
+        self.title.setWordWrap(True)
+        self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         layout.addWidget(self.title)
         self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
         layout.addWidget(self.no_measurement_hint)

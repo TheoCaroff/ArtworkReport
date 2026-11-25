@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -91,6 +92,11 @@ class ZonePanel(QWidget):
         measurements_row.addWidget(self.show_raw_checkbox)
         layout.addLayout(measurements_row)
         self.measurements_list = QListWidget()
+        # Long file names in the captions must wrap inside the fixed-width
+        # window instead of stretching the dock; ResizeMode.Adjust keeps
+        # the wrapping up to date while the dock is resized.
+        self.measurements_list.setWordWrap(True)
+        self.measurements_list.setResizeMode(QListView.ResizeMode.Adjust)
         layout.addWidget(self.measurements_list, 1)
         self.add_measurement_button = QPushButton("Ajouter une mesure…")
         self.add_measurement_button.setEnabled(False)
