@@ -1,0 +1,235 @@
+"""Payload builder of the shared display engine (pure Python, no Qt)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from artworkreport.persistence import panel_repository
+from artworkreport.plots import payload as payload_module
+from artworkreport.plots import resources
+from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport.services import panel_service
+
+
+@pytest.fixture()
+def raman_panel(tmp_path, sample_dir):
+    """Panel with one raman raw file, later named as a localization point."""
+    project = tmp_path / "raman-projet"
+    project.mkdir()
+    data = project / "raman"
+    data.mkdir()
+    for name in (
+        "CDV_Bleu_A_FE_300mW.txt",
+        "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv",
+    ):
+        (data / name).write_text((sample_dir / name).read_text(encoding="utf-8"), encoding="utf-8")
+    panel = panel_service.create_panel("233_Cluny")
+    zone = panel_service.add_zone(panel, "CDV_Bleu_A", "Bleu")
+    factory = ReaderFactory()
+    panel_service.add_measurement(
+        panel, data / "CDV_Bleu_A_FE_300mW.txt", zone.id, factory, project
+    )
+    panel_service.add_measurement(
+        panel,
+        data / "CDV_Bleu_A_alteration_FE_300mW_baseline_rubber_normalise_area.csv",
+        zone.id,
+        factory,
+        project,
+    )
+    return panel, project
+
+
+@pytest.fixture()
+def oas_panel(tmp_path, sample_dir):
+    """Panel with raw TVIS (counts), raw TNIR (%T) and a processed joint."""
+    project = tmp_path / "oas-projet"
+    project.mkdir()
+    data = project / "oas"
+    data.mkdir()
+    for name in (
+        "Cluny_233_Blanc_A_TVIS__0__06.txt",
+        "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+    ):
+        (data / name).write_bytes((sample_dir / name).read_bytes())
+    panel = panel_service.create_panel("233_Cluny")
+    zone = panel_service.add_zone(panel, "Cluny_233_Blanc_A", "Blanc")
+    factory = ReaderFactory()
+    for name in (
+        "Cluny_233_Blanc_A_TVIS__0__06.txt",
+        "Cluny_233_Blanc_A_TNIR__0__06.txt",
+        "242_VA_Blanc_A_TVIS__0__27_jointNIR.csv",
+    ):
+        panel_service.add_measurement(panel, data / name, zone.id, factory, project)
+    return panel, project
+
+
+def _by_status(panel, status):
+    return [m for m in panel.measurements if m.status == status]
+
+
+# ---------------------------------------------------------------------------
+# Structure and serialization
+# ---------------------------------------------------------------------------
+
+
+def test_raman_payload_structure_and_serialization(raman_panel):
+    panel, project = raman_panel
+    data = payload_module.build_analysis_payload(
+        panel, panel.measurements, project, "raman"
+    )
+    # must stay JSON-serializable: this is what the windows and the export
+    # push to the shared JavaScript engine
+    json.dumps(data)
+    assert data["format"] == "artworkreport-spectra"
+    assert data["version"] == 1
+    assert data["analysis"] == "raman"
+    assert data["excitation_nm"] == pytest.approx(532.0)
+    assert len(data["series"]) == 2
+    raw = next(s for s in data["series"] if s["status"] == "raw")
+    assert raw["ok"] is True
+    assert raw["x"]["unit"].startswith("cm")
+    assert raw["ok"] and raw["point"] is None
+    # default label: filename (no localization point name yet)
+    assert raw["label"] == "CDV_Bleu_A_FE_300mW.txt"
+    assert raw["zone_name"] == "CDV_Bleu_A"
+
+
+def test_raman_payload_axes_and_point_label(raman_panel):
+    panel, project = raman_panel
+    processed = next(m for m in panel.measurements if m.status == "processed")
+    panel_service.update_measurement(panel, processed.id, name="Raman_2", x=10, y=20)
+    data = payload_module.build_analysis_payload(
+        panel, panel.measurements, project, "raman"
+    )
+    raw = next(s for s in data["series"] if s["status"] == "raw")
+    proc = next(s for s in data["series"] if s["status"] == "processed")
+    assert raw["options"]["axes"] == ["cm^-1", "nm"]
+    assert proc["options"]["axes"] == ["cm^-1", "nm"]
+    assert proc["label"] == "Raman_2"
+    assert proc["point"] == {"x": 10.0, "y": 20.0}
+    assert proc["ok"]
+
+
+# ---------------------------------------------------------------------------
+# Capabilities per analysis type
+# ---------------------------------------------------------------------------
+
+
+def test_oas_capabilities_convertible_transmittance(oas_panel):
+    panel, project = oas_panel
+    data = payload_module.build_analysis_payload(panel, panel.measurements, project, "oas")
+    by_file = {s["filename"]: s for s in data["series"]}
+    joint = by_file["242_VA_Blanc_A_TVIS__0__27_jointNIR.csv"]
+    assert joint["status"] == "processed"
+    assert joint["options"]["axes"] == ["nm", "cm^-1", "eV"]
+    # native %T: both ordinate modes must be offered to the JS engine
+    assert joint["options"]["y_modes"] == ["absorbance", "transmittance"]
+
+
+def test_oas_raw_counts_are_not_convertible(oas_panel):
+    panel, project = oas_panel
+    data = payload_module.build_analysis_payload(panel, panel.measurements, project, "oas")
+    by_file = {s["filename"]: s for s in data["series"]}
+    tvis = by_file["Cluny_233_Blanc_A_TVIS__0__06.txt"]
+    assert tvis["status"] == "raw"
+    # raw counts on the ordinates: absorbance/transmittance makes no sense
+    assert tvis["options"]["y_modes"] == [tvis["y"]["unit"] or "intensity"]
+
+
+def test_xrf_calibration_exposes_channels(project):
+    panel = panel_service.create_panel("CDV")
+    zone = panel_service.add_zone(panel, "CDV_Bleu_A", "Bleu")
+    measurement = panel_service.add_measurement(
+        panel, project / "science" / "XRF" / "CDV_Bleu_A-xrf.mca",
+        zone.id, ReaderFactory(), project,
+    )
+    data = payload_module.build_analysis_payload(panel, [measurement], project, "xrf")
+    entry = data["series"][0]
+    assert entry["ok"] is True
+    assert entry["options"]["axes"] == ["keV", "canal"]
+    points = entry["options"]["channels"]["points"]
+    assert points[0] == [0.0, 0.0]
+    assert [p[0] for p in points] == sorted(p[0] for p in points)
+    assert [p[0] for p in points][:2] == [0.0, 8.0]
+
+
+# ---------------------------------------------------------------------------
+# Selection / filtering
+# ---------------------------------------------------------------------------
+
+
+def test_payload_only_keeps_matching_analysis_types(raman_panel, oas_panel):
+    panel, project = raman_panel
+    oas_panel2, oas_project = oas_panel
+    everything = panel.measurements + oas_panel2.measurements
+    data = payload_module.build_analysis_payload(
+        panel, everything, project, "raman"
+    )
+    assert len(data["series"]) == 2
+    assert all(s["type"] == "raman" for s in data["series"])
+
+
+def test_unknown_analysis_type_raises(raman_panel):
+    panel, project = raman_panel
+    with pytest.raises(ValueError):
+        payload_module.build_analysis_payload(panel, panel.measurements, project, "nmr")
+
+
+# ---------------------------------------------------------------------------
+# Robustness
+# ---------------------------------------------------------------------------
+
+
+def test_unresolved_file_yields_ok_false_entry(raman_panel):
+    panel, project = raman_panel
+    m = panel.measurements[0]
+    m.source_file.relative = "does/not/exist.txt"
+    m.source_file.sha256 = "0" * 64
+    data = payload_module.build_analysis_payload(panel, [m], project, "raman")
+    entry = data["series"][0]
+    assert entry["ok"] is False
+    assert entry["error"]
+    assert entry["options"]["axes"] == []
+    json.dumps(data)  # still serializable
+
+
+def test_mixed_raw_and_processed_statuses_in_one_payload(raman_panel):
+    panel, project = raman_panel
+    data = payload_module.build_analysis_payload(panel, panel.measurements, project, "raman")
+    statuses = sorted(s["status"] for s in data["series"])
+    assert statuses == ["processed", "raw"]
+
+
+# ---------------------------------------------------------------------------
+# Shipped resources (JS engine + plotly.js availability)
+# ---------------------------------------------------------------------------
+
+
+def test_engine_js_shipped_and_namespaced():
+    source = resources.engine_js_source()
+    assert "ArtworkReportSpectra" in source
+    assert "wavelengthToRgb" in source
+    assert "Plotly.react" in source
+
+
+def test_plotly_js_source_available():
+    plotly = pytest.importorskip("plotly")
+    source = resources.plotly_js_source()
+    assert len(source) > 100_000
+    assert "plotly" in source.lower()
+
+
+def test_roundtrip_through_panel_repository(raman_panel, tmp_path):
+    """A payload built from a saved/reloaded panel stays identical."""
+    panel, project = raman_panel
+    target = project / "233_Cluny.panel.json"
+    panel_repository.save(panel, target)
+    reloaded = panel_repository.load(target)
+    before = payload_module.build_analysis_payload(panel, panel.measurements, project, "raman")
+    after = payload_module.build_analysis_payload(
+        reloaded, reloaded.measurements, project, "raman"
+    )
+    assert json.dumps(after, sort_keys=True) == json.dumps(before, sort_keys=True)
