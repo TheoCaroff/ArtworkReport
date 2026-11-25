@@ -100,6 +100,7 @@ class AnalysisWindowBase(QDockWidget):
         self.analysis_key = "generic"
         self._payload: dict | None = None
         self._page_loaded = False
+        self._page_retries = 0
         self._view = None
         self._options = dict(self.DEFAULT_OPTIONS)
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
@@ -391,9 +392,25 @@ class AnalysisWindowBase(QDockWidget):
         self._web_placeholder.setText(text)
 
     def _on_page_loaded(self, ok: bool) -> None:
-        self._page_loaded = True
-        if self._payload is not None:
-            self._render_payload()
+        if ok:
+            self._page_loaded = True
+            self._page_retries = 0
+            if self._payload is not None:
+                self._render_payload()
+            return
+        # The engine page failed to load (e.g. the cached HTML file was
+        # wiped from the temp directory between two window opens, or the
+        # Chromium renderer could not start). Silently ignoring it leaves
+        # the window permanently blank with no explanation. Rebuild the
+        # page from scratch and retry once, then say so in plain text.
+        if self._view is not None and self._page_retries < 1:
+            self._page_retries += 1
+            self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
+            return
+        self._show_unavailable_notice(
+            "Chargement du moteur d'affichage impossible (page interne) : "
+            "relancez l'application."
+        )
 
     def _render_payload(self) -> None:
         if not self._page_loaded:
