@@ -126,15 +126,21 @@ def test_web_view_absorbs_extra_vertical_space(app):
     all the leftover vertical space (stretch=1), so no blank bands spread
     the controls apart when the window is taller than its sizeHint.
     """
+    import time
+
     window = RamanAnalysisWindow()
     window.setFloating(True)
     window.resize(880, 560)
     window.show()
-    QApplication.processEvents()
-    QApplication.processEvents()
-    if window._view is None:
+    if not analysis_window.WEBENGINE_AVAILABLE:
         pytest.skip("WebEngine indisponible sur cette machine")
-    QApplication.processEvents()
+    for _ in range(250):
+        QApplication.processEvents()
+        if window._view is not None and window._page_loaded:
+            break
+        time.sleep(0.02)
+    if window._view is None or not window._page_loaded:
+        pytest.skip("vue web non créée/chargée sur cette machine")
     layout = window.widget().layout()
     for i in range(layout.count() - 1):  # every row before the web view
         item = layout.itemAt(i)
@@ -143,6 +149,17 @@ def test_web_view_absorbs_extra_vertical_space(app):
             assert extra <= 2, f"rangée {i} étirée de {extra}px"
     view_h = window._view.geometry().height()
     assert view_h > 300, f"vue web trop petite : {view_h}px"
+    # Deterministic disposal: an in-flight page load kept alive at
+    # interpreter exit segfaults the process ("WebEnginePage still not
+    # deleted"). Stop it, then drop view + page before leaving.
+    view = window._view
+    window._view = None
+    view.stop()
+    view.page().deleteLater()
+    view.deleteLater()
+    window.close()
+    for _ in range(5):
+        QApplication.processEvents()
 
 
 def test_raw_toggle_switches_option(app):
