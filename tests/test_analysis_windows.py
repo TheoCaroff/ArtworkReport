@@ -29,6 +29,28 @@ def app():
     yield app
 
 
+@pytest.fixture(autouse=True)
+def dispose_qt_windows(app):
+    """Dispose of every top-level widget after each test.
+
+    Signal connections to lambdas/bound methods create reference cycles
+    (window -> button -> lambda -> window), so the analysis windows are
+    never collected by refcount and would instead be destroyed by the
+    cyclic GC at interpreter exit - after Qt (and PySide6) have begun
+    finalising - which segfaults the pytest process (observed on both
+    ubuntu-latest and windows-latest, offscreen). Deleting them here,
+    while Qt is fully alive, keeps the teardown deterministic.
+    """
+    yield
+    for widget in list(app.topLevelWidgets()):
+        widget.close()
+        widget.deleteLater()
+    # processEvents() twice: deleteLater posts a deferred-delete event, and
+    # some deferred deletions enqueue other ones (child widgets...).
+    app.processEvents()
+    app.processEvents()
+
+
 @pytest.fixture()
 def sample_project(tmp_path):
     panel_dir = tmp_path / "projet"

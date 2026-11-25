@@ -7,6 +7,36 @@ import pathlib
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _dispose_qt_widgets_at_session_end():
+    """Close and delete every remaining top-level Qt widget when pytest ends.
+
+    Widgets kept alive by reference cycles (signal connections to lambdas or
+    bound methods) are otherwise destroyed only by the cyclic GC during
+    interpreter finalisation - after Qt has started to unload - which can
+    segfault the process after \u00ab N passed \u00bb (seen in CI). Deleting them here,
+    while Qt is fully alive, keeps the process exit deterministic.
+    """
+    yield
+    try:
+        from PySide6.QtWidgets import QApplication
+    except Exception:  # gui extra not installed: nothing to do
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        for widget in list(app.topLevelWidgets()):
+            widget.close()
+        for widget in list(app.topLevelWidgets()):
+            widget.deleteLater()
+        app.processEvents()
+        app.processEvents()
+    except RuntimeError:
+        # underlying QApplication already gone (e.g. GC'd): nothing to do
+        pass
+
+
 @pytest.fixture(scope="session")
 def sample_dir(tmp_path_factory) -> pathlib.Path:
     base = tmp_path_factory.mktemp("samples")
