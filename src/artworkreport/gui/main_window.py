@@ -6,7 +6,7 @@ from __future__ import annotations
 import pathlib
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,12 +21,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.analysis_window import (
+    OasAnalysisWindow,
+    RamanAnalysisWindow,
+    XrfAnalysisWindow,
+)
 from artworkreport.gui.import_types import ImportTypesDialog
 from artworkreport.gui.photo_viewer import PhotoViewer
 from artworkreport.gui.measures_panel import MeasurementPanel
 from artworkreport.gui.zone_panel import ZonePanel
 from artworkreport.model.panel import Photo
 from artworkreport.persistence import panel_repository
+from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import (
     batch_import,
@@ -61,6 +67,9 @@ class MainWindow(QMainWindow):
 
         self.zone_tree = QTreeWidget()
         self.zone_tree.setHeaderLabel("Zones (groupe / sous-groupe)  ☑ = visible")
+        from PySide6.QtWidgets import QAbstractItemView
+
+        self.zone_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.zone_tree.itemClicked.connect(self.on_tree_clicked)
         self.zone_tree.itemChanged.connect(self.on_tree_item_changed)
         self._updating_tree = False
@@ -73,6 +82,9 @@ class MainWindow(QMainWindow):
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
+        )
+        self.zone_panel.measurement_selected.connect(
+            self._select_measurement_for_analysis
         )
         self.properties_dock = QDockWidget("Zone d'analyse", self)
         self.properties_dock.setObjectName("propertiesDock")
@@ -97,6 +109,27 @@ class MainWindow(QMainWindow):
         self.splitDockWidget(
             self.properties_dock, self.measures_dock, Qt.Vertical
         )
+
+        # Analysis windows (XRF / OAS / Raman): floating, hidden by default,
+        # toggled from the Affichage menu. Payloads are only built for the
+        # windows actually shown.
+        self.analysis_selection: list[str] = []  # selected measurement point ids
+        self.analysis_windows = {}
+        for key, window_class in (
+            ("xrf", XrfAnalysisWindow),
+            ("oas", OasAnalysisWindow),
+            ("raman", RamanAnalysisWindow),
+        ):
+            window = window_class(self)
+            window.setObjectName(f"analysisDock{key}")
+            window.setFloating(True)
+            window.resize(880, 560)
+            window.hide()
+            window.status_message.connect(
+                lambda text: self.statusBar().showMessage(text)
+            )
+            window.refresh_requested.connect(self._on_analysis_window_shown)
+            self.analysis_windows[key] = window
 
         self._build_menus()
         self._update_title()
@@ -123,6 +156,12 @@ class MainWindow(QMainWindow):
         for dock in (self.panel_dock, self.properties_dock, self.measures_dock):
             toggle = dock.toggleViewAction()
             toggle.setText(dock.windowTitle())
+            self.view_menu.addAction(toggle)
+        self.view_menu.addSeparator()
+        # Floating analysis windows (XRF / OAS / Raman), hidden at startup.
+        for key, window in self.analysis_windows.items():
+            toggle = window.toggleViewAction()
+            toggle.setText(window.windowTitle())
             self.view_menu.addAction(toggle)
         self.view_menu.addSeparator()
         act_pin_docks = QAction("Arrimer tous les panneaux à la fenêtre", self)
@@ -193,6 +232,7 @@ class MainWindow(QMainWindow):
         self.panel = panel_service.create_panel(name.strip())
         self.panel_dir = pathlib.Path(directory)
         self.current_photo_id = None
+        self.analysis_selection = []
         self.refresh_zone_tree()
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
@@ -213,6 +253,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Ouverture impossible", str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
+        self.analysis_selection = []
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -357,6 +398,7 @@ class MainWindow(QMainWindow):
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.measures_panel.select_measurement(measurement_id)
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage("Point de la mesure retiré — pensez à enregistrer.")
 
     def on_measurement_point_placed(self, measurement_id: str, x: float, y: float) -> None:
@@ -369,6 +411,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             f"Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer."
         )
@@ -382,6 +425,80 @@ class MainWindow(QMainWindow):
         self._select_zone(measurement.zone_id)
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        # Selection of the analysis windows: only the chosen points.
+        self.analysis_selection = [measurement_id]
+        self.schedule_analysis_refresh()
+
+    # ---------- analysis windows (XRF / OAS / Raman) ----------
+
+    def _select_measurement_for_analysis(self, measurement_id) -> None:
+        """Track the measurement clicked in the Zone d'analyse list."""
+        if not measurement_id:
+            return
+        self.analysis_selection = [measurement_id]
+        self.schedule_analysis_refresh()
+
+    def _on_analysis_window_shown(self, analysis_key: str) -> None:
+        """A window was just (re)shown: (re)build its payload, deferred."""
+        self.schedule_analysis_refresh()
+
+    def schedule_analysis_refresh(self) -> None:
+        """Deferred refresh: never rebuild payloads inside a click handler
+        (synchronous signal re-entrancy hangs Windows)."""
+        QTimer.singleShot(0, self.refresh_analysis_windows)
+
+    def refresh_analysis_windows(self) -> None:
+        """Push a fresh payload to each visible analysis window; hidden
+        windows are refreshed when they are shown again."""
+        if self.panel is None:
+            return
+        for key, window in self.analysis_windows.items():
+            if not window.isVisible():
+                continue
+            try:
+                payload = self._analysis_payload(key)
+            except Exception as error:  # reading never breaks the windows
+                window.status_message.emit(f"Erreur de lecture : {error}")
+                continue
+            window.set_payload(payload)
+
+    def _analysis_measurements(self, analysis_key: str) -> list:
+        """Measurements displayed by one analysis window.
+
+        Rules (agreed with the user):
+        - only the measurements whose localization point is selected;
+        - plus, as a fallback, the measurements without point attached to
+          a visible zone of the current photo and of the analysis type.
+        """
+        wanted = ANALYSIS_TYPES.get(analysis_key, set())
+        result = []
+        for measurement_id in list(self.analysis_selection):
+            measurement = self.panel.measurement(measurement_id)
+            if measurement is None or measurement.type not in wanted:
+                continue
+            result.append(measurement)
+        seated = set(result)
+        for measurement in self.panel.measurements:
+            if measurement.point is not None or measurement.type not in wanted:
+                continue  # with points: selected ones only
+            if measurement in seated:
+                continue
+            zone = self.panel.zone(measurement.zone_id)
+            if zone is None or not self.viewer.is_zone_visible(zone.id):
+                continue
+            if self.current_photo_id and zone.photo_id and zone.photo_id != self.current_photo_id:
+                continue
+            result.append(measurement)
+        return result
+
+    def _analysis_payload(self, analysis_key: str) -> dict:
+        return build_analysis_payload(
+            self.panel,
+            self._analysis_measurements(analysis_key),
+            self.panel_dir or ".",
+            analysis_key,
+            self.factory,
+        )
 
     def open_measurement_viewer(self, measurement_id: str | None) -> None:
         if not measurement_id or self.panel is None:
@@ -520,6 +637,7 @@ class MainWindow(QMainWindow):
                     self.panel, data[1], visible=visible
                 )
                 self.viewer.set_point_visible(data[1], visible)
+                self.schedule_analysis_refresh()
                 return
             zone_id = item.data(0, Qt.UserRole)
             if zone_id:
@@ -532,6 +650,7 @@ class MainWindow(QMainWindow):
                     )
             for index in range(self.zone_tree.topLevelItemCount()):
                 self._sync_parent_state(self.zone_tree.topLevelItem(index))
+            self.schedule_analysis_refresh()
         finally:
             self._updating_tree = False
 
@@ -543,6 +662,17 @@ class MainWindow(QMainWindow):
                 self._select_zone(measurement.zone_id)
                 self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
+                # Analysis selection: Ctrl-click accumulates, plain click replaces.
+                modifiers = QApplication.keyboardModifiers()
+                analyzing_id = data[1]
+                if modifiers & Qt.ControlModifier:
+                    if analyzing_id in self.analysis_selection:
+                        self.analysis_selection.remove(analyzing_id)
+                    else:
+                        self.analysis_selection.append(analyzing_id)
+                else:
+                    self.analysis_selection = [analyzing_id]
+                self.schedule_analysis_refresh()
             return
         if data:
             self._select_zone(data)
@@ -680,6 +810,9 @@ class MainWindow(QMainWindow):
     def on_measurement_removed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
+        if measurement_id in self.analysis_selection:
+            self.analysis_selection.remove(measurement_id)
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
         )
@@ -687,6 +820,7 @@ class MainWindow(QMainWindow):
     def on_measurement_changed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
+        self.schedule_analysis_refresh()
 
     # ---------- tools & display ----------
 

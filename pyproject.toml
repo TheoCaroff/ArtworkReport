@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-gui = ["PySide6-Essentials>=6.5", "plotly>=5.13"]
+gui = ["PySide6-Essentials>=6.5", "PySide6-Addons>=6.5", "plotly>=5.13"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

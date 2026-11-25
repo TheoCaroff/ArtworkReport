@@ -108,6 +108,7 @@ class Measurement:
     name: str = ""  # localization point name, e.g. "Raman_2"
     point: dict[str, float] | None = None  # {"x", "y"} in image pixels
     visible: bool = True  # individual display of the localization point
+    excitation_nm: float = 532.0  # Raman laser wavelength (Raman measurements only)
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -129,6 +130,7 @@ class Measurement:
             "name": self.name,
             "point": dict(self.point) if self.point is not None else None,
             "visible": self.visible,
+            "excitation_nm": float(self.excitation_nm),
         }
 
     @classmethod
@@ -150,6 +152,7 @@ class Measurement:
             name=data.get("name", ""),
             point=cls._normalize_point(data.get("point")),
             visible=bool(data.get("visible", True)),
+            excitation_nm=_normalize_excitation(data.get("excitation_nm")),
         )
 
     @staticmethod
@@ -172,6 +175,15 @@ class Measurement:
         if isinstance(raw, str):
             raw = [raw]
         return [str(name).strip() for name in raw if str(name).strip()]
+
+
+def _normalize_excitation(raw: Any) -> float:
+    """Raman laser excitation wavelength (nm); default 532 nm."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 532.0
+    return value if value > 0 else 532.0
 
 
 @dataclasses.dataclass

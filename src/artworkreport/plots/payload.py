@@ -87,6 +87,8 @@ def _series_entry(
     factory,
     excitation_nm: float,
 ) -> dict:
+    # Raman: the laser excitation is editable per measurement (default 532 nm)
+    series_excitation = getattr(measurement, "excitation_nm", None) or excitation_nm
     base = {
         "id": measurement.id,
         "zone_id": measurement.zone_id,
@@ -97,7 +99,7 @@ def _series_entry(
         "profile": measurement.profile,
         "filename": measurement.source_file.filename,
         "point": dict(measurement.point) if measurement.point is not None else None,
-        "excitation_nm": float(excitation_nm),
+        "excitation_nm": float(series_excitation),
     }
     result = spectrum_data.measurement_series(panel, measurement, panel_dir, factory)
     if not result.get("ok"):

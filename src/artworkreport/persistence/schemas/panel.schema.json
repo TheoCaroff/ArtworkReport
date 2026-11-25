@@ -112,7 +112,8 @@
             },
             "additionalProperties": false
           },
-          "visible": {"type": "boolean"}
+          "visible": {"type": "boolean"},
+          "excitation_nm": {"type": "number"}
         },
         "additionalProperties": false
       }
