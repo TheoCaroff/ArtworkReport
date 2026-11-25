@@ -333,7 +333,12 @@ class AnalysisWindowBase(QDockWidget):
         # embedded plotly.js alone is ~3.5 MB: load from a cached local
         # file instead (no limit, no Internet needed either).
         self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
-        self.widget().layout().insertWidget(self._webhost_index, self._view)
+        # stretch=1 is essential: without it Qt splits the leftover
+        # vertical space EQUALLY between the control rows and the view
+        # (rows with Preferred-size labels are stretchable), spreading
+        # the controls apart with tall blank bands and leaving only a
+        # small chart. With the stretch the web view absorbs everything.
+        self.widget().layout().insertWidget(self._webhost_index, self._view, 1)
 
     # ---------- dock lifetime (web view repaint) ----------
 

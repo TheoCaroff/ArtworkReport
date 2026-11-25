@@ -121,6 +121,30 @@ def test_dock_transition_nudges_the_web_view(app):
     window.close()
 
 
+def test_web_view_absorbs_extra_vertical_space(app):
+    """The control rows keep their natural height; the web view receives
+    all the leftover vertical space (stretch=1), so no blank bands spread
+    the controls apart when the window is taller than its sizeHint.
+    """
+    window = RamanAnalysisWindow()
+    window.setFloating(True)
+    window.resize(880, 560)
+    window.show()
+    QApplication.processEvents()
+    QApplication.processEvents()
+    if window._view is None:
+        pytest.skip("WebEngine indisponible sur cette machine")
+    QApplication.processEvents()
+    layout = window.widget().layout()
+    for i in range(layout.count() - 1):  # every row before the web view
+        item = layout.itemAt(i)
+        if item.layout() is not None:  # control rows (QHBoxLayout)
+            extra = item.geometry().height() - item.sizeHint().height()
+            assert extra <= 2, f"rangée {i} étirée de {extra}px"
+    view_h = window._view.geometry().height()
+    assert view_h > 300, f"vue web trop petite : {view_h}px"
+
+
 def test_raw_toggle_switches_option(app):
     window = OasAnalysisWindow()
     assert window.options()["show_raw"] is False
