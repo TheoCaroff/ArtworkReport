@@ -153,12 +153,18 @@ elles peuvent être ancrées à la fenêtre principale par simple glissement.
 Elles tracent en Plotly (rendu local, aucune connexion Internet) les
 données de la photo affichée pour leur type d'analyse :
 
-- on y retrouve les **zones visibles** de l'arbre : leurs mesures sans
-  point de localisation sont affichées automatiquement ;
-- les mesures **avec point** n'apparaissent que si le point est
-  sélectionné (clic sur le point de la photo, clic dans l'arbre ou dans
-  la liste des mesures ; Ctrl+clic dans l'arbre pour cumuler plusieurs
-  points).
+La sélection se fait **dans la fenêtre « Panneau »** uniquement :
+
+- **zones sélectionnées** dans l'arbre (Ctrl+clic pour en cumuler
+  plusieurs) : toutes leurs mesures du bon type sont affichées, avec ou
+  sans point de localisation ;
+- **points sélectionnés** dans l'arbre : clic sur la ligne du point
+  (Ctrl+clic pour cumuler) ; les mesures **avec point** non sélectionnées
+  restent masquées ;
+- en complément, les mesures **sans point** des **zones visibles** de la
+  photo affichée sont toujours tracées, zone sélectionnée ou non ;
+- les zones masquées (case décochée de l'arbre) retirent aussitôt leurs
+  mesures sans point des fenêtres d'analyse.
 
 Chaque fenêtre embarque : la bascule **données brutes / données traitées**,
 les **modes de normalisation** (aire totale, soustraction du minimum,

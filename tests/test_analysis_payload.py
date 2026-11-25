@@ -258,3 +258,18 @@ def test_roundtrip_through_panel_repository(raman_panel, tmp_path):
         reloaded, reloaded.measurements, project, "raman"
     )
     assert json.dumps(after, sort_keys=True) == json.dumps(before, sort_keys=True)
+
+
+def test_analysis_types_cover_the_catalogue_keys():
+    """The automatic import stores catalogue keys in Measurement.type; every
+    available catalogue key must be reachable from exactly one analysis
+    window (oas/XRF/Raman), plus the legacy generic names."""
+    from artworkreport.services.instrument_types import INSTRUMENT_TYPES
+
+    covered = set().union(*payload_module.ANALYSIS_TYPES.values())
+    for item in INSTRUMENT_TYPES:
+        if item.available:
+            assert item.key in covered, f"catalogue key orphan: {item.key}"
+    assert {"oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint"} <= payload_module.ANALYSIS_TYPES["oas"]
+    assert {"raman_raw", "raman_processed_glass", "raman_processed_alteration"} <= payload_module.ANALYSIS_TYPES["raman"]
+    assert {"xrf_raw_20kev", "xrf_processed_20kev"} <= payload_module.ANALYSIS_TYPES["xrf"]

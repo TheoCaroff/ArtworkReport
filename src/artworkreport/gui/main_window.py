@@ -83,9 +83,6 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
-        self.zone_panel.measurement_selected.connect(
-            self._select_measurement_for_analysis
-        )
         self.properties_dock = QDockWidget("Zone d'analyse", self)
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
@@ -113,7 +110,8 @@ class MainWindow(QMainWindow):
         # Analysis windows (XRF / OAS / Raman): created lazily at the first
         # activation of their Affichage menu action, floating and dockable;
         # hidden by default and never created when unused.
-        self.analysis_selection: list[str] = []  # selected measurement point ids
+        self.analysis_selection: list[str] = []  # measurement points selected in the tree
+        self.analysis_zone_selection: list[str] = []  # zones selected in the tree
         self._analysis_refresh_timer = QTimer(self)
         self._analysis_refresh_timer.setSingleShot(True)
         self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
@@ -236,6 +234,7 @@ class MainWindow(QMainWindow):
         self.panel_dir = pathlib.Path(directory)
         self.current_photo_id = None
         self.analysis_selection = []
+        self.analysis_zone_selection = []
         self.refresh_zone_tree()
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
@@ -257,6 +256,7 @@ class MainWindow(QMainWindow):
             return
         self.panel_dir = pathlib.Path(path).parent
         self.analysis_selection = []
+        self.analysis_zone_selection = []
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -428,9 +428,7 @@ class MainWindow(QMainWindow):
         self._select_zone(measurement.zone_id)
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
-        # Selection of the analysis windows: only the chosen points.
-        self.analysis_selection = [measurement_id]
-        self.schedule_analysis_refresh()
+        # The analysis windows are driven by the Panneau window only.
 
     # ---------- analysis windows (XRF / OAS / Raman) ----------
 
@@ -472,13 +470,6 @@ class MainWindow(QMainWindow):
         action.setChecked(visible)
         action.blockSignals(False)
 
-    def _select_measurement_for_analysis(self, measurement_id) -> None:
-        """Track the measurement clicked in the Zone d'analyse list."""
-        if not measurement_id:
-            return
-        self.analysis_selection = [measurement_id]
-        self.schedule_analysis_refresh()
-
     def _on_analysis_window_shown(self, analysis_key: str) -> None:
         """A window was just (re)shown: (re)build its payload, deferred."""
         self.schedule_analysis_refresh()
@@ -505,33 +496,51 @@ class MainWindow(QMainWindow):
                 continue
             window.set_payload(payload)
 
+    def _sync_analysis_zone_selection(self) -> None:
+        """Mirror the zones currently selected in the zone tree (extended
+        selection: Ctrl+click accumulates, plain click replaces)."""
+        self.analysis_zone_selection = [
+            item.data(0, Qt.UserRole)
+            for item in self.zone_tree.selectedItems()
+            if isinstance(item.data(0, Qt.UserRole), str) and item.data(0, Qt.UserRole)
+        ]
+
     def _analysis_measurements(self, analysis_key: str) -> list:
         """Measurements displayed by one analysis window.
 
-        Rules (agreed with the user):
-        - only the measurements whose localization point is selected;
-        - plus, as a fallback, the measurements without point attached to
-          a visible zone of the current photo and of the analysis type.
+        Rules (agreed with the user; the Panneau window drives everything):
+        - measurements whose localization point is selected in the tree;
+        - ALL measurements (with or without point) of zones selected in the
+          tree, whatever the photo;
+        - plus, as a fallback, point-less measurements attached to a visible
+          zone of the current photo — even when the zone is not selected.
         """
         wanted = ANALYSIS_TYPES.get(analysis_key, set())
         result = []
-        for measurement_id in list(self.analysis_selection):
-            measurement = self.panel.measurement(measurement_id)
+
+        def add(measurement) -> None:
             if measurement is None or measurement.type not in wanted:
-                continue
+                return
+            if any(m.id == measurement.id for m in result):
+                return
             result.append(measurement)
-        seated = {m.id for m in result}
+
+        for measurement_id in list(self.analysis_selection):
+            add(self.panel.measurement(measurement_id))
+
+        selected_zones = set(self.analysis_zone_selection)
         for measurement in self.panel.measurements:
-            if measurement.point is not None or measurement.type not in wanted:
-                continue  # with points: selected ones only
-            if measurement.id in seated:
+            if measurement.zone_id in selected_zones:
+                add(measurement)  # zone selection: pointed or not
                 continue
+            if measurement.point is not None:
+                continue  # with points: selected ones only
             zone = self.panel.zone(measurement.zone_id)
             if zone is None or not self.viewer.is_zone_visible(zone.id):
                 continue
             if self.current_photo_id and zone.photo_id and zone.photo_id != self.current_photo_id:
                 continue
-            result.append(measurement)
+            add(measurement)
         return result
 
     def _analysis_payload(self, analysis_key: str) -> dict:
@@ -719,6 +728,10 @@ class MainWindow(QMainWindow):
             return
         if data:
             self._select_zone(data)
+            # The analysis windows follow the zones selected in this tree.
+            if not self._updating_tree:
+                self._sync_analysis_zone_selection()
+                self.schedule_analysis_refresh()
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
         self._select_zone(zone_id)

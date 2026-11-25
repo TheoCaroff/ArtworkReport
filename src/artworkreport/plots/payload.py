@@ -24,10 +24,24 @@ PAYLOAD_FORMAT = "artworkreport-spectra"
 PAYLOAD_VERSION = 1
 
 # Analysis window -> measurement.type keys that belong to it.
+# The keys cover both the legacy generic names ("xrf", "raman",
+# "optical_*") and the catalogue keys actually stored by the automatic
+# import ("raman_raw", "oas_raw_tvis", "xrf_processed_20kev", ...).
 ANALYSIS_TYPES: dict[str, set[str]] = {
-    "xrf": {"xrf"},
-    "raman": {"raman"},
-    "oas": {"optical_uvvis", "optical_nir", "optical_combined"},
+    "xrf": {
+        "xrf",
+        "xrf_raw_20kev", "xrf_raw_50kev",
+        "xrf_processed_20kev", "xrf_processed_50kev",
+    },
+    "raman": {
+        "raman", "raman_raw",
+        "raman_processed_glass", "raman_processed_alteration",
+    },
+    "oas": {
+        "optical_uvvis", "optical_nir", "optical_combined",
+        "oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint",
+        "oas_uvvis", "oas_nir",  # defensive aliases from _oas_profile_type
+    },
 }
 
 DEFAULT_EXCITATION_NM = 532.0

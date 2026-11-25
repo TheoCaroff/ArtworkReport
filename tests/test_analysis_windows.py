@@ -281,6 +281,53 @@ def test_selection_rules_pointless_measurements_of_visible_zones(
     assert window._analysis_measurements("xrf") == []
 
 
+def test_selection_rules_zone_selection_shows_all_zone_measurements(
+    app, sample_project, sample_dir, tmp_path
+):
+    """Selecting a ZONE in the Panneau tree displays ALL of its matching
+    measurements, pointed or not; deselecting reverts to the fallback rule."""
+    window = MainWindow()
+    zone, _data = _panel_with_photos_and_raman(
+        window, sample_project, sample_dir, tmp_path
+    )
+    raw = window.panel.measurements[0]
+    processed = window.panel.measurements[1]
+    panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
+    # zone selected -> even the pointed measurement is displayed
+    window.analysis_zone_selection = [zone.id]
+    shown = {m.id for m in window._analysis_measurements("raman")}
+    assert shown == {raw.id, processed.id}
+    # zone deselected -> pointed measurement hidden again (point not selected)
+    window.analysis_zone_selection = []
+    shown = [m.id for m in window._analysis_measurements("raman")]
+    assert shown == [raw.id]
+    # other analysis windows show nothing
+    assert window._analysis_measurements("xrf") == []
+    assert window._analysis_measurements("oas") == []
+
+
+def test_photo_point_click_no_longer_drives_analysis_windows(
+    app, sample_project, sample_dir, tmp_path
+):
+    """Clicking a point on the photo still selects the measurement in the
+    panels but never changes what the analysis windows display."""
+    window = MainWindow()
+    _zone, _data = _panel_with_photos_and_raman(
+        window, sample_project, sample_dir, tmp_path
+    )
+    raw = window.panel.measurements[0]
+    processed = window.panel.measurements[1]
+    panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
+    window.on_measurement_point_clicked(processed.id)
+    shown = [m.id for m in window._analysis_measurements("raman")]
+    assert window.analysis_selection == []
+    assert shown == [raw.id]  # only the pointless fallback remains
+    # the tree point row still drives the analysis selection
+    window.analysis_selection = [processed.id]
+    shown = {m.id for m in window._analysis_measurements("raman")}
+    assert shown == {raw.id, processed.id}
+
+
 def test_selection_rules_hidden_zone_excludes_its_pointless_measurements(
     app, sample_project, sample_dir, tmp_path
 ):
