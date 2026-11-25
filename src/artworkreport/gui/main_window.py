@@ -114,6 +114,9 @@ class MainWindow(QMainWindow):
         # toggled from the Affichage menu. Payloads are only built for the
         # windows actually shown.
         self.analysis_selection: list[str] = []  # selected measurement point ids
+        self._analysis_refresh_timer = QTimer(self)
+        self._analysis_refresh_timer.setSingleShot(True)
+        self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
         self.analysis_windows = {}
         for key, window_class in (
             ("xrf", XrfAnalysisWindow),
@@ -444,8 +447,10 @@ class MainWindow(QMainWindow):
 
     def schedule_analysis_refresh(self) -> None:
         """Deferred refresh: never rebuild payloads inside a click handler
-        (synchronous signal re-entrancy hangs Windows)."""
-        QTimer.singleShot(0, self.refresh_analysis_windows)
+        (synchronous signal re-entrancy hangs Windows). The single-shot
+        timer is owned by this window so it can never fire on a destroyed
+        object (teardown safety)."""
+        self._analysis_refresh_timer.start(0)
 
     def refresh_analysis_windows(self) -> None:
         """Push a fresh payload to each visible analysis window; hidden

@@ -240,10 +240,11 @@ def test_selection_rules_pointless_measurements_of_visible_zones(
     panel_service.update_measurement(window.panel, processed.id, x=10, y=20)
     shown = [m.id for m in window._analysis_measurements("raman")]
     assert shown == [raw.id]
-    # selecting the point brings it back (and alone: only selected points)
+    # selecting the point brings it back; the raw measurement, pointless but
+    # attached to the same visible zone, is still displayed (rule 2)
     window.analysis_selection = [processed.id]
     shown = [m.id for m in window._analysis_measurements("raman")]
-    assert shown == [processed.id]
+    assert shown == [processed.id, raw.id]
     # xrf window: nothing to show
     assert window._analysis_measurements("xrf") == []
 
