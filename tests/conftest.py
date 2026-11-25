@@ -33,20 +33,37 @@ def pytest_unconfigure(config):
             sys.stderr.flush()
         except Exception:
             pass
+        try:
+            import faulthandler
+
+            faulthandler.disable()  # no scary dump during the final wipe
+        except Exception:
+            pass
         if sys.platform == "win32":
             # os._exit() ends with ExitProcess, which still runs the DLL
             # detach (DllMain) of every loaded library while Qt worker
             # threads are alive - an access violation there turns a green
             # run into a 0xC0000005 exit on Windows. TerminateProcess kills
-            # the process immediately with the same exit code, nothing
-            # else runs.
+            # the process immediately with the same exit code and WITHOUT
+            # any DLL detach. Watch out: when called on the current
+            # process it returns while termination is in flight, so the
+            # calling thread must never touch the CRT again - it parks
+            # until the kernel finishes the job.
             import ctypes
 
             kernel32 = ctypes.windll.kernel32
-            kernel32.TerminateProcess(
-                kernel32.GetCurrentProcess(),
-                ctypes.c_uint(_qt_session_exit_status & 0xFFFFFFFF),
+            kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            kernel32.TerminateProcess.restype = ctypes.c_int
+            status = _qt_session_exit_status & 0xFFFFFFFF
+            killed = kernel32.TerminateProcess(
+                ctypes.c_void_p(kernel32.GetCurrentProcess() & 0xFFFFFFFFFFFFFFFF),
+                status,
             )
+            if killed:
+                import time
+
+                while True:  # unreachable in practice: the process is gone
+                    time.sleep(60)
         os._exit(_qt_session_exit_status)
 
 
