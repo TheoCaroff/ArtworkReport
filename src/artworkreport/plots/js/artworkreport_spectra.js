@@ -306,6 +306,19 @@
         "native": "",
     };
 
+    // Axis title, adjusted by analysis type: in cm^-1 the Raman window
+    // shows a Raman shift while the OAS window shows an absolute
+    // wavenumber.
+    function xTitle(payload, options, series) {
+        if (options.x_mode === "cm^-1" && payload.analysis === "oas") {
+            return "Nombre d'onde (cm⁻¹)";
+        }
+        if (AXIS_TITLES[options.x_mode] !== undefined) {
+            return AXIS_TITLES[options.x_mode];
+        }
+        return (series && series.x && series.x.unit) || "";
+    }
+
     function yTitle(payload, options, s) {
         var native = s ? nativeYMode(s) : "other";
         var convertible = native === "absorbance" || native === "transmittance";
@@ -574,9 +587,7 @@
         });
         if (xmin === Infinity) { xmin = 0; xmax = 1; }
 
-        var xTitleText = AXIS_TITLES[options.x_mode] !== undefined
-            ? AXIS_TITLES[options.x_mode]
-            : (payload.series.length ? (payload.series[0].x.unit || "") : "");
+        var xTitleText = xTitle(payload, options, plotable[0]);
 
         var layout = {
             margin: { l: 68, r: 24, t: 46, b: 52 },
