@@ -2,10 +2,31 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
+import sys
 
 import pytest
 
+
+def pytest_sessionfinish(session, exitstatus):
+    """Exit before Chromium's global teardown when WebEngine was used.
+
+    Even with every QWebEngineView/page explicitly deleted (see the
+    per-test and session fixtures below), the interpreter-finalisation of
+    QtWebEngine's Chromium machinery segfaults the pytest process after
+    "N passed" (seen in CI, exit 139). Terminating the process here keeps
+    pytest's exit status (0 = all passed, 1 = failures reported) while
+    skipping the never-working teardown. Only applies when a test really
+    created a web view (the module is then present in sys.modules).
+    """
+    if "PySide6.QtWebEngineWidgets" in sys.modules:
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        except Exception:
+            pass
+        os._exit(int(exitstatus))
 
 @pytest.fixture(scope="session", autouse=True)
 def _dispose_qt_widgets_at_session_end():
