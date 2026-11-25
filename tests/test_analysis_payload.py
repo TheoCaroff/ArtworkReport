@@ -216,6 +216,17 @@ def test_engine_js_shipped_and_namespaced():
     assert "Plotly.react" in source
 
 
+def test_engine_js_covers_java_and_minmax_normalization_modes():
+    """Keep the JS engine and the Python combo in sync: every mode name
+    pushed by window options (analysis_window.NORMALIZE_MODES, not
+    imported here so the test runs without Qt) must be implemented in
+    the engine.
+    """
+    source = resources.engine_js_source()
+    for mode in ("none", "min", "max", "area", "min_max"):
+        assert f'"{mode}"' in source, f"mode {mode} absent du moteur JS"
+
+
 def test_plotly_js_source_available():
     plotly = pytest.importorskip("plotly")
     source = resources.plotly_js_source()

@@ -51,6 +51,7 @@ NORMALIZE_MODES = [
     ("Aire totale", "area"),
     ("Soustraire le minimum", "min"),
     ("Maximum = 1", "max"),
+    ("Min soustrait, max = 1", "min_max"),
 ]
 
 
@@ -142,14 +143,17 @@ class AnalysisWindowBase(QDockWidget):
             edit.editingFinished.connect(self._on_bounds_changed)
         layout.addLayout(norm_row)
 
+        # Placement of the web view. No placeholder when WebEngine is
+        # available: an empty QLabel left in the layout shows up as a
+        # forced blank band between the controls and the chart.
         self._webhost_index = layout.count()
-        self._web_placeholder = QLabel(
-            "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
-            "(pip install -e \".[gui]\")."
-            if not WEBENGINE_AVAILABLE
-            else ""
-        )
-        layout.addWidget(self._web_placeholder)
+        self._web_placeholder = None
+        if not WEBENGINE_AVAILABLE:
+            self._web_placeholder = QLabel(
+                "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
+                "(pip install -e \".[gui]\")."
+            )
+            layout.addWidget(self._web_placeholder)
         self.setWidget(content)
 
     # ---------- subclass hooks ----------
@@ -305,13 +309,13 @@ class AnalysisWindowBase(QDockWidget):
             from PySide6.QtWebEngineWidgets import QWebEngineView
         except ImportError as exc:  # graceful fallback: the app stays usable
             globals()["WEBENGINE_AVAILABLE"] = False
-            self._web_placeholder.setText(
-                "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
+            self._show_unavailable_notice(
+                f"Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
                 f"(pip install -e \".[gui]\"). ({exc})"
             )
             return
         if QWebEngineView is None:  # pragma: no cover
-            self._web_placeholder.setText(
+            self._show_unavailable_notice(
                 "Moteur d'affichage indisponible : installez PySide6-WebEngine\n"
                 "(pip install -e \".[gui]\")."
             )
@@ -323,6 +327,19 @@ class AnalysisWindowBase(QDockWidget):
         # file instead (no limit, no Internet needed either).
         self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
         self.widget().layout().insertWidget(self._webhost_index, self._view)
+
+    def _show_unavailable_notice(self, text: str) -> None:
+        """Display the WebEngine-missing message, with a host if needed.
+
+        When WebEngine is unavailable at import time no placeholder is
+        created (it would show up as a forced blank band): create one
+        lazily so the error message still has somewhere to live.
+        """
+        layout = self.widget().layout()
+        if self._web_placeholder is None:
+            self._web_placeholder = QLabel()
+            layout.addWidget(self._web_placeholder)
+        self._web_placeholder.setText(text)
 
     def _on_page_loaded(self, ok: bool) -> None:
         self._page_loaded = True

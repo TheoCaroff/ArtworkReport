@@ -13,7 +13,9 @@ try:
 except Exception as error:  # missing system libraries or gui extra
     pytest.skip(f"Qt indisponible : {error}", allow_module_level=True)
 
+from artworkreport.gui import analysis_window
 from artworkreport.gui.analysis_window import (
+    NORMALIZE_MODES,
     OasAnalysisWindow,
     RamanAnalysisWindow,
     XrfAnalysisWindow,
@@ -126,6 +128,28 @@ def test_normalization_combo_and_bounds(app):
     window.bounds_min_edit.setText("abc")
     window._on_bounds_changed()
     assert window.options()["norm_bounds"] == [None, None]  # unchanged
+    # combined mode: minimum subtracted then maximum scaled to 1
+    modes = [mode for _text, mode in NORMALIZE_MODES]
+    assert "min_max" in modes
+    window.normalize_combo.setCurrentIndex(len(modes) - 1)
+    assert window.options()["normalize"] == "min_max"
+
+
+def test_no_forced_blank_space_when_webengine_available(app):
+    """No empty placeholder label in the layout when WebEngine is present.
+
+    An always-added QLabel showed up as a forced blank band between the
+    controls and the chart; it must only exist as the WebEngine-missing
+    message host.
+    """
+    if not analysis_window.WEBENGINE_AVAILABLE:
+        pytest.skip("WebEngine indisponible : le placeholder d'erreur est attendu")
+    window = OasAnalysisWindow()
+    layout = window.widget().layout()
+    assert window._web_placeholder is None
+    # No free widget between the controls and the chart host: an always
+    # present empty QLabel was rendered as a forced blank band.
+    assert layout.count() == window._webhost_index
 
 
 # ---------------------------------------------------------------------------

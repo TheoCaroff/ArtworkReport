@@ -165,7 +165,8 @@ L'affichage suit simplement **les cases à cocher de la fenêtre
 
 Chaque fenêtre embarque : la bascule **données brutes / données traitées**,
 les **modes de normalisation** (aire totale, soustraction du minimum,
-maximum = 1) avec **bornes de normalisation** sur l'axe X, et les unités
+maximum = 1, minimum soustrait puis maximum = 1) avec **bornes de
+normalisation** sur l'axe X, et les unités
 propres à chaque technique :
 
 - **OAS** : absorbance vs nm par défaut ; boutons Transmittance, cm⁻¹ et
