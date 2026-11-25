@@ -1,9 +1,14 @@
 name: CI
 
+# CI désactivée (plus de crédits GitHub Actions pour ce compte).
+# Le workflow ne se déclenche plus automatiquement : uniquement en
+# manuel (onglet Actions -> Run workflow). Pour la réactiver, remettez :
+# on:
+#   push:
+#     branches: [main]
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
