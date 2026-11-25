@@ -110,29 +110,19 @@ class MainWindow(QMainWindow):
             self.properties_dock, self.measures_dock, Qt.Vertical
         )
 
-        # Analysis windows (XRF / OAS / Raman): floating, hidden by default,
-        # toggled from the Affichage menu. Payloads are only built for the
-        # windows actually shown.
+        # Analysis windows (XRF / OAS / Raman): created lazily at the first
+        # activation of their Affichage menu action, floating and dockable;
+        # hidden by default and never created when unused.
         self.analysis_selection: list[str] = []  # selected measurement point ids
         self._analysis_refresh_timer = QTimer(self)
         self._analysis_refresh_timer.setSingleShot(True)
         self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
         self.analysis_windows = {}
-        for key, window_class in (
-            ("xrf", XrfAnalysisWindow),
-            ("oas", OasAnalysisWindow),
-            ("raman", RamanAnalysisWindow),
-        ):
-            window = window_class(self)
-            window.setObjectName(f"analysisDock{key}")
-            window.setFloating(True)
-            window.resize(880, 560)
-            window.hide()
-            window.status_message.connect(
-                lambda text: self.statusBar().showMessage(text)
-            )
-            window.refresh_requested.connect(self._on_analysis_window_shown)
-            self.analysis_windows[key] = window
+        self._analysis_action_classes = {
+            "xrf": XrfAnalysisWindow,
+            "oas": OasAnalysisWindow,
+            "raman": RamanAnalysisWindow,
+        }
 
         self._build_menus()
         self._update_title()
@@ -161,11 +151,21 @@ class MainWindow(QMainWindow):
             toggle.setText(dock.windowTitle())
             self.view_menu.addAction(toggle)
         self.view_menu.addSeparator()
-        # Floating analysis windows (XRF / OAS / Raman), hidden at startup.
-        for key, window in self.analysis_windows.items():
-            toggle = window.toggleViewAction()
-            toggle.setText(window.windowTitle())
-            self.view_menu.addAction(toggle)
+        # Floating analysis windows (XRF / OAS / Raman), created on demand.
+        self._analysis_actions = {}
+        for key, title in (
+            ("xrf", "Analyse XRF"),
+            ("oas", "Analyse OAS"),
+            ("raman", "Analyse Raman"),
+        ):
+            action = QAction(title, self)
+            action.setCheckable(True)
+            action.setChecked(False)
+            action.toggled.connect(
+                lambda checked, k=key: self._toggle_analysis_window(k, checked)
+            )
+            self._analysis_actions[key] = action
+            self.view_menu.addAction(action)
         self.view_menu.addSeparator()
         act_pin_docks = QAction("Arrimer tous les panneaux à la fenêtre", self)
         act_pin_docks.triggered.connect(self._fix_docks)
@@ -433,6 +433,44 @@ class MainWindow(QMainWindow):
         self.schedule_analysis_refresh()
 
     # ---------- analysis windows (XRF / OAS / Raman) ----------
+
+    def _toggle_analysis_window(self, analysis_key: str, checked: bool) -> None:
+        """Show (creating if first use) or hide one analysis window."""
+        window = self.analysis_windows.get(analysis_key)
+        if checked:
+            if window is None:
+                window = self._create_analysis_window(analysis_key)
+            window.show()
+            window.raise_()
+            window.activateWindow()
+        elif window is not None:
+            window.hide()
+
+    def _create_analysis_window(self, analysis_key: str):
+        window_class = self._analysis_action_classes[analysis_key]
+        window = window_class(self)
+        window.setObjectName(f"analysisDock{analysis_key}")
+        window.setFloating(True)
+        window.resize(880, 560)
+        window.hide()
+        window.status_message.connect(
+            lambda text: self.statusBar().showMessage(text)
+        )
+        window.refresh_requested.connect(self._on_analysis_window_shown)
+        window.visibilityChanged.connect(
+            lambda visible, k=analysis_key: self._sync_analysis_action(k, visible)
+        )
+        self.analysis_windows[analysis_key] = window
+        return window
+
+    def _sync_analysis_action(self, analysis_key: str, visible: bool) -> None:
+        """Closing a window with its X (or docking it) keeps the menu in sync."""
+        action = self._analysis_actions.get(analysis_key)
+        if action is None or action.isChecked() == visible:
+            return
+        action.blockSignals(True)
+        action.setChecked(visible)
+        action.blockSignals(False)
 
     def _select_measurement_for_analysis(self, measurement_id) -> None:
         """Track the measurement clicked in the Zone d'analyse list."""

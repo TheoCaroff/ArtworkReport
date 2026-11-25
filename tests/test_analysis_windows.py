@@ -48,10 +48,20 @@ def sample_project(tmp_path):
 
 def test_analysis_windows_created_hidden_and_floating(app):
     window = MainWindow()
+    assert window.analysis_windows == {}  # created lazily, on first use
+    for action in window._analysis_actions.values():
+        assert not action.isChecked()
+        action.setChecked(True)
+    # each activation created its floating window, hidden on toggling off
     assert set(window.analysis_windows) == {"xrf", "oas", "raman"}
     for analysis in window.analysis_windows.values():
-        assert analysis.isHidden()
         assert analysis.isFloating()
+        action = next(
+            a for a in window._analysis_actions.values()
+            if a.text() == analysis.windowTitle()
+        )
+        action.setChecked(False)
+        assert analysis.isHidden()
 
 
 def test_display_menu_offers_the_three_analysis_windows(app):
