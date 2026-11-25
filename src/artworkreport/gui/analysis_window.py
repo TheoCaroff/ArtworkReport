@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import time
 
 from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
@@ -101,6 +102,7 @@ class AnalysisWindowBase(QDockWidget):
         self._payload: dict | None = None
         self._page_loaded = False
         self._page_retries = 0
+        self._last_render_reload = 0.0
         self._view = None
         self._options = dict(self.DEFAULT_OPTIONS)
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
@@ -382,6 +384,33 @@ class AnalysisWindowBase(QDockWidget):
         QApplication.processEvents()
         self._view.show()
         self._view.update()
+        # Verify the page still shows its graph: docking has been seen
+        # killing the Chromium renderer (fatal "create shared context"+
+        # blank chart, up until the window is undocked). A reload restarts
+        # the renderer; _on_page_loaded then re-renders the payload.
+        self._view.page().runJavaScript(
+            "var el = document.getElementById('chart');"
+            "el ? el.childElementCount : null",
+            self._check_render_integrity,
+        )
+
+    def _check_render_integrity(self, count) -> None:
+        """Reload the engine page when its graph content was lost.
+
+        A dead renderer answers None; an empty #chart (graph vanished but
+        the page lives) answers 0. Both mean the user stares at a blank
+        chart: reload once per second at most (throttled), everything is
+        pushed again by _on_page_loaded -> _render_payload.
+        """
+        if self._view is None or not self.isVisible():
+            return
+        if isinstance(count, int) and count > 0:
+            return  # healthy: the graph (or the empty-mode notice) is there
+        now = time.monotonic()
+        if now - self._last_render_reload < 1.0:
+            return  # throttle: never reload in a loop
+        self._last_render_reload = now
+        self._view.reload()
 
     def _show_unavailable_notice(self, text: str) -> None:
         """Display the WebEngine-missing message, with a host if needed.
