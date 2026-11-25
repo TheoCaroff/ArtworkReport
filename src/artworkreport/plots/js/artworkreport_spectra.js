@@ -276,6 +276,7 @@
         var analysis = payload.analysis;
         var options = {
             show_raw: false,           // raw/processed toggle (default: traite)
+            legend: true,              // "Légende" checkbox in the windows
             x_mode: "native",
             y_mode: "native",
             normalize: "none",
@@ -489,9 +490,8 @@
             return { message: ((s && s.label) || "série") + " : aucune valeur affichable" };
         }
 
-        var name = s.label;
-        if (s.point) name = name + " ·" + (s.status === "raw" ? " brut" : " traité");
-        else name = name + " (" + (s.status === "raw" ? "brut" : "traité") + ")";
+        var name = s.label;  // no raw/processed status in the legend: the
+        // toggle button already tells the current mode
 
         var trace = {
             type: "scatter",
@@ -607,7 +607,7 @@
 
         var layout = {
             margin: { l: 68, r: 24, t: topMargin, b: 52 },
-            showlegend: traces.length > 1,
+            showlegend: options.legend !== false && traces.length > 1,
             legend: { orientation: "v" },
             hovermode: "closest",
             xaxis: {

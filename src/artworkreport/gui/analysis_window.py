@@ -140,8 +140,16 @@ class AnalysisWindowBase(QDockWidget):
             self.normalize_combo.addItem(text)
         self.normalize_combo.currentIndexChanged.connect(self._on_normalize_changed)
         norm_row.addWidget(self.normalize_combo)
+        # Legend visibility, common to every analysis window.
+        self.legend_checkbox = QCheckBox("Légende")
+        self.legend_checkbox.setChecked(True)
+        self.legend_checkbox.setToolTip("Afficher/masquer la légende Plotly.")
+        self.legend_checkbox.toggled.connect(
+            lambda checked: self.set_options(legend=bool(checked))
+        )
+        norm_row.addWidget(self.legend_checkbox)
         norm_row.addStretch(1)
-        norm_row.addWidget(QLabel("Bornes (axe X) :"))
+        norm_row.addWidget(QLabel("Bornes pour la normalisation :"))
         self.bounds_min_edit = QLineEdit()
         self.bounds_min_edit.setPlaceholderText("min")
         self.bounds_min_edit.setMaximumWidth(90)
@@ -529,6 +537,7 @@ class OasAnalysisWindow(AnalysisWindowBase):
         "x_mode": "nm",
         "y_mode": "absorbance",
         "show_raw": False,
+        "legend": True,
         "normalize": "none",
         "norm_bounds": None,
         "rainbow": False,
@@ -583,6 +592,7 @@ class RamanAnalysisWindow(AnalysisWindowBase):
         "x_mode": "cm^-1",
         "y_mode": "native",
         "show_raw": False,
+        "legend": True,
         "normalize": "none",
         "norm_bounds": None,
         "rainbow": False,
@@ -617,6 +627,7 @@ class XrfAnalysisWindow(AnalysisWindowBase):
         "x_mode": "keV",
         "y_mode": "native",
         "show_raw": False,
+        "legend": True,
         "normalize": "none",
         "norm_bounds": None,
         "rainbow": False,
