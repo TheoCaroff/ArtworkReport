@@ -20,7 +20,7 @@ import importlib.util
 import json
 import time
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -160,11 +160,6 @@ class AnalysisWindowBase(QDockWidget):
         # Dock swap: the view being replaced, kept visible (last frame)
         # until the fresh page has loaded.
         self._pending_swap = None
-        # Snapshot of the chart as last displayed healthy: shown as an
-        # overlay during a dock swap, when the replaced view's native
-        # window dies and would otherwise flash white.
-        self._last_frame = None
-        self._swap_overlay = None
         self._options = dict(self.DEFAULT_OPTIONS)
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
         self._usable_axes: list[str] = []
@@ -467,17 +462,6 @@ class AnalysisWindowBase(QDockWidget):
         QTimer.singleShot(0, self._nudge_view)
         QTimer.singleShot(150, self._nudge_view)
 
-    def _cache_last_frame(self) -> None:
-        """Snapshot the chart as currently displayed (dock swap overlay)."""
-        if self._view is None or not self.isVisible():
-            return
-        try:
-            frame = self._view.grab()
-        except RuntimeError:  # the view was destroyed in the meantime
-            return
-        if frame is not None and not frame.isNull():
-            self._last_frame = frame
-
     def _rebuild_view(self) -> None:
         """Rebuild the web view from scratch (dock transitions).
 
@@ -490,14 +474,13 @@ class AnalysisWindowBase(QDockWidget):
         cache, payload and options re-rendered on load (deterministic,
         no reliance on Chromium's re-parenting behaviour).
 
-        The replacement is smooth on two levels: (1) the fresh page loads
-        in a still hidden view while the old one keeps its last frame on
-        screen; (2) when a snapshot of the last healthy chart is available
-        (_last_frame), it is displayed as an overlay for the whole swap --
-        the replaced view's native window dying at the re-parent could
-        otherwise flash a big white area, notably on the FIRST docking.
-        The widgets are exchanged only in _on_page_loaded, once the new
-        page is ready.
+        The replacement keeps the old view DISPLAYING its last frame while
+        the fresh page loads in a second, still hidden view (_ensure_view
+        hides it when a swap is pending). The widgets are exchanged only
+        in _on_page_loaded, once the new page is ready. No snapshot
+        overlay here on purpose: a QLabel carrying the last chart frame
+        inflates the floating window's size hint -- at dock time the
+        window visibly blew up to full screen before docking.
         """
         if self._view is None or not self.isVisible():
             return
@@ -511,18 +494,6 @@ class AnalysisWindowBase(QDockWidget):
         self._page_loaded = False
         self._pending_swap = old_view
         self._ensure_view()
-        if self._last_frame is not None:
-            # Cover the chart slot with the last healthy frame while the
-            # fresh page loads; the old view is hidden (its native window
-            # is broken by the re-parenting anyway).
-            overlay = QLabel()
-            overlay.setPixmap(self._last_frame)
-            overlay.setScaledContents(True)
-            overlay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._swap_overlay = overlay
-            self._insert_chart_widget(overlay)
-            if old_view is not None:
-                old_view.hide()
 
     def _finish_view_swap(self) -> None:
         """Exchange the old view with the freshly loaded one (dock swap)."""
@@ -530,11 +501,6 @@ class AnalysisWindowBase(QDockWidget):
         if self._view is None:
             return
         self._view.show()
-        if self._swap_overlay is not None:
-            overlay, self._swap_overlay = self._swap_overlay, None
-            overlay.hide()
-            overlay.setParent(None)
-            overlay.deleteLater()
         if old_view is None:
             return
         old_view.hide()
@@ -580,8 +546,7 @@ class AnalysisWindowBase(QDockWidget):
         if self._view is None or not self.isVisible():
             return
         if isinstance(count, int) and count > 0:
-            self._cache_last_frame()  # healthy chart: refresh the snapshot
-            return
+            return  # healthy: the graph (or the empty-mode notice) is there
         now = time.monotonic()
         if now - self._last_render_reload < 1.0:
             return  # throttle: never reload in a loop
@@ -659,10 +624,6 @@ class AnalysisWindowBase(QDockWidget):
             "document.getElementById('chart'), window.__payload, window.__opts);"
         )
         self._view.page().runJavaScript(script)
-        # Plotly has drawn (or will within ms): snapshot the chart so a
-        # subsequent dock swap can display this exact frame while the
-        # fresh page loads.
-        QTimer.singleShot(500, self._cache_last_frame)
 
     def _push_options(self) -> None:
         if self._view is None or not self._page_loaded:

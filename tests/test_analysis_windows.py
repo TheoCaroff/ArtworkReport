@@ -580,51 +580,37 @@ def test_curve_click_unknown_id_falls_back_to_zone(app, sample_project):
     assert window.zone_panel.current_zone_id() == zone.id
 
 
-def test_rebuild_swap_uses_cached_frame_overlay(app):
-    """Docking rebuild: with a snapshot of the last healthy chart, the
-    swap inserts a full-size overlay (and hides the replaced view) so the
-    dying native window of the old view cannot flash white; the second
-    rebuild request for the same gesture is a no-op; _finish_view_swap
-    retires the overlay and the old view."""
-    from PySide6.QtGui import QColor, QPixmap
-
+def test_rebuild_swap_keeps_old_view_until_fresh_page_loads(app):
+    """Docking rebuild: the replaced view keeps its slot (last frame on
+    screen) while a swap is under way; a second rebuild request for the
+    same gesture is a no-op; _finish_view_swap retires the old view.
+    No snapshot overlay on purpose: a QLabel carrying the last chart
+    frame inflated the floating window's size hint -- at dock time the
+    window visibly blew up to full screen before docking."""
     window = OasAnalysisWindow()
     window.show()  # _rebuild_view refuses to run on a hidden window
     QApplication.processEvents()
     ensured = []
     window._ensure_view = lambda: ensured.append(True)  # noqa: SLF001
     old_view = QLabel("ancienne vue")  # fake view with a hide() method
+    old_view.show()
     window._view = old_view
-    pixmap = QPixmap(40, 30)
-    pixmap.fill(QColor("steelblue"))
-    window._last_frame = pixmap
 
     window._rebuild_view()
     assert ensured == [True]
     assert window._pending_swap is old_view
-    overlay = window._swap_overlay
-    assert overlay is not None
-    assert overlay.pixmap().toImage() == pixmap.toImage()
+    assert not old_view.isHidden()  # still displaying its last frame
 
     # A second rebuild request during the swap (dockLocationChanged right
-    # after topLevelChanged) must not stack a second view/overlay.
+    # after topLevelChanged) must not stack a second view.
     window._rebuild_view()
     assert ensured == [True]
 
-    # Fresh view loaded: the swap retires overlay and old view.
+    # Fresh view loaded: the swap retires the old view.
     fresh = QLabel()
     window._view = fresh
     window._finish_view_swap()
     assert window._pending_swap is None
-    assert window._swap_overlay is None
     assert not fresh.isHidden()
-
-    # Without a cached frame, no overlay: the old view keeps displaying
-    # its last frame until the fresh page loads (previous behaviour).
-    window._swap_overlay = None
-    window._last_frame = None
-    window._view = old_view = QLabel("ancienne vue")
-    window._pending_swap = None
-    window._rebuild_view()
-    assert window._swap_overlay is None
+    assert old_view.isHidden()
     window.close()
