@@ -118,7 +118,8 @@ def test_zone_visibility_from_tree_checkboxes(app, sample_project):
     window.refresh_zone_tree()
     assert window.zone_tree.topLevelItemCount() == 1
 
-    group_item = window.zone_tree.topLevelItem(0)
+    root_item = window.zone_tree.topLevelItem(0)
+    group_item = root_item.child(0)
     assert not group_item.data(0, Qt.UserRole)
     zone_item = group_item.child(0)
     assert zone_item.data(0, Qt.UserRole)
@@ -133,6 +134,88 @@ def test_zone_visibility_from_tree_checkboxes(app, sample_project):
     group_item.setCheckState(0, Qt.Unchecked)
     assert window.viewer.is_zone_visible(zone_id) is False
     assert group_item.child(0).checkState(0) == Qt.Unchecked
+
+
+def test_panel_root_tree_cascades_visibility(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Multi")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Multi_Bleu_A", "Bleu",
+        coordinates={"x": [5, 30, 15], "y": [5, 25, 35]}, photo_id=photo_ref.id,
+    )
+    panel_service.add_zone(
+        window.panel, "Multi_Rouge_B", "Rouge",
+        coordinates={"x": [40, 80, 60], "y": [5, 25, 35]}, photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+
+    # One panel root holding every zone of the panel.
+    assert window.zone_tree.topLevelItemCount() == 1
+    root = window.zone_tree.topLevelItem(0)
+    data = root.data(0, Qt.UserRole)
+    assert isinstance(data, tuple) and data[0] == "panel"
+    assert root.text(0).startswith("Panneau : Multi")
+    assert root.childCount() == 2  # one branch per colour group
+    assert root.checkState(0) == Qt.Checked
+
+    bleu_zone = root.child(0).child(0).data(0, Qt.UserRole)
+    rouge_zone = root.child(1).child(0).data(0, Qt.UserRole)
+
+    # Unchecking the panel hides every zone of the panel.
+    root.setCheckState(0, Qt.Unchecked)
+    window.on_tree_item_changed(root, 0)
+    assert window.viewer.is_zone_visible(bleu_zone) is False
+    assert window.viewer.is_zone_visible(rouge_zone) is False
+    assert root.child(0).checkState(0) == Qt.Unchecked
+    assert root.child(0).child(0).checkState(0) == Qt.Unchecked
+
+    # Rechecking restores the whole panel.
+    root.setCheckState(0, Qt.Checked)
+    window.on_tree_item_changed(root, 0)
+    assert window.viewer.is_zone_visible(bleu_zone) is True
+    assert window.viewer.is_zone_visible(rouge_zone) is True
+
+    # Hiding a single zone leaves the panel and its group partially checked.
+    zone_item = root.child(0).child(0)
+    zone_item.setCheckState(0, Qt.Unchecked)
+    window.on_tree_item_changed(zone_item, 0)
+    assert root.child(0).checkState(0) == Qt.Unchecked
+    assert root.checkState(0) == Qt.PartiallyChecked
+
+
+def test_photo_viewer_is_a_dockable_window(app, sample_project):
+    from PySide6.QtWidgets import QMainWindow
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.show()
+
+    # The photo is no longer the central widget: it lives in its own dock
+    # (default placement: centre, flanked by Panneau and the analysis docks).
+    assert window.centralWidget() is None
+    assert window.viewer_dock.windowTitle() == "Visuel du panneau"
+    assert window.dockWidgetArea(window.viewer_dock) != 0
+    toggles = [a.text() for a in window.view_menu.actions()]
+    assert "Visuel du panneau" in toggles
+
+    # Nesting enabled: dock windows can be arranged side by side, and docks
+    # dropped on each other group as tabs (AllowTabbedDocks is a default option).
+    assert window.dockNestingEnabled() is True
+    assert bool(window.dockOptions() & QMainWindow.DockOption.AllowTabbedDocks)
+
+    # "Arrimer tous les panneaux" brings the photo dock back as well.
+    window.viewer_dock.setFloating(True)
+    window._fix_docks()
+    assert not window.viewer_dock.isFloating()
+    assert window.viewer_dock.toggleViewAction().isChecked()
+    window.close()
 
 
 def test_zone_resize_updates_coordinates(app, sample_project):
@@ -391,12 +474,12 @@ def test_tree_point_label_falls_back_to_instrument_family(app, sample_project):
     panel_service.update_measurement(window.panel, measurement.id, x=10.0, y=10.0)
     window.refresh_zone_tree()
 
-    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    zone_item = window.zone_tree.topLevelItem(0).child(0).child(0)
     assert zone_item.child(0).text(0) == "XRF"
 
     panel_service.update_measurement(window.panel, measurement.id, name="Raman_2")
     window.refresh_zone_tree()
-    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    zone_item = window.zone_tree.topLevelItem(0).child(0).child(0)
     assert zone_item.child(0).text(0) == "Raman_2"
 
 
@@ -460,7 +543,9 @@ def test_delete_zone_removes_tree_and_measurements(app, sample_project):
     assert window.panel.audit_log[-1]["action"].endswith("measurements")
 
     window._do_delete_zone(other.id)
-    assert window.zone_tree.topLevelItemCount() == 0
+    # The panel root stays (one top-level item), but it has no zone branches left.
+    assert window.zone_tree.topLevelItemCount() == 1
+    assert window.zone_tree.topLevelItem(0).childCount() == 0
 
 
 def test_display_menu_docks_and_fix_all(app, sample_project):
@@ -625,7 +710,7 @@ def test_measurement_point_placement_and_tree(app, sample_project):
         for mid in window.viewer._point_items
     )
 
-    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    zone_item = window.zone_tree.topLevelItem(0).child(0).child(0)
     assert zone_item.childCount() == 1
     measurement_item = zone_item.child(0)
     assert measurement_item.data(0, Qt.UserRole) == ("measurement", measurement.id)
@@ -721,7 +806,7 @@ def test_point_visibility_checkbox_in_tree(app, sample_project):
     panel_service.update_measurement(window.panel, measurement.id, x=50.0, y=40.0)
     window.refresh_zone_tree()
     window.refresh_overlays()
-    zone_item = window.zone_tree.topLevelItem(0).child(0)
+    zone_item = window.zone_tree.topLevelItem(0).child(0).child(0)
     point_item = zone_item.child(0)
     assert point_item.checkState(0) == Qt.Checked
     marker = window.viewer._point_items[measurement.id]

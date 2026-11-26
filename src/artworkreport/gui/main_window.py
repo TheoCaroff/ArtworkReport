@@ -64,20 +64,32 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.viewer)
-        self.setCentralWidget(central)
 
         self.zone_tree = QTreeWidget()
-        self.zone_tree.setHeaderLabel("Zones (groupe / sous-groupe)  ☑ = visible")
+        self.zone_tree.setHeaderLabel("Panneau, zones  ☑ = visible")
         from PySide6.QtWidgets import QAbstractItemView
 
         self.zone_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.zone_tree.itemClicked.connect(self.on_tree_clicked)
         self.zone_tree.itemChanged.connect(self.on_tree_item_changed)
         self._updating_tree = False
+        self._default_dock_sizes_applied = False
+
         self.panel_dock = QDockWidget("Panneau", self)
         self.panel_dock.setObjectName("panelDock")
         self.panel_dock.setWidget(self.zone_tree)
-        self.addDockWidget(Qt.LeftDockWidgetArea, self.panel_dock)
+        # Panneau  |  photo  |  Zone d'analyse + Mesure : the photo itself is a
+        # dockable window so that several dock windows can be arranged side by
+        # side (nesting enabled) around it, overlapping docks become tabs.
+        self.setDockNestingEnabled(True)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.panel_dock)
+
+        self.viewer_dock = QDockWidget("Visuel du panneau", self)
+        self.viewer_dock.setObjectName("viewerDock")
+        self.viewer_dock.setWidget(central)
+        self.splitDockWidget(
+            self.panel_dock, self.viewer_dock, Qt.Orientation.Horizontal
+        )
 
         self.zone_panel = ZonePanel()
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
@@ -127,6 +139,10 @@ class MainWindow(QMainWindow):
             self.properties_dock, self.measures_dock, Qt.Vertical
         )
 
+        self.splitDockWidget(
+            self.properties_dock, self.measures_dock, Qt.Vertical
+        )
+
         # Analysis windows (XRF / OAS / Raman): created lazily at the first
         # activation of their Affichage menu action, floating and dockable;
         # hidden by default and never created when unused.
@@ -162,7 +178,12 @@ class MainWindow(QMainWindow):
         self.file_menu.addAction(act_photo)
 
         self.view_menu = self.menuBar().addMenu("Affic&hage")
-        for dock in (self.panel_dock, self.properties_dock, self.measures_dock):
+        for dock in (
+            self.viewer_dock,
+            self.panel_dock,
+            self.properties_dock,
+            self.measures_dock,
+        ):
             toggle = dock.toggleViewAction()
             toggle.setText(dock.windowTitle())
             self.view_menu.addAction(toggle)
@@ -236,6 +257,21 @@ class MainWindow(QMainWindow):
     def _update_title(self) -> None:
         name = self.panel.name if self.panel else "sans panneau"
         self.setWindowTitle(f"ArtworkReport — {name}")
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._default_dock_sizes_applied:
+            self._default_dock_sizes_applied = True
+            self.resizeDocks(
+                [self.panel_dock, self.viewer_dock, self.properties_dock],
+                [280, 640, 320],
+                Qt.Orientation.Horizontal,
+            )
+            self.resizeDocks(
+                [self.properties_dock, self.measures_dock],
+                [420, 240],
+                Qt.Orientation.Vertical,
+            )
 
     # ---------- panel lifecycle ----------
 
@@ -654,19 +690,26 @@ class MainWindow(QMainWindow):
         if self.panel is None:
             self._updating_tree = False
             return
+        checkable = (
+            Qt.ItemIsEnabled | Qt.ItemIsUserCheckable
+        )
+        # Panel root: one checkbox to show/hide every zone of the panel. A step
+        # towards multi-panel handling, where a branch per panel is expected.
+        root = QTreeWidgetItem([f"Panneau : {self.panel.name}"])
+        root.setData(0, Qt.UserRole, ("panel", self.panel.id))
+        root.setFlags(Qt.ItemIsEnabled | checkable)
+        root.setCheckState(0, Qt.Checked)
+        self.zone_tree.addTopLevelItem(root)
         groups: dict[str, dict[str, list]] = {}
         for zone in self.panel.zones:
             groups.setdefault(zone.color_group or "(sans groupe)", {}).setdefault(
                 zone.color_subgroup or "", []
             ).append(zone)
-        checkable = (
-            Qt.ItemIsEnabled | Qt.ItemIsUserCheckable
-        )
         for group, subgroups in sorted(groups.items()):
             group_item = QTreeWidgetItem([group])
             group_item.setFlags(Qt.ItemIsEnabled | checkable)
             group_item.setCheckState(0, Qt.Checked)
-            self.zone_tree.addTopLevelItem(group_item)
+            root.addChild(group_item)
             for subgroup, zones in sorted(subgroups.items()):
                 parent = group_item
                 if subgroup:
@@ -734,13 +777,20 @@ class MainWindow(QMainWindow):
     def _sync_parent_state(self, item: QTreeWidgetItem) -> None:
         for index in range(item.childCount()):
             self._sync_parent_state(item.child(index))
-        zone_id = item.data(0, Qt.UserRole)
-        if zone_id or item.childCount() == 0:
+        data = item.data(0, Qt.UserRole)
+        # Leaves: zones (str) and measurement points (tuple "measurement", …).
+        # Containers: group/subgroup (no data) and the panel root ("panel", …)
+        # both reflect the aggregate of their children.
+        is_panel_root = isinstance(data, tuple) and len(data) == 2 and data[0] == "panel"
+        if (data is not None and not is_panel_root) or item.childCount() == 0:
             return
         states = [
             item.child(i).checkState(0) == Qt.Checked
             for i in range(item.childCount())
-            if isinstance(item.child(i).data(0, Qt.UserRole), str)
+            if not (
+                isinstance(item.child(i).data(0, Qt.UserRole), tuple)
+                and item.child(i).data(0, Qt.UserRole)[0] == "measurement"
+            )
         ]
         if not states:
             return
@@ -766,7 +816,14 @@ class MainWindow(QMainWindow):
                 self.schedule_analysis_refresh()
                 return
             zone_id = item.data(0, Qt.UserRole)
-            if zone_id:
+            if isinstance(zone_id, tuple) and len(zone_id) == 2 and zone_id[0] == "panel":
+                # Panel root visibility: drives every zone of the panel. Points
+                # follow their zone automatically (measurement.visible is not
+                # modified, so re-checking restores the previous points state).
+                for child, child_zone in self._zone_items_below(item):
+                    child.setCheckState(0, item.checkState(0))
+                    self.viewer.set_zone_visible(child_zone, visible)
+            elif zone_id:
                 self.viewer.set_zone_visible(zone_id, visible)
             else:
                 for child, child_zone in self._zone_items_below(item):
@@ -789,7 +846,8 @@ class MainWindow(QMainWindow):
                 self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
             return
-        if data:
+        if isinstance(data, str) and data:
+            # Group items (no data) and the panel root are not selectable zones.
             self._select_zone(data)
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
@@ -843,7 +901,7 @@ class MainWindow(QMainWindow):
             return
         item = self.zone_tree.currentItem()
         zone_id = item.data(0, Qt.UserRole) if item is not None else None
-        if not zone_id:
+        if not isinstance(zone_id, str) or not zone_id:
             QMessageBox.information(
                 self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
             )
@@ -947,7 +1005,12 @@ class MainWindow(QMainWindow):
     # ---------- tools & display ----------
 
     def _fix_docks(self) -> None:
-        for dock in (self.panel_dock, self.properties_dock, self.measures_dock):
+        for dock in (
+            self.panel_dock,
+            self.viewer_dock,
+            self.properties_dock,
+            self.measures_dock,
+        ):
             dock.setFloating(False)
             if not dock.toggleViewAction().isChecked():
                 dock.toggleViewAction().setChecked(True)
@@ -960,7 +1023,7 @@ class MainWindow(QMainWindow):
             return
         item = self.zone_tree.currentItem()
         zone_id = item.data(0, Qt.UserRole) if item is not None else None
-        if not zone_id:
+        if not isinstance(zone_id, str) or not zone_id:
             QMessageBox.information(
                 self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
             )

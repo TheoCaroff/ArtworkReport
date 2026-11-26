@@ -133,7 +133,7 @@ assistant de relocalisation, champ commentaire par mesure, retouche des
 contours (poignées), masquage des zones, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
 masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesure) et les
-armer toutes à la fenêtre. Cliquer une zone directement sur la photo la
+arrimer toutes à la fenêtre. Cliquer une zone directement sur la photo la
 sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
 **un point de localisation** (nom + position en pixels d'image) affiché en
 vert sur la photo et listé sous sa zone dans l'arbre ; un double-clic sur
@@ -244,7 +244,19 @@ report = batch_import.import_by_types(
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
   enfants, l'état survit au rechargement de la vue. Masquer une zone masque
   aussi ses points de mesure ; l'arbre n'affiche que les points créés par
-  l'utilisateur, rangés sous leur zone.
+  l'utilisateur, rangés sous leur zone. **Élément racine « Panneau : nom »**
+: une seule case pour afficher/masquer l'intégralité des zones du panneau
+  (première étape de la gestion multi-panneaux : un panneau = une branche).
+  Le groupe et la racine passent en état intermédiaire si une seule zone est
+  masquée.
+- **Fenêtre ancrable « Visuel du panneau »** : la photo n'est plus un
+  widget central mais une fenêtre ancrable comme les autres (cachée depuis
+  le menu Affichage si besoin, réaffichable, arrimable par glissement).
+  Disposition par défaut identique à l'ancienne : Panneau à gauche, photo au
+  centre, Zone d'analyse / Mesure à droite. L'imbrication des docks est
+  activée : plusieurs fenêtres peuvent être posées côte à côte ; déposées
+  l'une sur l'autre, elles se regroupent en onglets (comportement habituel
+  des docks Qt).
 - **Supprimer** : Zone → « Supprimer la zone sélectionnée… » ; la zone et
   toutes ses mesures sont retirées après confirmation, l'action est
   journalisée (pensez à enregistrer).
