@@ -171,6 +171,10 @@ img.ar-photo { width: 100%; max-width: 100%; }
 .ar-zone-list { list-style: none; padding: 0; }
 .ar-zone-list li { margin: 4px 0; }
 table { border-collapse: collapse; margin: 12px 0; }
+.ar-zone-tip { position: absolute; display: none; background: #fffbe8;
+               border: 1px solid #b8a860; padding: 8px 12px;
+               z-index: 100; max-width: 280px; }
+.ar-row-hl td { background: #fff3bf; }
 th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
 th { background: #efe9dc; }
 """
@@ -253,6 +257,9 @@ _BOOTSTRAP_JS = """
         var rainbow = document.createElement("label");
         rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
         bar.appendChild(rainbow);
+        var raw = document.createElement("label");
+        raw.innerHTML = '<input type="checkbox" data-opt="raw"> Donn\u00e9es brutes';
+        bar.appendChild(raw);
         bar.addEventListener("change", refreshChart.bind(null, name));
     }
 
@@ -292,12 +299,14 @@ _BOOTSTRAP_JS = """
         var y = controls.querySelector('[data-opt="y_mode"]');
         var norm = controls.querySelector('[data-opt="normalize"]');
         var rainbow = controls.querySelector('[data-opt="rainbow"]');
+        var rawBox = controls.querySelector('[data-opt="raw"]');
         var legend = controls.querySelector('[data-opt="legend"]');
         if (x) options.x_mode = x.value;
         if (y) options.y_mode = y.value;
         if (norm) options.normalize = norm.value;
         if (legend) options.legend = legend.checked;
         if (rainbow) options.rainbow = rainbow.checked;
+        if (rawBox) options.show_raw = rawBox.checked;
         return options;
     }
 
@@ -486,6 +495,10 @@ _BOOTSTRAP_JS = """
                     poly.setAttribute("stroke-width", "3");
                     poly.setAttribute("vector-effect", "non-scaling-stroke");
                     poly.setAttribute("data-zone", zone.id);
+                    poly.addEventListener("click", function (ev) {
+                        ev.stopPropagation();
+                        zoneClick(zone, ev);
+                    });
                     svg.appendChild(poly);
                 } else if (zone.shape === "point" && xs.length >= 1) {
                     var dot = document.createElementNS(NS, "circle");
@@ -497,12 +510,45 @@ _BOOTSTRAP_JS = """
                     dot.setAttribute("stroke-width", "2");
                     dot.setAttribute("vector-effect", "non-scaling-stroke");
                     dot.setAttribute("data-zone", zone.id);
+                    dot.addEventListener("click", function (ev) {
+                        ev.stopPropagation();
+                        zoneClick(zone, ev);
+                    });
                     svg.appendChild(dot);
                 }
             });
         }
         if (img.complete) draw();
         else img.addEventListener("load", draw);
+
+        function zoneClick(zone, ev) {
+            var tip = document.getElementById("ar-zone-tip");
+            var names = [zone.name];
+            (zone.alternate_names || []).forEach(function (alt) {
+                names.push(alt);
+            });
+            tip.innerHTML = "<strong>" + zone.name + "</strong>" +
+                (names.length > 1
+                    ? '<div class="ar-tip-alt">'
+                      + names.slice(1).join(", ") + "</div>"
+                    : "");
+            tip.style.display = "block";
+            tip.style.left = (ev.pageX + 12) + "px";
+            tip.style.top = (ev.pageY + 12) + "px";
+            document.querySelectorAll(".ar-measure-row")
+                .forEach(function (row) {
+                    row.classList.toggle("ar-row-hl",
+                        row.dataset.zoneId === zone.id);
+                });
+        }
+        wrap.addEventListener("click", function () {
+            var tip = document.getElementById("ar-zone-tip");
+            if (tip) tip.style.display = "none";
+            document.querySelectorAll(".ar-measure-row")
+                .forEach(function (row) {
+                    row.classList.remove("ar-row-hl");
+                });
+        });
     });
 })();
 """
@@ -530,6 +576,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         "</head>\n"
         "<body>\n"
         f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
+        '<div class="ar-zone-tip" id="ar-zone-tip"></div>\n'
         "<main>\n"
         "<section id=\"visualisation\">\n"
         f'<div class="ar-photo-col">{photos_html}'
@@ -654,7 +701,7 @@ def _measurement_row(measurement, attachments: dict) -> str:
         link = (f'<a href="{attachment["data_uri"]}" '
                 f'download="{entry["filename"]}">Télécharger</a>')
     return (
-        "<tr>"
+        '<tr data-zone-id="' + html.escape(measurement.zone_id or "") + '">'
         f'<td>{html.escape(entry["label"])}</td>'
         f'<td>{html.escape(entry["type"])}</td>'
         f'<td>{html.escape(entry["notes"] or "")}</td>'
