@@ -174,7 +174,81 @@ _BOOTSTRAP_JS = """
         document.getElementById("ar-data").textContent
     );
     var spectra = data.spectra || {};
-    var rendered = {};
+    var built = {};
+    var AXES_LABELS = {
+        "nm": "Longueur d'onde (nm)", "cm^-1": "Nombre d'onde (cm\u207b\u00b9)",
+        "eV": "\u00c9nergie (eV)", "keV": "\u00c9nergie (keV)",
+        "canal": "Canal", "native": "Natif",
+    };
+
+    function axesOf(payload) {
+        var out = [];
+        payload.series.forEach(function (s) {
+            var axes = (s.options && s.options.axes) || [];
+            axes.forEach(function (a) {
+                if (out.indexOf(a) === -1) out.push(a);
+            });
+        });
+        return out;
+    }
+
+    function buildControls(name, payload) {
+        var bar = document.getElementById("controls-" + name);
+        if (!bar) return;
+        var axes = axesOf(payload);
+        if (axes.length > 1) {
+            var sel = document.createElement("select");
+            sel.setAttribute("data-opt", "x_mode");
+            axes.forEach(function (mode) {
+                var opt = document.createElement("option");
+                opt.value = mode;
+                opt.textContent = AXES_LABELS[mode] || mode;
+                sel.appendChild(opt);
+            });
+            bar.appendChild(sel);
+        }
+        var norm = document.createElement("select");
+        norm.setAttribute("data-opt", "normalize");
+        [
+            ["Aire totale", "area"], ["Soustraire le minimum", "min"],
+            ["Maximum = 1", "max"], ["Min soustrait, max = 1", "min_max"],
+            ["Aucune", "none"],
+        ].forEach(function (pair) {
+            var opt = document.createElement("option");
+            opt.value = pair[0] === pair[1] ? pair[0] : pair[1];
+            opt.textContent = pair[0];
+            norm.appendChild(opt);
+        });
+        bar.appendChild(norm);
+        var legend = document.createElement("label");
+        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> L\u00e9gende';
+        bar.appendChild(legend);
+        var rainbow = document.createElement("label");
+        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
+        bar.appendChild(rainbow);
+        bar.addEventListener("change", refreshChart.bind(null, name));
+    }
+
+    function refreshChart(name) {
+        var el = document.getElementById("chart-" + name);
+        if (!el) return;
+        var payload = spectra[name];
+        var controls = document.getElementById("controls-" + name);
+        var options = {};
+        if (controls) {
+            var x = controls.querySelector('[data-opt="x_mode"]');
+            var norm = controls.querySelector('[data-opt="normalize"]');
+            var legend = controls.querySelector('[data-opt="legend"]');
+            if (x) options.x_mode = x.value;
+            if (norm) options.normalize = norm.value;
+            if (legend) options.legend = legend.checked;
+        }
+        try {
+            ArtworkReportSpectra.render(el, payload, options);
+        } catch (err) {
+            el.textContent = "Erreur d'affichage : " + err;
+        }
+    }
 
     function showTab(name) {
         document.querySelectorAll(".ar-tab-panel").forEach(function (el) {
@@ -183,19 +257,9 @@ _BOOTSTRAP_JS = """
         document.querySelectorAll(".ar-tab").forEach(function (btn) {
             btn.classList.toggle("ar-tab-active", btn.dataset.tab === name);
         });
-        if (!rendered[name]) {
-            rendered[name] = true;
-            renderChart(name);
-        }
-    }
-
-    function renderChart(name) {
-        var el = document.getElementById("chart-" + name);
-        if (!el) return;
-        try {
-            ArtworkReportSpectra.render(el, spectra[name], {});
-        } catch (err) {
-            el.textContent = "Erreur d'affichage : " + err;
+        if (!built[name]) {
+            built[name] = true;
+            buildControls(name, spectra[name]);
         }
     }
 
@@ -204,8 +268,8 @@ _BOOTSTRAP_JS = """
             showTab(btn.dataset.tab);
         });
     });
-    var tabs = document.querySelectorAll(".ar-tab");
-    if (tabs.length) showTab(tabs[0].dataset.tab);
+    var first = document.querySelector(".ar-tab");
+    if (first) showTab(first.dataset.tab);
 })();
 """
 
@@ -285,6 +349,7 @@ def _spectra_html(spectra: dict) -> str:
         )
         panels.append(
             f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
+            f'<div class="ar-controls" id="controls-{key}"></div>'
             f'<div class="ar-chart" id="chart-{key}"></div></div>'
         )
     if not tabs:
