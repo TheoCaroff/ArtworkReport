@@ -457,7 +457,7 @@ _BOOTSTRAP_JS = """
         var img = wrap.querySelector("img");
         var svg = document.createElementNS(NS, "svg");
         svg.setAttribute("class", "ar-zone-overlay");
-        wrap.appendChild(svg);
+        wrap.querySelector(".ar-photo-box").appendChild(svg);
         function draw() {
             svg.setAttribute("viewBox",
                 "0 0 " + img.naturalWidth + " " + img.naturalHeight);
