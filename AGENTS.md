@@ -1,0 +1,166 @@
+# AGENTS.md — contexte de travail pour les sessions d'assistance
+
+Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
+travaillant sur ArtworkReport. Il résume la mission, les règles non
+négociables, l'architecture, l'état courant et les conventions de travail.
+**Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
+développeur/assistant.
+
+## Mission du projet
+
+ArtworkReport documente, archive et publie en science ouverte les analyses
+scientifiques de panneaux de vitrail (XRF, Raman, absorption optique OAS,
+composition chimique…). Il ne fait **aucun** traitement scientifique : il
+centralise, organise, visualise et publie des mesures déjà acquises et
+traitées ailleurs. Public visé : un chercheur en verre archéologique
+(l'utilisateur principal travaille en français ; le code et les tests sont en
+anglais, l'interface utilisateur en français pour l'instant).
+
+## Règles non négociables
+
+1. **Ne jamais modifier, déplacer ni copier un fichier scientifique** (données
+   brutes/traitées, photos, images). Tout est référencé, rien n'est dupliqué.
+2. **Une base JSON par panneau** (`<nom>.panel.json`) : lisible par un humain,
+   indépendante du logiciel, `schema_version` validée par
+   `persistence/schemas/panel.schema.json` (v2), écriture atomique + `.bak`.
+3. **Identifiants permanents** (`ids.py`, préfixes `z-`, `m-`, `i-`, …) : jamais
+   réassignés, indépendants des noms affichés. Les noms (zones, points,
+   groupes) sont libres et renommables.
+4. **Références de fichiers résilientes** : chemin relatif à la base + fichier
+   d'ancrage `.artworkreport-anchor-*` + SHA-256. Un fichier modifié est
+   signalé, jamais réattaché en silence. La relocalisation est mémorisée dans
+   le panneau (dossiers supplémentaires de recherche persistés).
+5. **Python ≥ 3.10** (pas d'API plus récente ; `removesuffix` etc. ok).
+
+## Architecture (tour d'horizon)
+
+```
+model/        panel.py (panel, photos, zones, mesures, images, journal),
+              file_ref.py (référence robuste)
+persistence/  panel_repository.py + schemas/panel.schema.json
+services/     panel_service, file_integrity (relocalisation), association,
+              batch_import (import par lot ET par type d'instrument),
+              instrument_types (blocs Raman brut/OAS brut/…), spectrum_data
+readers/      reader_factory + generic.py pilotés par profils YAML
+              (readers/profiles embarqués : xrf_mca, xrf_processed,
+              raman_raw, raman_processed, optical_raw_tvis/tnir, joint)
+plots/        payload.py (séries JSON) + js/artworkreport_spectra.js
+              (moteur d'affichage partagé GUI ↔ futur export HTML)
+gui/          main_window, photo_viewer, zone_panel (« Zone d'analyse »),
+              measures_panel (« Mesure »), analysis_window (XRF/OAS/Raman),
+              spectrum_viewer, image_viewer, image_block, import_types,
+              dock_titlebar
+```
+
+Quand un profil de lecture change, les mesures existantes s'adaptent au profil
+courant (relire avec le profil actif ; adaptation tracée dans le journal).
+
+## Conventions GUI (points durs acquis à ne pas casser)
+
+- **Fenêtres ancrables** : Panneau (arbre), Visuel du panneau (photo),
+  Zone d'analyse, Mesure, + fenêtres d'analyse XRF/OAS/Raman (flottantes par
+  défaut, cachées au démarrage, débrayables du menu Affichage).
+- **Disposition par défaut** : 1/6 de la largeur pour le Panneau, 4/6 pour la
+  photo, 1/6 pour la colonne droite (Zone d'analyse + Mesure, 7:4 vertical).
+  Attention : les `QLabel` de titres et les longs textes ne doivent **jamais**
+  dicter une largeur minimale (`QSizePolicy.Ignored`, wordWrap) — c'était une
+  source de bug de disposition.
+- **Barres de titre personnalisées** (`dock_titlebar.py`) : verrou (figer),
+  ancre (indocable), détacher, fermer.
+- **Fenêtres d'analyse** : `QDockWidget` + `QWebEngineView` créé paresseusement
+  au premier show (Chromium interdit dans les tests). Clic sur une courbe →
+  `console.log("__AR_SELECT__<id mesure>|<id zone>")` décodé par une sous-classe
+  de `QWebEnginePage` (`javaScriptConsoleMessage`) → signal `curve_clicked`.
+  **Pas de navigation custom-scheme** (ça fait scintiller la page) et **pas de
+  QWebChannel** (absent de PySide6-Essentials). Le hook
+  `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
+  ainsi que l'export HTML réagira aux clics.
+- **Ancrage/détachement Windows** : le re-parenting casse la fenêtre native de
+  la vue WebEngine (chart noir « Compositor returned null texture ») → la vue
+  est **reconstruite** à l'ancrage ; l'ancienne vue reste affichée jusqu'à ce
+  que la nouvelle page soit chargée (`_pending_swap`, garde anti-double).
+  Compromis accepté par l'utilisateur : bref blanc au premier dockage.
+- **Moteur JS partagé** : toutes les transformations d'affichage (unités,
+  normalisation, double échelle, arc-en-ciel 350–850 nm) sont en JavaScript
+  dans `artworkreport_spectra.js` — jamais en Python — pour que l'export HTML
+  affiche exactement la même chose. Python pousse `payload` + `options` en JSON.
+
+## Environnements de développement
+
+- **Utilisateur (Windows)** : conda env `ArtworkReport`, Python 3.10, tout
+  installé par pip (`pip install -e .[dev,gui]`). Ne PAS toucher à conda.
+  Historique : les mélanges PySide6 6.9.2/6.12.0 cassaient Qt (DLL) —
+  environnement reconstruit propre, PySide6-Essentials + WebEngine 6.12.0.
+- **Sandbox agent** : Qt tourne en offscreen —
+  `QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=/tmp/qtlibs/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
+  (~135 tests). **Chromium/WebEngine n'y est pas** : aucun test ne doit
+  instancier `QWebEngineView`/`QWebEnginePage` (les vues sont créées paresseusement
+  et les tests les simulent par `object()`/stubs). Un test GUI ne passe pas
+  en sandbox ? Vérifier qu'il ne crée pas de vue WebEngine.
+- **Profil de lecture** : la lecture est pilotée par YAML ; les lecteurs
+  complexes (MCA) peuvent rester codés en main.
+
+## Tests
+
+- `python -m pytest tests -q` — tout doit passer avant tout push.
+- Les tests GUI utilisent `QT_QPA_PLATFORM=offscreen`, un module-scope
+  `app`, et le fixture `dispose_qt_windows` (évite les segfaults PySide6 au
+  teardown — ne pas le retirer).
+- `tests/conftest.py` : à la fin de session, si Qt a été importé, le process
+  sort explicitement dans `pytest_unconfigure` (la finalisation de
+  l'interpréteur détruit des objets Qt/Chromium résiduels et segfault —
+  « access violation » sur Windows). **Ne pas retirer ce contournement** et ne
+  pas ajouter de nettoyage QApplication tardif dans les fixtures.
+
+## CI / GitHub
+
+- **CI actuellement en déclenchement manuel uniquement** (plus de crédits
+  GitHub Actions) ; matrice réduite à ubuntu + Python 3.10 ; macOS et 3.12
+  commentés dans `.github/workflows/ci.yml` — **ne réactiver que sur demande
+  explicite**. `timeout-minutes: 2` sur le step de test a été édité par
+  l'utilisateur sur GitHub : ne pas l'écraser.
+- **L'utilisateur fusionne lui-même ses PRs.** Créer des PRs draft sur une
+  branche `vibe/<slug>-91ea3a` à partir du main à jour, ne jamais pousser sur
+  main, ne jamais supprimer de branche. Un commit peut afficher
+  `error: failed to write commit object` (signature) : vérifier avec
+  `git log` — le commit passe quand même.
+- Quand la CI est active : interroger `gh pr checks <n>` **toutes les 30 s**.
+- Désactiver/reduire la CI uniquement à la demande de l'utilisateur.
+
+## Conventions de nommage des données de l'utilisateur
+
+- Zone : `NOMPANNEAU_COULEUR_LETTRE` (A, B, …), groupe = couleur
+  (ex. « Bleu »), sous-groupe (ex. « Bleu clair »).
+- Points de mesure : nom manuel (`OAS_1`, `Raman_2`), sinon famille
+  instrumentale affichée dans l'arbre.
+- Un dossier par type d'import (Raman brut, OAS brut TVIS+TNIR dans le même
+  dossier, XRF…). OAS brut = deux fichiers par zone (TVIS + TNIR) ;
+  traité = `_joint` (TVIS+TNIR fusionnés).
+- λ d'excitation Raman : champ par mesure, 532 nm par défaut.
+
+## Feuille de route (à la date de ce fichier)
+
+1. **Export HTML interactif autonome** (finalité principale, non commencé) :
+   page unique hors-ligne, photo + zones cliquables, spectres Plotly,
+   tableaux, données originales téléchargeables. S'appuyer sur le couple
+   (payload, `artworkreport_spectra.js`) + `window.ArtworkReportHost`.
+2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
+   d'œuvres différentes (application uniquement). Racine « Panneau » dans
+   l'arbre déjà en place.
+3. **Multilingue** (fr/en) : chaînes de l'UI à extraire.
+4. **Composition chimique** : attendre le format de fichier de l'utilisateur.
+5. Réactiver CI (macOS/3.12) sur demande.
+
+## Savoir-faire acquis (pièges déjà rencontrés)
+
+- setHtml() tronque au-delà de ~2 Mo → la page Plotly est chargée depuis un
+  fichier cache local (`plots/resources.page_html_cache`).
+- `plotly.js` est livré par le paquet pip `plotly` (licence MIT), jamais du
+  réseau.
+- Les dérivations brut→traité (SHIFTED/RESAMPLED, `_joint`, baseline Raman)
+  sont posées par `association.py`/`batch_import.py` : ne pas dupliquer cette
+  logique ailleurs.
+- Windows + QtWebEngine : `--disable-gpu` règle les crashes GLES3 (l'utilisateur
+  lance avec `set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
+- L'arbre des zones n'affiche que les points **créés** par l'utilisateur ;
+  masquer une zone masque ses points ; la case de la racine pilotée tout.
