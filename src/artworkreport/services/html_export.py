@@ -168,6 +168,8 @@ img.ar-photo { width: 100%; max-width: 100%; }
 .ar-photo-box img { display: block; }
 .ar-zone-overlay { position: absolute; top: 0; left: 0;
                    width: 100%; height: 100%; pointer-events: none; }
+.ar-zone-overlay polygon, .ar-zone-overlay circle { pointer-events: auto;
+               cursor: pointer; }
 .ar-zone-list { list-style: none; padding: 0; }
 .ar-zone-list li { margin: 4px 0; }
 table { border-collapse: collapse; margin: 12px 0; }
