@@ -157,6 +157,10 @@ class AttachedImagesBlock(QWidget):
         self.images_list.blockSignals(False)
         if previous is not None and self.selected_image() is not None:
             self._select_id(previous)
+        elif self.images_list.count() > 0:
+            # auto-select the first image: its caption and label become
+            # visible/editable immediately, without a prior manual click
+            self.images_list.setCurrentRow(0)
         self._update_buttons_enabled()
 
     def _select_id(self, image_id: str) -> None:
