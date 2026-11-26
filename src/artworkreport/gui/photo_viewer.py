@@ -207,17 +207,24 @@ class PhotoViewer(QGraphicsView):
             return
         super().mouseMoveEvent(event)
 
+    def _complete_drag(self, moved: bool) -> None:
+        """Shared tail of a left drag: forget the drag state and emit the
+        new geometry only when the vertex actually moved (a left click
+        without movement changes nothing)."""
+        self._drag_index = None
+        self._drag_moved = False
+        self._press_scene_pos = None
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        if moved:
+            polygon = self._edit_polygon()
+            if polygon is not None:
+                self.zone_resized.emit(
+                    self._edit_zone, [QPointF(p) for p in polygon]
+                )
+
     def mouseReleaseEvent(self, event) -> None:
         if self._edit_zone is not None and self._drag_index is not None:
-            moved = self._drag_moved
-            self._drag_index = None
-            self._drag_moved = False
-            self._press_scene_pos = None
-            self.setDragMode(QGraphicsView.ScrollHandDrag)
-            if moved:  # left click without movement: nothing changed
-                polygon = self._edit_polygon()
-                if polygon is not None:
-                    self.zone_resized.emit(self._edit_zone, [QPointF(p) for p in polygon])
+            self._complete_drag(self._drag_moved)
             event.accept()
             return
         super().mouseReleaseEvent(event)

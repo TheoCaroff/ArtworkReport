@@ -197,20 +197,18 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     # a click far from the outline inserts nothing
     assert viewer._insert_vertex_on_edge(QPointF(300, 300)) is False
 
-    # right click deletes the vertex: delete the inserted one, back to the
-    # original square; a left release without movement changes nothing
+    # a left drag completion emits the new geometry, a left press+release
+    # without movement changes nothing (no signal, no journal entry)
     received = []
     viewer.zone_resized.connect(lambda *args: received.append(args))
     viewer._drag_index = 1
     viewer._drag_moved = False
-    from PySide6.QtGui import QMouseEvent
-    release = QMouseEvent(
-        QEvent.MouseButtonRelease, QPointF(0, 0),
-        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.NoModifier,
-    )
-    viewer.mouseReleaseEvent(release)
+    viewer._complete_drag(False)
     assert received == []
-    viewer._drag_index = None
+    assert viewer._drag_index is None
+    viewer._drag_index = 1
+    viewer._complete_drag(True)
+    assert len(received) == 1
     assert viewer._delete_vertex(1) is True
     polygon = viewer._edit_polygon()
     assert len(polygon) == 4
