@@ -181,6 +181,7 @@ _BOOTSTRAP_JS = """
         document.getElementById("ar-data").textContent
     );
     var spectra = data.spectra || {};
+    var zones = (data.panel && data.panel.zones) || [];
     var built = {};
     var AXES_LABELS = {
         "nm": "Longueur d'onde (nm)", "cm^-1": "Nombre d'onde (cm\u207b\u00b9)",
@@ -272,7 +273,7 @@ _BOOTSTRAP_JS = """
         var x = controls.querySelector('[data-opt="x_mode"]');
         var y = controls.querySelector('[data-opt="y_mode"]');
         var norm = controls.querySelector('[data-opt="normalize"]');
-        var rainbow = controls.querySelector('[data-opt="rainbow"]');
+        var legend = controls.querySelector('[data-opt="legend"]');
         if (x) options.x_mode = x.value;
         if (y) options.y_mode = y.value;
         if (norm) options.normalize = norm.value;
@@ -311,7 +312,7 @@ _BOOTSTRAP_JS = """
         var svg = document.createElementNS(NS, "svg");
         svg.setAttribute("class", "ar-zone-overlay");
         wrap.querySelector(".ar-photo-box").appendChild(svg);
-        var zones = (data.panel && data.panel.zones) || [];
+
         function draw() {
             svg.setAttribute("viewBox",
                 "0 0 " + img.naturalWidth + " " + img.naturalHeight);
@@ -349,17 +350,72 @@ _BOOTSTRAP_JS = """
         else img.addEventListener("load", draw);
     });
 
-    // Zone visibility checkboxes
-    document.querySelectorAll(".ar-zone-list input[type=checkbox]")
-        .forEach(function (box) {
-            box.addEventListener("change", function () {
-                var group = document.querySelectorAll(
-                    '[data-zone="' + box.dataset.zone + '"]');
-                group.forEach(function (node) {
-                    node.style.display = box.checked ? "" : "none";
+    // Zone tree: groups -> subgroups -> zones (checkbox = show/hide)
+    function zoneItem(zone) {
+        var label = document.createElement("label");
+        var box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = true;
+        box.dataset.zone = zone.id;
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(" " + zone.name));
+        return label;
+    }
+
+    var treeRoot = document.getElementById("ar-zone-tree");
+    if (treeRoot) {
+        var groups = {};
+        var order = [];
+        zones.forEach(function (zone) {
+            var g = zone.color_group || "";
+            if (!groups[g]) { groups[g] = {}; order.push(g); }
+            var s = zone.color_subgroup || "";
+            if (!groups[g][s]) groups[g][s] = [];
+            groups[g][s].push(zone);
+        });
+        order.forEach(function (g) {
+            var details = document.createElement("details");
+            details.open = true;
+            var summary = document.createElement("summary");
+            var groupBox = document.createElement("input");
+            groupBox.type = "checkbox";
+            groupBox.checked = true;
+            summary.appendChild(groupBox);
+            summary.appendChild(document.createTextNode(" " + g));
+            details.appendChild(summary);
+            var subgroups = groups[g];
+            Object.keys(subgroups).forEach(function (s) {
+                var sZoneIds = subgroups[s].map(function (zone) {
+                    return zone.id;
+                });
+                if (s) {
+                    var sBox = document.createElement("input");
+                    sBox.type = "checkbox";
+                    sBox.checked = true;
+                    sBox.addEventListener("change", function () {
+                        sZoneIds.forEach(function (id) {
+                            var node = document.querySelector(
+                                '[data-zone="' + id + '"]');
+                            if (node) node.style.display = sBox.checked
+                                ? "" : "none";
+                        });
+                    });
+                    details.appendChild(sBox);
+                    var sLabel = document.createElement("span");
+                    sLabel.textContent = s;
+                    sLabel.className = "ar-subgroup-name";
+                    details.appendChild(sLabel);
+                }
+                subgroups[s].forEach(function (zone) {
+                    var item = document.createElement("div");
+                    item.className = "ar-zone-item";
+                    item.appendChild(zoneItem(zone));
+                    details.appendChild(item);
                 });
             });
+            treeRoot.appendChild(details);
         });
+    }
 })();
 """
 
@@ -388,7 +444,8 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
         "<main>\n"
         "<section id=\"visualisation\">\n"
-        f'<div class="ar-photo-col">{photos_html}</div>\n'
+        f'<div class="ar-photo-col">{photos_html}'
+        f'<div id="ar-zone-tree"></div></div>\n'
         f'<div class="ar-chart-col">{spectra_html}</div>\n'
         "</section>\n"
         f'<section id="mesures">{measures_html}</section>\n'
