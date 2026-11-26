@@ -163,6 +163,64 @@ def test_zone_resize_updates_coordinates(app, sample_project):
     assert window.panel.zones[0].coordinates["y"][0] == 15
 
 
+def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_project):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Edit")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Edit_Bleu_A", "Bleu",
+        coordinates={"x": [10, 50, 50, 10], "y": [10, 10, 40, 40]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    zone_id = window.panel.zones[0].id
+    viewer = window.viewer
+
+    assert viewer.enter_edit_mode(zone_id) is True
+    assert len(viewer._handles) == 4
+
+    # plain click on a vertex (press + release, no movement) removes it
+    viewer._drag_index = 0
+    viewer._drag_moved = False
+    assert viewer._delete_vertex(0) is True
+    polygon = viewer._edit_polygon()
+    assert len(polygon) == 3
+    assert len(viewer._handles) == 3
+
+    # click on the outline between two vertices inserts a new vertex there
+    assert viewer._insert_vertex_on_edge(QPointF(30, 10)) is True
+    polygon = viewer._edit_polygon()
+    assert len(polygon) == 4
+    assert any(abs(p.x() - 30) < 1e-6 and abs(p.y() - 10) < 1e-6 for p in polygon)
+    assert len(viewer._handles) == 4
+
+    # a click far from the outline inserts nothing
+    assert viewer._insert_vertex_on_edge(QPointF(300, 300)) is False
+
+    # Escape cancels: original geometry restored and handles disappear
+    event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    viewer.keyPressEvent(event)
+    assert viewer.is_editing() is False
+    assert viewer._handles == []
+    restored = viewer._zone_items[zone_id].polygon()
+    assert [(round(restored[0].x()), round(restored[0].y())),
+            (round(restored[1].x()), round(restored[1].y())),
+            (round(restored[2].x()), round(restored[2].y())),
+            (round(restored[3].x()), round(restored[3].y()))] == [
+        (10, 10), (50, 10), (50, 40), (10, 40)
+    ]
+    coordinates = window.panel.zones[0].coordinates
+    assert coordinates["x"] == [10, 50, 50, 10]  # nothing saved on Escape
+    window.close()
+
+
 def test_measurement_notes_and_zone_alternate_names(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()

@@ -233,7 +233,8 @@ def test_import_by_types_attaches_zone_images(project, tmp_path):
         "detail_bleua2.png", "site_CDV_Bleu_A_meb.tif"
     ]
     manual = {item["file"]: item["reason"] for item in entry["needs_manual"]}
-    assert set(manual) == {"inconnue.png"}
+    assert manual == {}  # no matching zone: silently ignored (unmatched)
+    assert entry["unmatched"] == ["inconnue.png"]
     labels = [i.file.filename for i in zone.images]
     assert "site_CDV_Bleu_A_meb.tif" in labels and "detail_bleua2.png" in labels
     # referenced in place, never copied

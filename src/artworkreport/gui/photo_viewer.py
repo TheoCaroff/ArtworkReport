@@ -54,6 +54,10 @@ class PhotoViewer(QGraphicsView):
         self._point_visible: dict[str, bool] = {}
         self._placing_measurement: str | None = None
         self._points_visible = True
+        self._drag_moved = False
+        self._press_scene_pos: QPointF | None = None
+        self._edit_backup: list[QPointF] | None = None
+        self._edit_pen: QPen | None = None
         # When True (standalone image viewer), any resize refits the photo
         # so its size always follows the window; the main photo viewer of
         # the main window keeps manual zoom through resizes.
@@ -153,8 +157,21 @@ class PhotoViewer(QGraphicsView):
             scene_pos = self.mapToScene(event.position().toPoint())
             index = self._handle_at(scene_pos)
             if index is not None:
+                # press starts a potential drag; a press+release without
+                # movement (plain click) removes that vertex instead
                 self._drag_index = index
+                self._press_scene_pos = QPointF(scene_pos)
+                self._drag_moved = False
                 self.setDragMode(QGraphicsView.NoDrag)
+                event.accept()
+                return
+            if self._insert_vertex_on_edge(scene_pos):
+                self._rebuild_handles()
+                polygon = self._edit_polygon()
+                if polygon is not None:
+                    self.zone_resized.emit(
+                        self._edit_zone, [QPointF(p) for p in polygon]
+                    )
                 event.accept()
                 return
         if self._mode and event.button() == Qt.LeftButton and self._pixmap_item:
@@ -169,7 +186,11 @@ class PhotoViewer(QGraphicsView):
 
     def mouseMoveEvent(self, event) -> None:
         if self._edit_zone is not None and self._drag_index is not None:
-            self._move_vertex(self._drag_index, self.mapToScene(event.position().toPoint()))
+            scene_pos = self.mapToScene(event.position().toPoint())
+            if (not self._drag_moved and self._press_scene_pos is not None
+                    and (scene_pos - self._press_scene_pos).manhattanLength() > 3):
+                self._drag_moved = True
+            self._move_vertex(self._drag_index, scene_pos)
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -177,8 +198,14 @@ class PhotoViewer(QGraphicsView):
     def mouseReleaseEvent(self, event) -> None:
         if self._edit_zone is not None and self._drag_index is not None:
             index = self._drag_index
+            moved = self._drag_moved
             self._drag_index = None
+            self._drag_moved = False
+            self._press_scene_pos = None
             self.setDragMode(QGraphicsView.ScrollHandDrag)
+            if not moved:
+                # plain click on a vertex: remove it (minimum 3 vertices)
+                self._delete_vertex(index)
             polygon = self._edit_polygon()
             if polygon is not None:
                 self.zone_resized.emit(self._edit_zone, [QPointF(p) for p in polygon])
@@ -201,6 +228,8 @@ class PhotoViewer(QGraphicsView):
         if event.key() == Qt.Key_Escape:
             if self._placing_measurement is not None:
                 self.set_placing_mode(None)
+            elif self._edit_zone is not None:
+                self._cancel_edit()  # handles disappear, geometry restored
             else:
                 self.set_drawing_mode(self._mode)
             event.accept()
@@ -279,7 +308,13 @@ class PhotoViewer(QGraphicsView):
     # ---------- zone resize (edit mode) ----------
 
     def enter_edit_mode(self, zone_id: str) -> bool:
-        """Show draggable handles on every vertex of ``zone_id``."""
+        """Show draggable handles on every vertex of ``zone_id``.
+
+        Editing gestures: drag a handle to move a vertex, plain click on a
+        handle to remove that vertex, click on the outline between two
+        vertices to insert one there, Escape to cancel (handles disappear
+        and the original geometry is restored).
+        """
         if self.scene() is None:
             return False
         self.leave_edit_mode()
@@ -288,26 +323,51 @@ class PhotoViewer(QGraphicsView):
             return False
         if isinstance(item, QGraphicsPolygonItem):
             vertices = [QPointF(p) for p in item.polygon()]
+            self._edit_backup = [QPointF(p) for p in vertices]
         else:
             vertices = [item.rect().center()]
+            self._edit_backup = None
         if not vertices:
             return False
-        pen = QPen(QColor(255, 60, 60), 2.0)
-        item.setPen(pen)
-        for index, point in enumerate(vertices):
+        self._edit_pen = QPen(item.pen())
+        item.setPen(QPen(QColor(255, 60, 60), 2.0))
+        self._create_handles(vertices)
+        self._edit_zone = zone_id
+        self.setDragMode(QGraphicsView.NoDrag)
+        return True
+
+    def _create_handles(self, vertices) -> None:
+        scene = self.scene()
+        for point in vertices:
             handle = QGraphicsRectItem(
                 0, 0, 2 * _HANDLE_RADIUS, 2 * _HANDLE_RADIUS
             )
             handle.setPos(point.x() - _HANDLE_RADIUS, point.y() - _HANDLE_RADIUS)
             handle.setBrush(QColor(255, 60, 60))
             handle.setPen(QPen(QColor(255, 255, 255), 0))
-            handle.setToolTip(f"Sommet {index + 1}")
+            handle.setToolTip(f"Sommet {len(self._handles) + 1}")
             handle.setZValue(20)
-            self.scene().addItem(handle)
+            scene.addItem(handle)
             self._handles.append(handle)
-        self._edit_zone = zone_id
-        self.setDragMode(QGraphicsView.NoDrag)
-        return True
+
+    def _rebuild_handles(self) -> None:
+        """Recreate the handles from the current geometry (after an
+        insertion or a removal of a vertex)."""
+        scene = self.scene()
+        for handle in self._handles:
+            if scene is not None:
+                try:
+                    scene.removeItem(handle)
+                except RuntimeError:
+                    pass
+        self._handles = []
+        item = self._zone_items.get(self._edit_zone)
+        if item is None:
+            return
+        if isinstance(item, QGraphicsPolygonItem):
+            self._create_handles([QPointF(p) for p in item.polygon()])
+        else:
+            self._create_handles([item.rect().center()])
 
     def leave_edit_mode(self) -> None:
         scene = self.scene()
@@ -319,9 +379,22 @@ class PhotoViewer(QGraphicsView):
                     pass
         self._handles = []
         self._drag_index = None
+        self._drag_moved = False
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         if self._edit_zone is not None:
             self._edit_zone = None
+
+    def _cancel_edit(self) -> None:
+        """Escape: discard the in-progress geometry and hide the handles."""
+        item = self._zone_items.get(self._edit_zone) if self._edit_zone else None
+        if item is not None and self._edit_backup is not None:
+            if isinstance(item, QGraphicsPolygonItem):
+                item.setPolygon(QPolygonF(self._edit_backup))
+        if item is not None and self._edit_pen is not None:
+            item.setPen(QPen(self._edit_pen))
+        self._edit_backup = None
+        self._edit_pen = None
+        self.leave_edit_mode()
 
     def is_editing(self) -> bool:
         return self._edit_zone is not None
@@ -333,6 +406,54 @@ class PhotoViewer(QGraphicsView):
                     and abs(scene_pos.y() - center.y()) <= _HANDLE_RADIUS * 1.5):
                 return index
         return None
+
+    def _delete_vertex(self, index: int) -> bool:
+        """Remove vertex ``index`` of the edited polygon (never below a
+        triangle). Returns True when the geometry changed."""
+        item = self._zone_items.get(self._edit_zone)
+        if item is None or not isinstance(item, QGraphicsPolygonItem):
+            return False
+        polygon = item.polygon()
+        if polygon.count() <= 3 or index >= polygon.count():
+            return False
+        polygon.remove(index)
+        item.setPolygon(polygon)
+        self._rebuild_handles()
+        return True
+
+    def _insert_vertex_on_edge(self, scene_pos: QPointF) -> bool:
+        """Insert a vertex on the outline at the position nearest to
+        ``scene_pos`` when the click is close to a segment (between the
+        segment's two vertices). Screen-space tolerance (8 px)."""
+        item = self._zone_items.get(self._edit_zone)
+        if item is None or not isinstance(item, QGraphicsPolygonItem):
+            return False
+        polygon = item.polygon()
+        count = polygon.count()
+        if count < 2:
+            return False
+        scale = max(abs(self.transform().m11()), 0.05)
+        tolerance = 8.0 / scale
+        best = (None, tolerance)  # (insert index, squared distance)
+        for i in range(count):
+            a = polygon[i]
+            b = polygon[(i + 1) % count]
+            ab = b - a
+            length_squared = ab.x() * ab.x() + ab.y() * ab.y()
+            if length_squared <= 0:
+                continue
+            t = ((scene_pos.x() - a.x()) * ab.x()
+                 + (scene_pos.y() - a.y()) * ab.y()) / length_squared
+            t = max(0.0, min(1.0, t))
+            projection = QPointF(a.x() + t * ab.x(), a.y() + t * ab.y())
+            distance = (scene_pos - projection).manhattanLength()
+            if distance < best[1]:
+                best = (i + 1, distance)
+        if best[0] is None:
+            return False
+        polygon.insert(best[0], scene_pos)
+        item.setPolygon(polygon)
+        return True
 
     def _move_vertex(self, index: int, scene_pos: QPointF) -> None:
         scene = self.scene()

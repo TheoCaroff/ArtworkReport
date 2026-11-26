@@ -209,8 +209,12 @@ Dans l'interface (Outils → « Importer les données par type… ») chaque blo
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
 que les fichiers dont le nom correspond à une zone déjà identifiée, met leur
 attribut `type` au bloc concerné (dans le bloc « OAS brut », le type
-suit le profil détecté : TVIS, TNIR ou fichier joint), ignore les types
-sans dossier et ne réimporte jamais un fichier déjà présent (SHA-256). En bibliothèque :
+suit le profil détecté : TVIS, TNIR ou fichier joint), ne réimporte jamais un
+fichier déjà présent (SHA-256). Le compte-rendu reste court : seuls les
+types dont un dossier a été rempli apparaissent, avec le nombre de mesures
+importées ; seuls les noms ambigus et les formats non reconnus sont listés
+(un fichier reconnu dont le nom ne correspond à aucune zone est simplement
+ignoré). En bibliothèque :
 
 ```python
 from artworkreport.services import batch_import, panel_service
@@ -228,8 +232,12 @@ report = batch_import.import_by_types(
 ## Zones : retouche et visibilité
 
 - **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
-  des poignées rouges apparaissent sur chaque sommet (ou sur le point),
-  on les fait glisser, Échap quitte le mode. La géométrie est écrite dans
+  des poignées rouges apparaissent sur chaque sommet (ou sur le point) :
+  on les fait glisser pour déplacer un sommet, un **clic simple sur une
+  poignée supprime ce sommet** (jamais en dessous d'un triangle), un **clic
+  sur le contour entre deux sommets insère un nouveau sommet** à cet endroit,
+  **Échap annule** (les poignées disparaissent et la géométrie d'origine est
+  restaurée). La géométrie est écrite dans
   la base (journalisée) après enregistrement du panneau.
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la

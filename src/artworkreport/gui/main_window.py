@@ -875,26 +875,25 @@ class MainWindow(QMainWindow):
         summary = []
         for key, entry in report.items():
             if entry["skipped"]:
-                summary.append(f"• {entry['label']} : passé (aucun dossier)")
+                # no directory filled for this type: not shown at all
                 continue
-            line = f"• {entry['label']} : {len(entry['imported'])} importée(s)"
-            if entry["already_imported"]:
-                line += f", {len(entry['already_imported'])} déjà présente(s)"
+            line = f"• {entry['label']} : {len(entry['imported'])} mesure(s) importée(s)"
             if entry.get("images_imported"):
                 line += f", {len(entry['images_imported'])} image(s) attachée(s)"
+            summary.append(line)
             if entry["needs_manual"]:
-                line += f", {len(entry['needs_manual'])} à associer manuellement :"
-                summary.append(line)
+                summary.append(
+                    f"      ⚠ {len(entry['needs_manual'])} nom(s) en conflit :"
+                )
                 for item in entry["needs_manual"][:6]:
                     summary.append(f"      – {item['file']} ({item['reason']})")
                 if len(entry["needs_manual"]) > 6:
                     summary.append(f"      – … et {len(entry['needs_manual']) - 6} autres")
-            else:
-                summary.append(line)
             if entry["unrecognized"]:
                 summary.append(
-                    f"      ⚠ {len(entry['unrecognized'])} fichier(s) non reconnu(s) "
-                    f"par les profils : {', '.join(entry['unrecognized'][:3])}…"
+                    f"      ⚠ format non reconnu : "
+                    f"{', '.join(entry['unrecognized'][:3])}"
+                    + ("…" if len(entry["unrecognized"]) > 3 else "")
                 )
         QMessageBox.information(
             self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."

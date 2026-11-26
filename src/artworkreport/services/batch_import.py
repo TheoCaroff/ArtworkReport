@@ -301,6 +301,7 @@ def import_by_types(
             "already_imported": [],
             "images_imported": [],
             "needs_manual": [],
+            "unmatched": [],
             "unrecognized": [],
         }
         if not roots:
@@ -335,12 +336,13 @@ def import_by_types(
                     continue
                 zone, candidates = match_zone(path.name, panel.zones, declared)
                 if zone is None:
-                    reason = (
-                        "zone ambiguous" if candidates else "no matching zone"
-                    )
-                    entry["needs_manual"].append(
-                        {"file": path.name, "reason": reason}
-                    )
+                    if candidates:
+                        entry["needs_manual"].append(
+                            {"file": path.name, "reason": "nom ambigu"}
+                        )
+                    else:
+                        # no matching zone: silently ignored (not reported)
+                        entry["unmatched"].append(path.name)
                     continue
                 add_zone_image(panel, zone.id, path, panel_dir)
                 if digest:
@@ -358,7 +360,18 @@ def import_by_types(
             if digest and digest in known_sha:
                 entry["already_imported"].append(path.name)
                 continue
-            zone, _candidates = match_zone(path.name, panel.zones, declared)
+            zone, candidates = match_zone(path.name, panel.zones, declared)
+            if zone is None:
+                # recognized format but no zone matches: ignored, and the
+                # simplified report does not show it (only ambiguous names
+                # are worth a manual look)
+                if candidates:
+                    entry["needs_manual"].append(
+                        {"file": path.name, "reason": "nom ambigu"}
+                    )
+                else:
+                    entry["unmatched"].append(path.name)
+                continue
             proposal = FileProposal(
                 path=path,
                 profile_key=profile.key,
@@ -366,7 +379,7 @@ def import_by_types(
                 status=profile.raw.get("status", "raw"),
                 representation=profile.raw.get("representation", "spectrum"),
                 zone=zone,
-                zone_candidates=list(_candidates),
+                zone_candidates=list(candidates),
                 raw_candidates=[],
             )
             try:
