@@ -419,6 +419,27 @@ Pistes déjà discutées, dans l'ordre d'arrivée prévu :
   crédits Actions) ; la matrice macOS et Python 3.12 est commentée dans
   `.github/workflows/ci.yml` et sera réactivée sur demande.
 
+## Création du code
+
+Le code de ce dépôt a été écrit avec l'assistance d'un modèle de langage,
+**GLM 5.3 Flash** de Z.ai, servi via la plateforme Mistral AI (assistant de
+code Vibe), à partir des besoins, des données d'exemple et des corrections
+décrits par le propriétaire du dépôt.
+
+- **Licence du modèle** : GLM 5.3 Flash est un modèle tiers dont les poids
+  sont publiés sous licence **MIT** (Z.ai — Copyright (c) 2026 Z.AI Co., Ltd) ;
+  servi sans modification par Mistral AI, dont l'utilisation relève des
+  conditions de la plateforme (https://mistral.ai/terms).
+- **Coût** : développement réalisé pour un coût API équivalent d'environ
+  8,30 € (≈ 9,10 $).
+- **Rôle du propriétaire du dépôt** : chaque fonctionnalité est spécifiée,
+  testée et validée par le propriétaire du dépôt sur ses propres données
+  (essais de laboratoire réels) avant d'être fusionnée ; les jeux de tests
+  automatisés (`tests/`) valident la logique du code à chaque évolution.
+- Les fichiers scientifiques restent la propriété et la responsabilité de
+  leurs auteurs : le logiciel et son assistant n'y touchent jamais (lecture
+  seule, cf. Garanties).
+
 ## Licences
 
 ArtworkReport est distribué sous licence **MIT** (voir [LICENSE](LICENSE)).
