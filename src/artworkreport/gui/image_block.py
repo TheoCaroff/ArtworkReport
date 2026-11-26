@@ -55,7 +55,10 @@ class AttachedImagesBlock(QWidget):
     open_image = Signal(str)  # image id ("" = open the viewer at the first image)
     status_message = Signal(str)
 
-    def __init__(self, title: str, kind: str, add_dialog_title: str, parent=None):
+    def __init__(
+        self, title: str, kind: str, add_dialog_title: str,
+        parent=None, show_title: bool = True,
+    ):
         super().__init__(parent)
         if kind not in ("zone", "measurement"):
             raise ValueError(f"Unknown image block kind {kind!r}")
@@ -67,8 +70,11 @@ class AttachedImagesBlock(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        # The title doubles as the owner description used in the removal
+        # confirmation: keep it even when not displayed (tabbed panels).
         self.title_label = QLabel(title)
-        layout.addWidget(self.title_label)
+        if show_title:
+            layout.addWidget(self.title_label)
 
         self.images_list = QListWidget()
         # Long file names / labels must wrap inside the dock instead of

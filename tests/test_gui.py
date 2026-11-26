@@ -557,6 +557,41 @@ def test_excitation_field_only_visible_for_raman(app, sample_project):
     window.close()
 
 
+def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Tab")
+    zone_panel = window.zone_panel
+    measures_panel = window.measures_panel
+
+    assert zone_panel.tabs.count() == 2
+    assert zone_panel.tabs.tabText(0) == "Mesures de la zone"
+    assert zone_panel.tabs.tabText(1) == "Images de la zone"
+    assert measures_panel.tabs.count() == 2
+    assert measures_panel.tabs.tabText(0) == "Point & commentaires"
+    assert measures_panel.tabs.tabText(1) == "Images de la mesure"
+
+    zone_panel.show_images_tab()
+    assert zone_panel.tabs.currentIndex() == 1
+    zone_panel.show_measurements_tab()
+    assert zone_panel.tabs.currentIndex() == 0
+
+    # auto-activation: selecting the measurement in the zone list brings
+    # the "Point & commentaires" tab forward
+    measures_panel.show_images_tab()
+    assert measures_panel.tabs.currentIndex() == 1
+    zone_panel.measurements_list.setCurrentRow(0)
+    assert zone_panel.selected_measurement_id() == measurement.id
+    assert measures_panel.tabs.currentIndex() == 0
+
+    # the same happens after a manual detour via clearing the selection
+    measures_panel.show_images_tab()
+    zone_panel.measurements_list.clearSelection()
+    zone_panel.measurements_list.setCurrentRow(0)
+    assert measures_panel.tabs.currentIndex() == 0
+    window.close()
+
+
 def test_measurement_point_placement_and_tree(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()

@@ -255,15 +255,19 @@ report = batch_import.import_by_types(
   automatique capte tous les fichiers qui se rapportent à l'un de ces noms,
   avec priorité sur les noms de zones (l'historique « noms matching »
   déclarés sur des mesures individuelles reste honoré).
-- **Fenêtre « Zone d'analyse »** : propriétés de la zone et liste de ses
-  mesures (type · statut · fichier, point, état du fichier) ; clic pour
-  sélectionner une mesure, double-clic pour l'ouvrir dans le lecteur de
-  spectre, bouton « Ajouter une mesure… ». La case « données brutes »
-  (en face de « Mesures de la zone ») fait apparaître les mesures brutes ;
-  décochée, seules les mesures traitées sont listées.
+- **Fenêtre « Zone d'analyse »** : propriétés de la zone en haut
+  (identifiant, nom, groupe, sous-groupe, commentaire, noms alternatifs),
+  puis deux onglets — « Mesures de la zone » (liste type · statut · fichier,
+  point, état du fichier ; clic pour sélectionner une mesure, double-clic
+  pour l'ouvrir dans le lecteur de spectre, bouton « Ajouter une mesure… » ;
+  la case « données brutes » en fait apparaître les mesures brutes, décochée
+  seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
-  sélectionnée uniquement — commentaire, nom du point, placer/déplacer le
-  point, retirer le point, suppression de la mesure.
+  sélectionnée uniquement, en deux onglets — « Point & commentaires »
+  (commentaire, nom du point, placer/déplacer le point, retirer le point,
+  λ d'excitation pour les Raman, suppression de la mesure ; activé
+  automatiquement dès qu'une mesure est sélectionnée, même si vous étiez sur
+  l'onglet images) et « Images de la mesure ».
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points

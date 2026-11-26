@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -92,17 +93,42 @@ class ZonePanel(QWidget):
         measurements_row.addWidget(self.measurements_label)
         measurements_row.addStretch(1)
         measurements_row.addWidget(self.show_raw_checkbox)
-        layout.addLayout(measurements_row)
+
         self.measurements_list = QListWidget()
         # Long file names in the captions must wrap inside the fixed-width
         # window instead of stretching the dock; ResizeMode.Adjust keeps
         # the wrapping up to date while the dock is resized.
         self.measurements_list.setWordWrap(True)
         self.measurements_list.setResizeMode(QListView.ResizeMode.Adjust)
-        layout.addWidget(self.measurements_list, 1)
         self.add_measurement_button = QPushButton("Ajouter une mesure…")
         self.add_measurement_button.setEnabled(False)
-        layout.addWidget(self.add_measurement_button)
+
+        # Attached pictures of the zone (MEB, detail shots, …), referenced
+        # in place: never copied, SHA-256 checked, relocation-aware. The
+        # in-block title is redundant with the tab label: hidden here but
+        # kept for the confirmation message of the removal.
+        self.images_block = AttachedImagesBlock(
+            "Images de la zone", "zone", "Images à attacher à la zone",
+            show_title=False,
+        )
+        self.images_block.open_image.connect(self.open_image)
+        self.images_block.status_message.connect(self.status_message)
+
+        # Two tabs sharing the remaining height: measurements and images.
+        measurements_page = QWidget()
+        measurements_layout = QVBoxLayout(measurements_page)
+        measurements_layout.setContentsMargins(0, 0, 0, 0)
+        measurements_layout.addLayout(measurements_row)
+        measurements_layout.addWidget(self.measurements_list, 1)
+        measurements_layout.addWidget(self.add_measurement_button)
+        images_page = QWidget()
+        images_layout = QVBoxLayout(images_page)
+        images_layout.setContentsMargins(0, 0, 0, 0)
+        images_layout.addWidget(self.images_block)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(measurements_page, "Mesures de la zone")
+        self.tabs.addTab(images_page, "Images de la zone")
+        layout.addWidget(self.tabs, 1)
 
         self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
@@ -110,16 +136,13 @@ class ZonePanel(QWidget):
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
 
-        # Attached pictures of the zone (MEB, detail shots, …), referenced
-        # in place: never copied, SHA-256 checked, relocation-aware.
-        self.images_block = AttachedImagesBlock(
-            "Images de la zone", "zone", "Images à attacher à la zone"
-        )
-        self.images_block.open_image.connect(self.open_image)
-        self.images_block.status_message.connect(self.status_message)
-        layout.addWidget(self.images_block, 1)
-
         self.set_zone(None)
+
+    def show_measurements_tab(self) -> None:
+        self.tabs.setCurrentIndex(0)
+
+    def show_images_tab(self) -> None:
+        self.tabs.setCurrentIndex(1)
 
     def setup(self, panel, panel_dir=None, factory=None) -> None:
         self._panel = panel
