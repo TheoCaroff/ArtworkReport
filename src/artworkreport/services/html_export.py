@@ -177,6 +177,9 @@ img.ar-photo { width: 100%; max-width: 100%; }
 .ar-tree-group { border: 1px solid #d5d5d5; border-radius: 4px;
                  padding: 8px 12px; background: #fafafa;
                  max-width: 100%; }
+.ar-tree-children, .ar-tree-subgroup details { display: flex;
+                 flex-direction: column; }
+.ar-tree-zone { display: block; }
 .ar-tree-subgroup { margin-left: 16px; padding-left: 8px;
                     border-left: 2px solid #ddd; }
 table { border-collapse: collapse; margin: 12px 0; }
