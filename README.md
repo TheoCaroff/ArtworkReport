@@ -249,6 +249,15 @@ report = batch_import.import_by_types(
   (première étape de la gestion multi-panneaux : un panneau = une branche).
   Le groupe et la racine passent en état intermédiaire si une seule zone est
   masquée.
+- **Fenêtres ancrables : verrouillage et indocable** : chaque fenêtre ancrable
+  (Panneau, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
+  a une barre de titre spécifique avec, à côté des boutons standards, deux
+  nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
+  actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
+  **⚓ indocable** (détache la fenêtre si besoin et lui interdit tout
+  re-ancrage à la fenêtre principale, pour la poser librement au-dessus de
+  celle-ci ; re-cliquer réautorise l'ancrage). Le bouton ⧉ détache/ré-ancre,
+  le bouton ✕ ferme (réafficher via le menu Affichage).
 - **Fenêtre ancrable « Visuel du panneau »** : la photo n'est plus un
   widget central mais une fenêtre ancrable comme les autres (cachée depuis
   le menu Affichage si besoin, réaffichable, arrimable par glissement).

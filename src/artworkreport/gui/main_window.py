@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.dock_titlebar import DockTitleBar
 from artworkreport.gui.analysis_window import (
     OasAnalysisWindow,
     RamanAnalysisWindow,
@@ -90,6 +91,10 @@ class MainWindow(QMainWindow):
         self.splitDockWidget(
             self.panel_dock, self.viewer_dock, Qt.Orientation.Horizontal
         )
+        # Custom title bars: lock (freeze position) and "indocable" buttons
+        # next to the standard float/close buttons.
+        self.panel_dock.setTitleBarWidget(DockTitleBar(self.panel_dock))
+        self.viewer_dock.setTitleBarWidget(DockTitleBar(self.viewer_dock))
 
         self.zone_panel = ZonePanel()
         self.zone_panel.zone_updated.connect(self.on_zone_updated)
@@ -100,6 +105,7 @@ class MainWindow(QMainWindow):
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.properties_dock)
+        self.properties_dock.setTitleBarWidget(DockTitleBar(self.properties_dock))
 
         self.measures_panel = MeasurementPanel()
         self.zone_panel.measurement_selected.connect(self.measures_panel.select_measurement)
@@ -135,10 +141,7 @@ class MainWindow(QMainWindow):
         self.measures_dock.setObjectName("measuresDock")
         self.measures_dock.setWidget(self.measures_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.measures_dock)
-        self.splitDockWidget(
-            self.properties_dock, self.measures_dock, Qt.Vertical
-        )
-
+        self.measures_dock.setTitleBarWidget(DockTitleBar(self.measures_dock))
         self.splitDockWidget(
             self.properties_dock, self.measures_dock, Qt.Vertical
         )
@@ -512,6 +515,7 @@ class MainWindow(QMainWindow):
         window_class = self._analysis_action_classes[analysis_key]
         window = window_class(self)
         window.setObjectName(f"analysisDock{analysis_key}")
+        window.setTitleBarWidget(DockTitleBar(window))
         window.setFloating(True)
         window.resize(880, 560)
         window.hide()
