@@ -172,6 +172,13 @@ img.ar-photo { width: 100%; max-width: 100%; }
                cursor: pointer; }
 .ar-zone-list { list-style: none; padding: 0; }
 .ar-zone-list li { margin: 4px 0; }
+#ar-zone-tree { display: flex; flex-wrap: wrap; gap: 16px 32px;
+                align-items: flex-start; margin-top: 16px; }
+.ar-tree-group { border: 1px solid #d5d5d5; border-radius: 4px;
+                 padding: 8px 12px; background: #fafafa;
+                 max-width: 100%; }
+.ar-tree-subgroup { margin-left: 16px; padding-left: 8px;
+                    border-left: 2px solid #ddd; }
 table { border-collapse: collapse; margin: 12px 0; }
 .ar-zone-tip { position: absolute; display: none; background: #fffbe8;
                border: 1px solid #b8a860; padding: 8px 12px;
