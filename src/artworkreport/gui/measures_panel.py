@@ -90,9 +90,8 @@ class MeasurementPanel(QWidget):
         self.measurement_note_button.setEnabled(False)
         self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
 
-        self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
-        self.delete_measurement_button.setEnabled(False)
-        self.delete_measurement_button.clicked.connect(self.delete_selected_measurement)
+        # Deletion lives in the "Mesures de la zone" tab of the analysis
+        # window, under "Ajouter une mesure…"; the logic stays here.
 
         # Attached pictures of the measurement (e.g. the image captured by
         # the instrument alongside the data file), referenced in place. The
@@ -114,7 +113,6 @@ class MeasurementPanel(QWidget):
         point_layout.addWidget(self.excitation_label)
         point_layout.addWidget(self.excitation_edit)
         point_layout.addLayout(point_buttons)
-        point_layout.addWidget(self.delete_measurement_button)
         point_layout.addStretch(1)
         images_page = QWidget()
         images_layout = QVBoxLayout(images_page)
@@ -184,7 +182,6 @@ class MeasurementPanel(QWidget):
             else "Placer le point sur la photo…"
         )
         self.remove_point_button.setEnabled(measurement.point is not None)
-        self.delete_measurement_button.setEnabled(True)
         self.images_block.set_owner(measurement)
         # auto-activation: propagate the selection visibly — bring the
         # "Point d'analyse" tab forward whenever a measurement gets
@@ -214,7 +211,6 @@ class MeasurementPanel(QWidget):
         self.place_point_button.setEnabled(False)
         self.place_point_button.setText("Placer le point sur la photo…")
         self.remove_point_button.setEnabled(False)
-        self.delete_measurement_button.setEnabled(False)
         self._refresh_title()
 
     def _refresh_title(self) -> None:

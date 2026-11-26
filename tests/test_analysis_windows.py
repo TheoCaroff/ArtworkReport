@@ -256,6 +256,33 @@ def test_oas_buttons_disabled_when_capability_lost(app):
     assert trans.isEnabled()
 
 
+def test_oas_y_toggle_survives_raw_counts_series(app):
+    """Regression: a raw-counts OAS series in the payload must not grey
+    out the absorbance/transmittance toggle (capabilities are the union
+    of the loaded series, not their intersection)."""
+    window = OasAnalysisWindow()
+    window.set_payload({
+        "series": [
+            {
+                "ok": True,
+                "options": {
+                    "axes": ["nm", "cm^-1", "eV"],
+                    "y_modes": ["absorbance", "transmittance"],
+                    "channels": None,
+                },
+            },
+            {
+                "ok": True,
+                "options": {"axes": ["nm"], "y_modes": ["counts"],
+                            "channels": None},
+            },
+        ]
+    })
+    absorbance = window._mode_buttons["y_mode"].buttons["absorbance"]
+    transmittance = window._mode_buttons["y_mode"].buttons["transmittance"]
+    assert absorbance.isEnabled() and transmittance.isEnabled()
+
+
 def test_xrf_canal_only_with_calibration(app):
     window = XrfAnalysisWindow()
     canal = window._mode_buttons["x_mode"].buttons["canal"]

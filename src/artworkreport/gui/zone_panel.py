@@ -42,6 +42,7 @@ class ZonePanel(QWidget):
     measurement_added = Signal(str)     # measurement id after creation
     open_measurement = Signal(str)      # measurement id (double-click -> viewer)
     open_image = Signal(str)            # image id ("" = viewer at first image)
+    delete_measurement_requested = Signal()  # delete the selected measurement
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -102,6 +103,11 @@ class ZonePanel(QWidget):
         self.measurements_list.setResizeMode(QListView.ResizeMode.Adjust)
         self.add_measurement_button = QPushButton("Ajouter une mesure…")
         self.add_measurement_button.setEnabled(False)
+        # Deletion of the measurement selected in the list above, grouped
+        # with the creation button; the confirmation dialog stays in the
+        # measures window (delete_selected_measurement).
+        self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
+        self.delete_measurement_button.setEnabled(False)
 
         # Attached pictures of the zone (MEB, detail shots, …), referenced
         # in place: never copied, SHA-256 checked, relocation-aware. The
@@ -121,6 +127,7 @@ class ZonePanel(QWidget):
         measurements_layout.addLayout(measurements_row)
         measurements_layout.addWidget(self.measurements_list, 1)
         measurements_layout.addWidget(self.add_measurement_button)
+        measurements_layout.addWidget(self.delete_measurement_button)
         images_page = QWidget()
         images_layout = QVBoxLayout(images_page)
         images_layout.setContentsMargins(0, 0, 0, 0)
@@ -132,6 +139,9 @@ class ZonePanel(QWidget):
 
         self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
+        self.delete_measurement_button.clicked.connect(
+            self.delete_measurement_requested.emit
+        )
         self.show_raw_checkbox.toggled.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
@@ -166,6 +176,7 @@ class ZonePanel(QWidget):
             self.show_raw_checkbox.setEnabled(False)
             self.add_measurement_button.setEnabled(False)
             self._selected_measurement_id = None
+            self._update_delete_button()
             self.images_block.set_owner(None)
             return
         self.id_label.setText(zone.id)
@@ -238,6 +249,7 @@ class ZonePanel(QWidget):
                 self.measurements_list.addItem(item)
         self.measurements_list.blockSignals(False)
         self._selected_measurement_id = None
+        self._update_delete_button()
         if previous is not None and self.panel_measurement(previous) is not None:
             self.select_measurement(previous)
 
@@ -249,6 +261,7 @@ class ZonePanel(QWidget):
     def on_measurement_selected(self) -> None:
         rows = self.measurements_list.selectedItems()
         self._selected_measurement_id = rows[0].data(Qt.UserRole) if rows else None
+        self._update_delete_button()
         if self._selected_measurement_id:
             self.measurement_selected.emit(self._selected_measurement_id)
 
@@ -260,6 +273,7 @@ class ZonePanel(QWidget):
     def select_measurement(self, measurement_id: str) -> None:
         """Highlight a measurement row from its id (point click, tree click)."""
         self._selected_measurement_id = measurement_id
+        self._update_delete_button()
         for row in range(self.measurements_list.count()):
             item = self.measurements_list.item(row)
             if item.data(Qt.UserRole) == measurement_id:
@@ -270,6 +284,12 @@ class ZonePanel(QWidget):
 
     def selected_measurement_id(self) -> str | None:
         return self._selected_measurement_id
+
+    def _update_delete_button(self) -> None:
+        """Deletion needs a zone AND a measurement selected in the list."""
+        self.delete_measurement_button.setEnabled(
+            self._zone is not None and self._selected_measurement_id is not None
+        )
 
     def add_measurement(self) -> None:
         if self._zone is None or self._panel is None or self._factory is None:

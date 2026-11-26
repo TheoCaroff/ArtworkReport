@@ -259,13 +259,14 @@ report = batch_import.import_by_types(
   (identifiant, nom, groupe, sous-groupe, commentaire, noms alternatifs),
   puis deux onglets — « Mesures de la zone » (liste type · statut · fichier,
   point, état du fichier ; clic pour sélectionner une mesure, double-clic
-  pour l'ouvrir dans le lecteur de spectre, bouton « Ajouter une mesure… » ;
+  pour l'ouvrir dans le lecteur de spectre, bouton « Ajouter une mesure… »
+  puis, juste en dessous, « Supprimer la mesure sélectionnée… » ;
   la case « données brutes » en fait apparaître les mesures brutes, décochée
   seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
   mesure reste en haut, commun aux deux onglets — « Point d'analyse »
   (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
-  retirer le point, suppression de la mesure ; activé automatiquement dès
+  retirer le point ; activé automatiquement dès
   qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
   « Images de la mesure » ; le bouton « Enregistrer la mesure » reste tout en
   bas, sous les deux onglets, et valide d'un coup commentaire, point et λ.

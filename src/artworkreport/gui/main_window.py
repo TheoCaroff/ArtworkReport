@@ -94,6 +94,11 @@ class MainWindow(QMainWindow):
         self.zone_panel.measurement_added.connect(self.on_measurement_added)
         self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.measures_panel.measurement_removed.connect(self.on_measurement_removed)
+        # Deletion of a measurement is requested from the analysis window
+        # (under "Ajouter une mesure…") but executed by the measure panel.
+        self.zone_panel.delete_measurement_requested.connect(
+            self.measures_panel.delete_selected_measurement
+        )
         self.measures_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )

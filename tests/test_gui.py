@@ -367,11 +367,17 @@ def test_delete_measurement_from_zone_panel(app, sample_project):
     window.zone_panel.set_zone(zone)
     window.measures_panel.set_zone(zone)
 
+    # Delete button lives in the "Mesures de la zone" tab, under
+    # "Ajouter une mesure…"; enabled only with a measurement selected.
+    assert not window.zone_panel.delete_measurement_button.isEnabled()
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    assert window.zone_panel.delete_measurement_button.isEnabled()
+
     window.measures_panel._do_delete_measurement(first.id)
     assert window.panel.measurement(first.id) is None
     assert window.panel.measurement(second.id) is second
     assert window.measures_panel.selected_measurement_id() is None
-    assert not window.measures_panel.delete_measurement_button.isEnabled()
+    assert not window.zone_panel.delete_measurement_button.isEnabled()
     assert window.measures_panel.current_zone_id() == zone.id
     assert any(
         "removed from zone" in entry["action"] for entry in window.panel.audit_log
