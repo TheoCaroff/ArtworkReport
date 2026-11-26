@@ -470,8 +470,10 @@ _BOOTSTRAP_JS = """
         link.href = url;
         link.download = groupBy === "zone"
             ? "donnees_par_zone.zip" : "donnees_par_type.zip";
+        document.body.appendChild(link);
         link.click();
-        URL.revokeObjectURL(url);
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
     }
 
     document.getElementById("ar-dl-zone").addEventListener(
