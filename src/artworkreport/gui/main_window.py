@@ -39,6 +39,7 @@ from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import (
     batch_import,
     file_integrity,
+    html_export,
     instrument_types,
     panel_service,
 )
@@ -174,7 +175,9 @@ class MainWindow(QMainWindow):
         act_save = QAction("Enregistrer le panneau", self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(self.save_panel)
-        self.file_menu.addAction(act_save)
+        act_export_html = QAction("Exporter le rapport HTML…", self)
+        act_export_html.triggered.connect(self.export_html_report)
+        self.file_menu.addAction(act_export_html)
         self.file_menu.addSeparator()
         act_photo = QAction("Ajouter une photo du panneau…", self)
         act_photo.triggered.connect(self.add_photo)
@@ -362,6 +365,23 @@ class MainWindow(QMainWindow):
             return
         self.statusBar().showMessage(f"Panneau enregistré : {target}")
         self._update_title()
+
+    def export_html_report(self) -> None:
+        if self.panel is None:
+            return
+        default_name = f"{self.panel.name or 'panneau'}.html"
+        target, _ = QFileDialog.getSaveFileName(
+            self, "Exporter le rapport HTML", default_name,
+            "Rapport HTML (*.html)",
+        )
+        if not target:
+            return
+        try:
+            html_export.write_html_export(self.panel, self.panel_dir, target)
+        except Exception as error:
+            QMessageBox.critical(self, "Export impossible", str(error))
+            return
+        self.statusBar().showMessage(f"Rapport HTML exporté : {target}")
 
     def add_photo(self) -> None:
         if self.panel is None:

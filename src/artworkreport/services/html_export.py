@@ -1,0 +1,873 @@
+"""Self-contained interactive HTML export of a panel.
+
+One single ``.html`` file carries everything a reader needs offline:
+the panel metadata, the zones, the photos, the spectra payloads rendered
+by the shared display engine and the original scientific files as
+downloadable attachments. The ``ar-manifest`` JSON block makes the file
+recognisable and re-importable by ArtworkReport.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime
+import html
+import json
+import mimetypes
+import pathlib
+
+from artworkreport.model.panel import Panel
+from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
+from artworkreport.plots.resources import engine_js_source, plotly_js_source
+from artworkreport.services import file_integrity
+
+EXPORT_FORMAT = "artworkreport-html-export"
+EXPORT_VERSION = 1
+
+
+def build_export_document(panel: Panel, panel_dir, *, include_attachments: bool = True) -> str:
+    """Build the full self-contained HTML export document of ``panel``.
+
+    When ``include_attachments`` is true, every measurement source file
+    is embedded as a base64 data URI; otherwise only its metadata is
+    listed in the attachments section.
+    """
+    manifest = {
+        "format": EXPORT_FORMAT,
+        "version": EXPORT_VERSION,
+        "panel_id": panel.id,
+        "panel_name": panel.name,
+        "exported_at": datetime.datetime.now(datetime.timezone.utc).isoformat(
+            timespec="seconds"
+        ),
+    }
+    data = {
+        "panel": panel.to_dict(),
+        "photos": _photos_data(panel, panel_dir, include_attachments),
+        "attachments": _attachments_data(panel, panel_dir, include_attachments),
+        "spectra": _spectra_payloads(panel, panel_dir),
+    }
+    return _render_page(panel, manifest, data)
+
+
+def write_html_export(panel: Panel, panel_dir, path) -> pathlib.Path:
+    """Build the export document and write it atomically to ``path``."""
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(build_export_document(panel, panel_dir), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
+    result = []
+    for photo in panel.photos:
+        entry = {
+            "id": photo.id,
+            "role": photo.role,
+            "filename": photo.file.filename,
+            "sha256": photo.file.sha256,
+            "data_uri": None,
+        }
+        if include_attachments:
+            path, state = file_integrity.resolve_ref(
+                photo.file,
+                panel_dir,
+                file_integrity.resolve_search_dirs(panel, panel_dir),
+                panel.data_roots,
+            )
+            if state == file_integrity.FileRef.RESOLVED and path is not None:
+                entry["data_uri"] = _data_uri(path, _photo_mime(path))
+        result.append(entry)
+    return result
+
+
+def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
+    result = []
+    for measurement in panel.measurements:
+        zone = panel.zone(measurement.zone_id)
+        family = _family_of(measurement.type) or "Autres"
+        family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
+            family, family
+        )
+        status_label = {"raw": "brut", "processed": "traité",
+                        "interpreted": "interprété"}.get(
+            measurement.status, measurement.status)
+        entry = {
+            "measurement_id": measurement.id,
+            "label": measurement.name or measurement.source_file.filename,
+            "filename": measurement.source_file.filename,
+            "sha256": measurement.source_file.sha256,
+            "data_uri": None,
+            "zone": zone.name if zone else "(sans zone)",
+            "folder": f"{family_label} {status_label}",
+        }
+        if include_attachments:
+            path, state = file_integrity.resolve_ref(
+                measurement.source_file,
+                panel_dir,
+                file_integrity.resolve_search_dirs(panel, panel_dir),
+                panel.data_roots,
+            )
+            if state == file_integrity.FileRef.RESOLVED and path is not None:
+                entry["data_uri"] = _data_uri(path, _guess_mime(path))
+        result.append(entry)
+    return result
+
+
+def _spectra_payloads(panel: Panel, panel_dir) -> dict:
+    """One shared-engine payload per analysis family present."""
+    payloads = {}
+    for family in _ANALYSIS_SECTIONS:
+        key = family[0]
+        measurements = [
+            m for m in panel.measurements if _family_of(m.type) == key
+        ]
+        if measurements:
+            payloads[key] = build_analysis_payload(
+                panel, measurements, panel_dir, key
+            )
+    return payloads
+
+
+def _data_uri(path: pathlib.Path, mime: str) -> str:
+    payload = base64.b64encode(pathlib.Path(path).read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{payload}"
+
+
+def _photo_mime(path: pathlib.Path) -> str:
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
+def _guess_mime(path: pathlib.Path) -> str:
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
+_ANALYSIS_SECTIONS = (
+    ("xrf", "Spectres XRF"),
+    ("raman", "Spectres Raman"),
+    ("oas", "Spectres optiques (OAS)"),
+)
+
+
+def _family_of(measurement_type: str) -> str:
+    for family, keys in ANALYSIS_TYPES.items():
+        if measurement_type in keys:
+            return family
+    return ""
+
+
+_CSS = """
+body { font-family: system-ui, sans-serif; margin: 0; color: #1c2733; }
+.ar-section { margin: 16px 32px; }
+#visualisation { display: flex; gap: 16px; align-items: flex-start;
+                 margin: 16px 32px; }
+.ar-photo-col { flex: 0 0 33%; max-width: 33%; }
+.ar-chart-col { flex: 1 1 auto; min-width: 0; }
+.ar-chart { width: 100%; height: 420px; }
+img.ar-photo { width: 100%; max-width: 100%; }
+.ar-zone-comment { font-style: italic; color: #555; margin: 4px 0 8px 0; }
+.ar-tabs { display: flex; gap: 4px; margin-bottom: 0; }
+.ar-tab { padding: 6px 16px; border: 1px solid #c9c2b4; border-bottom: none;
+          background: #efe9dc; cursor: pointer; }
+.ar-tab.ar-tab-active { background: #1c2733; color: #fff; }
+.ar-chart-frame { border: 1px solid #c9c2b4; padding: 8px; }
+.ar-photo-wrap { margin-bottom: 16px; }
+.ar-photo-box { position: relative; }
+.ar-photo-box img { display: block; }
+.ar-zone-overlay { position: absolute; top: 0; left: 0;
+                   width: 100%; height: 100%; pointer-events: none; }
+.ar-zone-overlay polygon, .ar-zone-overlay circle { pointer-events: auto;
+               cursor: pointer; }
+.ar-zone-list { list-style: none; padding: 0; }
+.ar-zone-list li { margin: 4px 0; }
+#ar-zone-tree { display: flex; flex-wrap: wrap; gap: 16px 32px;
+                align-items: flex-start; margin-top: 16px; }
+.ar-tree-group { border: 1px solid #d5d5d5; border-radius: 4px;
+                 padding: 8px 12px; background: #fafafa;
+                 max-width: 100%; }
+.ar-tree-children, .ar-tree-subgroup details { display: flex;
+                 flex-direction: column; }
+.ar-tree-zone { display: block; }
+.ar-tree-subgroup { margin-left: 16px; padding-left: 8px;
+                    border-left: 2px solid #ddd; }
+table { border-collapse: collapse; margin: 12px 0; }
+.ar-zone-tip { position: absolute; display: none; background: #fffbe8;
+               border: 1px solid #b8a860; padding: 8px 12px;
+               z-index: 100; max-width: 280px; }
+.ar-row-hl td { background: #fff3bf; }
+th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
+th { background: #efe9dc; }
+"""
+
+_BOOTSTRAP_JS = """
+(function () {
+    try {
+    var data = JSON.parse(
+        document.getElementById("ar-data").textContent
+    );
+    var spectra = data.spectra || {};
+    var currentTab = null;
+    var treeReady = false;
+    var zones = (data.panel && data.panel.zones) || [];
+    var built = {};
+    var AXES_LABELS = {
+        "nm": "Longueur d'onde (nm)", "cm^-1": "Nombre d'onde (cm\u207b\u00b9)",
+        "eV": "\u00c9nergie (eV)", "keV": "\u00c9nergie (keV)",
+        "canal": "Canal", "native": "Natif",
+    };
+    var Y_LABELS = {
+        "absorbance": "Absorbance", "transmittance": "Transmittance (%)",
+    };
+
+    function axesOf(payload) {
+        var out = [];
+        payload.series.forEach(function (s) {
+            var axes = (s.options && s.options.axes) || [];
+            axes.forEach(function (a) {
+                if (out.indexOf(a) === -1) out.push(a);
+            });
+        });
+        return out;
+    }
+
+    function buildControls(name, payload) {
+        var bar = document.getElementById("controls-" + name);
+        if (!bar) return;
+        var axes = axesOf(payload);
+        var yModes = (payload.series[0] &&
+                      payload.series[0].options &&
+                      payload.series[0].options.y_modes) || [];
+        if (axes.length > 1) {
+            var sel = document.createElement("select");
+            sel.setAttribute("data-opt", "x_mode");
+            axes.forEach(function (mode) {
+                var opt = document.createElement("option");
+                opt.value = mode;
+                opt.textContent = AXES_LABELS[mode] || mode;
+                sel.appendChild(opt);
+            });
+            bar.appendChild(sel);
+        }
+        if (yModes.length) {
+            var ysel = document.createElement("select");
+            ysel.setAttribute("data-opt", "y_mode");
+            yModes.forEach(function (mode) {
+                var opt = document.createElement("option");
+                opt.value = mode;
+                opt.textContent = Y_LABELS[mode] || mode;
+                ysel.appendChild(opt);
+            });
+            bar.appendChild(ysel);
+        }
+        var norm = document.createElement("select");
+        norm.setAttribute("data-opt", "normalize");
+        [
+            ["Aucune", "none"], ["Aire totale", "area"],
+            ["Soustraire le minimum", "min"],
+            ["Maximum = 1", "max"], ["Min soustrait, max = 1", "min_max"],
+        ].forEach(function (pair) {
+            var opt = document.createElement("option");
+            opt.value = pair[0] === pair[1] ? pair[0] : pair[1];
+            opt.textContent = pair[0];
+            norm.appendChild(opt);
+        });
+        bar.appendChild(norm);
+        var legend = document.createElement("label");
+        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> L\u00e9gende';
+        bar.appendChild(legend);
+        var rainbow = document.createElement("label");
+        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
+        bar.appendChild(rainbow);
+        var raw = document.createElement("label");
+        raw.innerHTML = '<input type="checkbox" data-opt="raw"> Donn\u00e9es brutes';
+        bar.appendChild(raw);
+        bar.addEventListener("change", refreshChart.bind(null, name));
+    }
+
+    function refreshChart(name) {
+        var el = document.getElementById("chart-" + name);
+        if (!el) return;
+        var payload = filteredSpectra(name);
+        if (!payload) return;
+        var options = refreshOptions(name);
+        try {
+            ArtworkReportSpectra.render(el, payload, options);
+        } catch (err) {
+            el.textContent = "Erreur d'affichage : " + err;
+        }
+    }
+
+    function filteredSpectra(name) {
+        var payload = spectra[name];
+        if (!payload || !payload.series) return payload;
+        if (!treeReady) return payload;
+        var active = {};
+        document.querySelectorAll("#ar-zone-tree input[data-zone]:checked")
+            .forEach(function (box) { active[box.dataset.zone] = true; });
+        var visible = payload.series.filter(function (s) {
+            return active[s.zone_id];
+        });
+        var copy = Object.assign({}, payload);
+        copy.series = visible;
+        return copy;
+    }
+
+    function refreshOptions(name) {
+        var controls = document.getElementById("controls-" + name);
+        if (!controls) return {};
+        var options = {};
+        var x = controls.querySelector('[data-opt="x_mode"]');
+        var y = controls.querySelector('[data-opt="y_mode"]');
+        var norm = controls.querySelector('[data-opt="normalize"]');
+        var rainbow = controls.querySelector('[data-opt="rainbow"]');
+        var rawBox = controls.querySelector('[data-opt="raw"]');
+        var legend = controls.querySelector('[data-opt="legend"]');
+        if (x) options.x_mode = x.value;
+        if (y) options.y_mode = y.value;
+        if (norm) options.normalize = norm.value;
+        if (legend) options.legend = legend.checked;
+        if (rainbow) options.rainbow = rainbow.checked;
+        if (rawBox) options.show_raw = rawBox.checked;
+        return options;
+    }
+
+    function showTab(name) {
+        currentTab = name;
+        document.querySelectorAll(".ar-tab-panel").forEach(function (el) {
+            el.style.display = (el.dataset.tab === name) ? "block" : "none";
+        });
+        document.querySelectorAll(".ar-tab").forEach(function (btn) {
+            btn.classList.toggle("ar-tab-active", btn.dataset.tab === name);
+        });
+        if (!built[name]) {
+            built[name] = true;
+            buildControls(name, spectra[name]);
+        }
+        refreshChart(name);
+    }
+
+    document.querySelectorAll(".ar-tab").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            showTab(btn.dataset.tab);
+        });
+    });
+    var first = document.querySelector(".ar-tab");
+    if (first) showTab(first.dataset.tab);
+
+    var attachments = data.attachments || [];
+
+    // ---- Téléchargements groupés ----
+    var CRC_TABLE = (function () {
+        var table = new Uint32Array(256);
+        for (var n = 0; n < 256; n++) {
+            var c = n;
+            for (var k = 0; k < 8; k++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[n] = c;
+        }
+        return table;
+    })();
+
+    function b64ToBytes(b64) {
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+    }
+
+    function crc32(bytes) {
+        var crc = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) {
+            crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[i]) & 0xFF];
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function makeZip(entries) {
+        var parts = [];
+        var central = [];
+        var offset = 0;
+        entries.forEach(function (e) {
+            var nameBytes = new TextEncoder().encode(e.name);
+            var lh = new Uint8Array(30);
+            var dv = new DataView(lh.buffer);
+            dv.setUint32(0, 0x04034b50, true);
+            dv.setUint16(4, 20, true);
+            dv.setUint16(6, 0, true);
+            dv.setUint16(8, 0, true);
+            dv.setUint16(10, 0x21, true);
+            dv.setUint16(12, 0x21, true);
+            dv.setUint32(14, crc32(e.data), true);
+            dv.setUint32(18, e.data.length, true);
+            dv.setUint32(22, e.data.length, true);
+            dv.setUint16(26, nameBytes.length, true);
+            dv.setUint16(28, 0, true);
+            parts.push(lh, nameBytes, e.data);
+            central.push({name: nameBytes, crc: crc32(e.data),
+                          size: e.data.length, offset: offset});
+            offset += lh.length + nameBytes.length + e.data.length;
+        });
+        var centralChunks = [];
+        central.forEach(function (c) {
+            var cd = new Uint8Array(46 + c.name.length);
+            var dv = new DataView(cd.buffer);
+            dv.setUint32(0, 0x02014b50, true);
+            dv.setUint16(4, 20, true);
+            dv.setUint16(6, 20, true);
+            dv.setUint16(8, 0, true);
+            dv.setUint16(10, 0, true);
+            dv.setUint16(12, 0, true);
+            dv.setUint16(14, 0, true);
+            dv.setUint32(16, c.crc, true);
+            dv.setUint32(20, c.size, true);
+            dv.setUint32(24, c.size, true);
+            dv.setUint16(28, c.name.length, true);
+            dv.setUint32(42, c.offset, true);
+            cd.set(c.name, 46);
+            centralChunks.push(cd);
+            offset += cd.length;
+        });
+        var eocd = new Uint8Array(22);
+        var dvE = new DataView(eocd.buffer);
+        dvE.setUint32(0, 0x06054b50, true);
+        dvE.setUint16(8, central.length, true);
+        dvE.setUint16(10, central.length, true);
+        dvE.setUint32(12, offset - centralStart(central, offset), true);
+        dvE.setUint32(16, centralStart(central, offset), true);
+        parts.push.apply(parts, centralChunks);
+        parts.push(eocd);
+        return new Blob(parts, {type: "application/zip"});
+    }
+
+    function centralStart(central, offset) {
+        var size = 0;
+        central.forEach(function (c) { size += 46 + c.name.length; });
+        return offset - size;
+    }
+
+    function downloadZip(groupBy) {
+        var groups = {};
+        attachments.forEach(function (a) {
+            if (!a.data_uri) return;
+            var folder = groupBy === "zone" ? (a.zone || "(sans zone)")
+                                            : (a.folder || "Autres");
+            if (!groups[folder]) groups[folder] = [];
+            groups[folder].push(a);
+        });
+        var entries = [];
+        Object.keys(groups).sort().forEach(function (folder) {
+            groups[folder].forEach(function (a) {
+                entries.push({name: folder + "/" + a.filename,
+                              data: b64ToBytes(
+                                  a.data_uri.split(",")[1])});
+            });
+        });
+        var blob = makeZip(entries);
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = groupBy === "zone"
+            ? "donnees_par_zone.zip" : "donnees_par_type.zip";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    }
+
+    document.getElementById("ar-dl-zone").addEventListener(
+        "click", function () { downloadZip("zone"); });
+    document.getElementById("ar-dl-type").addEventListener(
+        "click", function () { downloadZip("type"); });
+
+    // ---- Zones: tree + SVG overlays ----
+    var NS = "http://www.w3.org/2000/svg";
+    var ZONE_COLOR = "rgb(80, 160, 255)";
+
+    function buildTree() {
+        var root = document.getElementById("ar-zone-tree");
+        if (!root) return;
+        treeReady = true;
+
+        function groupNode(zoneList, indent) {
+            var wrap = document.createElement("div");
+            zoneList.forEach(function (zone) {
+                var row = document.createElement("label");
+                row.className = "ar-tree-row";
+                row.style.paddingLeft = (indent * 20) + "px";
+                var box = document.createElement("input");
+                box.type = "checkbox";
+                box.checked = true;
+                box.dataset.zone = zone.id;
+                row.appendChild(box);
+                row.appendChild(document.createTextNode(zone.name));
+                wrap.appendChild(row);
+            });
+            return wrap;
+        }
+
+        // groups -> subgroups -> zones
+        var byGroup = {};
+        zones.forEach(function (zone) {
+            var g = zone.color_group || "(sans groupe)";
+            if (!byGroup[g]) byGroup[g] = [];
+            byGroup[g].push(zone);
+        });
+
+        Object.keys(byGroup).sort().forEach(function (g) {
+            var memberZones = byGroup[g];
+            var subgroupNames = [];
+            memberZones.forEach(function (zone) {
+                if (zone.color_subgroup &&
+                    subgroupNames.indexOf(zone.color_subgroup) === -1) {
+                    subgroupNames.push(zone.color_subgroup);
+                }
+            });
+
+            var details = document.createElement("details");
+            details.open = true;
+            details.className = "ar-tree-group";
+
+            var summary = document.createElement("summary");
+            summary.textContent = g;
+            details.appendChild(summary);
+
+            var groupBox = document.createElement("input");
+            groupBox.type = "checkbox";
+            groupBox.checked = true;
+            summary.appendChild(groupBox);
+
+            var children = document.createElement("div");
+            children.className = "ar-tree-children";
+
+            var solo = memberZones.filter(function (zone) {
+                return !zone.color_subgroup;
+            });
+            solo.forEach(function (zone) {
+                children.appendChild(zoneNode(zone, 0));
+            });
+
+            subgroupNames.sort().forEach(function (sg) {
+                var sgDetails = document.createElement("details");
+                sgDetails.open = true;
+                sgDetails.className = "ar-tree-subgroup";
+
+                var sgSummary = document.createElement("summary");
+                sgSummary.textContent = sg;
+                sgDetails.appendChild(sgSummary);
+
+                var sgBox = document.createElement("input");
+                sgBox.type = "checkbox";
+                sgBox.checked = true;
+                sgSummary.appendChild(sgBox);
+
+                var sgZones = memberZones.filter(function (zone) {
+                    return zone.color_subgroup === sg;
+                });
+                sgZones.forEach(function (zone) {
+                    sgDetails.appendChild(zoneNode(zone, 1));
+                });
+
+                children.appendChild(sgDetails);
+            });
+
+            details.appendChild(children);
+            root.appendChild(details);
+        });
+
+        function zoneNode(zone, depth) {
+            var label = document.createElement("label");
+            label.className = "ar-tree-zone";
+            label.style.marginLeft = (depth * 20) + "px";
+            var box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = true;
+            box.dataset.zone = zone.id;
+            label.appendChild(box);
+            label.appendChild(document.createTextNode(zone.name));
+            return label;
+        }
+    }
+
+    buildTree();
+
+    // Case a cocher groupe : masque/affiche toutes les zones du groupe.
+    // Les sous-groupes et zones individuelles suivent la meme logique.
+    function setZoneVisible(zoneId, visible) {
+        document.querySelectorAll('[data-zone="' + zoneId + '"]')
+            .forEach(function (node) {
+                node.style.display = visible ? "" : "none";
+            });
+    }
+
+    document.querySelectorAll("#ar-zone-tree input[type=checkbox]")
+        .forEach(function (box) {
+            box.addEventListener("change", function () {
+                if (box.dataset.zone) {
+                    setZoneVisible(box.dataset.zone, box.checked);
+                } else {
+                    var scope = box.closest("details");
+                    if (!scope) return;
+                    scope.querySelectorAll("input[data-zone]")
+                        .forEach(function (zb) {
+                            zb.checked = box.checked;
+                            setZoneVisible(zb.dataset.zone, box.checked);
+                        });
+                }
+                refreshChart(currentTab);
+            });
+        });
+
+    // ---- Dessin des zones sur la photo (SVG overlays) ----
+    document.querySelectorAll(".ar-photo-wrap").forEach(function (wrap) {
+        var img = wrap.querySelector("img");
+        var svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("class", "ar-zone-overlay");
+        wrap.querySelector(".ar-photo-box").appendChild(svg);
+        function draw() {
+            svg.setAttribute("viewBox",
+                "0 0 " + img.naturalWidth + " " + img.naturalHeight);
+            zones.forEach(function (zone) {
+                var xs = zone.coordinates && zone.coordinates.x || [];
+                var ys = zone.coordinates && zone.coordinates.y || [];
+                if (zone.shape === "polygon" && xs.length >= 3) {
+                    var pts = [];
+                    for (var i = 0; i < xs.length; i++) {
+                        pts.push(xs[i] + "," + ys[i]);
+                    }
+                    var poly = document.createElementNS(NS, "polygon");
+                    poly.setAttribute("points", pts.join(" "));
+                    poly.setAttribute("fill", "rgba(80,160,255,0.15)");
+                    poly.setAttribute("stroke", ZONE_COLOR);
+                    poly.setAttribute("stroke-width", "3");
+                    poly.setAttribute("vector-effect", "non-scaling-stroke");
+                    poly.setAttribute("data-zone", zone.id);
+                    poly.addEventListener("click", function (ev) {
+                        ev.stopPropagation();
+                        zoneClick(zone, ev);
+                    });
+                    svg.appendChild(poly);
+                } else if (zone.shape === "point" && xs.length >= 1) {
+                    var dot = document.createElementNS(NS, "circle");
+                    dot.setAttribute("cx", xs[0]);
+                    dot.setAttribute("cy", ys[0]);
+                    dot.setAttribute("r", "10");
+                    dot.setAttribute("fill", "rgba(80,160,255,0.25)");
+                    dot.setAttribute("stroke", ZONE_COLOR);
+                    dot.setAttribute("stroke-width", "2");
+                    dot.setAttribute("vector-effect", "non-scaling-stroke");
+                    dot.setAttribute("data-zone", zone.id);
+                    dot.addEventListener("click", function (ev) {
+                        ev.stopPropagation();
+                        zoneClick(zone, ev);
+                    });
+                    svg.appendChild(dot);
+                }
+            });
+        }
+        if (img.complete) draw();
+        else img.addEventListener("load", draw);
+
+        function zoneClick(zone, ev) {
+            var tip = document.getElementById("ar-zone-tip");
+            var names = [zone.name];
+            (zone.alternate_names || []).forEach(function (alt) {
+                names.push(alt);
+            });
+            tip.innerHTML = "<strong>" + zone.name + "</strong>" +
+                (names.length > 1
+                    ? '<div class="ar-tip-alt">'
+                      + names.slice(1).join(", ") + "</div>"
+                    : "");
+            tip.style.display = "block";
+            tip.style.left = (ev.pageX + 12) + "px";
+            tip.style.top = (ev.pageY + 12) + "px";
+            document.querySelectorAll(".ar-measure-row")
+                .forEach(function (row) {
+                    row.classList.toggle("ar-row-hl",
+                        row.dataset.zoneId === zone.id);
+                });
+        }
+        wrap.addEventListener("click", function () {
+            var tip = document.getElementById("ar-zone-tip");
+            if (tip) tip.style.display = "none";
+            document.querySelectorAll(".ar-measure-row")
+                .forEach(function (row) {
+                    row.classList.remove("ar-row-hl");
+                });
+        });
+    });
+    } catch (e) {
+        document.body.innerHTML += "<p style='color:red'>Erreur JS : " + e.message + "</p>";
+    }
+})();
+"""
+
+
+def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
+    """Assemble the final HTML page (static parts + embedded JSON)."""
+    title = html.escape(panel.name or "Panneau")
+    subtitle = " — ".join(
+        part for part in (panel.building or "", panel.location or "") if part
+    )
+    photos_html = _photos_html(data["photos"])
+    spectra_html = _spectra_html(data["spectra"])
+    attachments_map = {
+        entry["measurement_id"]: entry for entry in data["attachments"]
+    }
+    measures_html = _measures_html(panel, attachments_map)
+    return (
+        "<!DOCTYPE html>\n"
+        "<html lang=\"fr\">\n"
+        "<head>\n"
+        "<meta charset=\"utf-8\">\n"
+        f"<title>{title} — ArtworkReport</title>\n"
+        f"<style>{_CSS}</style>\n"
+        "</head>\n"
+        "<body>\n"
+        f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
+        '<div class="ar-zone-tip" id="ar-zone-tip"></div>\n'
+        "<main>\n"
+        "<section id=\"visualisation\">\n"
+        f'<div class="ar-photo-col">{photos_html}</div>\n'
+        f'<div class="ar-chart-col">{spectra_html}</div>\n'
+        "</section>\n"
+        '<section id="zones"><h2>Zones</h2>'
+        '<div id="ar-zone-tree"></div></section>\n'
+        f'<section id="mesures">{measures_html}</section>\n'
+        "</main>\n"
+        "<script id=\"ar-manifest\" type=\"application/json\">"
+        f"{_json_block(manifest)}</script>\n"
+        "<script id=\"ar-data\" type=\"application/json\">"
+        f"{_json_block(data)}</script>\n"
+        f"<script>{plotly_js_source()}</script>\n"
+        f"<script>{engine_js_source()}</script>\n"
+        f"<script>{_BOOTSTRAP_JS}</script>\n"
+        "</body>\n</html>\n"
+    )
+
+
+def _json_block(obj) -> str:
+    dumped = json.dumps(obj, ensure_ascii=False, indent=1)
+    return dumped.replace("</", "<\\/")
+
+
+def _photos_html(photos: list[dict]) -> str:
+    parts = []
+    for photo in photos:
+        caption = html.escape(photo.get("filename") or "")
+        if not photo.get("data_uri"):
+            parts.append(
+                f'<p>Photo non résolue : {caption} '
+                "(fichier introuvable — utilisez la relocalisation).</p>"
+            )
+            continue
+        parts.append(
+            '<div class="ar-photo-wrap" data-photo-id="'
+            f'{photo["id"]}">'
+            '<div class="ar-photo-box">'
+            f'<img class="ar-photo" alt="{caption}" '
+            f'src="{photo["data_uri"]}">'
+            "</div>"
+            "</div>"
+        )
+    return "\n".join(parts)
+
+
+def _spectra_html(spectra: dict) -> str:
+    parts = []
+    tabs = []
+    panels = []
+    for key, chart_title in _ANALYSIS_SECTIONS:
+        if key not in spectra:
+            continue
+        tabs.append(
+            f'<button class="ar-tab" data-tab="{key}" type="button">'
+            f"{html.escape(chart_title)}</button>"
+        )
+        panels.append(
+            f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
+            f'<div class="ar-controls" id="controls-{key}"></div>'
+            f'<div class="ar-chart" id="chart-{key}"></div></div>'
+        )
+    if not tabs:
+        return "<p>Aucune série à afficher.</p>"
+    return (
+        '<div class="ar-tabs">' + "\n".join(tabs) + "</div>\n"
+        + "\n".join(panels)
+    )
+
+
+_STATUS_GROUPS = (
+    ("Mesures traitées", ("processed", "interpreted")),
+    ("Mesures brutes", ("raw",)),
+)
+
+
+def _measures_html(panel: Panel, attachments: dict) -> str:
+    parts = [
+        "<h2>Mesures</h2>",
+        '<div class="ar-dl-row">'
+        '<button id="ar-dl-zone" type="button">'
+        "Télécharger par zone (zip)</button> "
+        '<button id="ar-dl-type" type="button">'
+        "Télécharger par type (zip)</button>"
+        "</div>",
+    ]
+    for section_title, statuses in _STATUS_GROUPS:
+        parts.append(f"<h3>{section_title}</h3>")
+        parts.append(_status_group_html(panel, statuses, attachments))
+    return "\n".join(parts)
+
+
+def _status_group_html(panel: Panel, statuses, attachments: dict) -> str:
+    blocks = []
+    for zone in panel.zones:
+        zone_measurements = [
+            m for m in panel.measurements
+            if m.zone_id == zone.id and m.status in statuses
+        ]
+        if not zone_measurements:
+            continue
+        rows = "\n".join(
+            _measurement_row(measurement, attachments)
+            for measurement in zone_measurements
+        )
+        blocks.append(
+            f'<h4>{html.escape(zone.name)}</h4>\n'
+            f'<p class="ar-zone-comment">'
+            f"{html.escape(zone.notes or '')}</p>\n"
+            "<table><tr><th>Mesure</th><th>Type</th><th>Commentaire</th>"
+            "<th>Fichier source</th><th>Télécharger</th></tr>\n"
+            f"{rows}\n</table>"
+        )
+    if not blocks:
+        return "<p>Aucune mesure.</p>"
+    return "\n".join(blocks)
+
+
+def _measurement_row(measurement, attachments: dict) -> str:
+    entry = {
+        "id": measurement.id,
+        "label": measurement.name or measurement.source_file.filename,
+        "type": measurement.type,
+        "notes": measurement.notes,
+        "filename": measurement.source_file.filename,
+    }
+    link = ""
+    attachment = attachments.get(entry["id"]) or {}
+    if attachment.get("data_uri"):
+        link = (f'<a href="{attachment["data_uri"]}" '
+                f'download="{entry["filename"]}">Télécharger</a>')
+    return (
+        '<tr class="ar-measure-row" data-zone-id="'
+        + html.escape(measurement.zone_id or "") + '">'
+        f'<td>{html.escape(entry["label"])}</td>'
+        f'<td>{html.escape(entry["type"])}</td>'
+        f'<td>{html.escape(entry["notes"] or "")}</td>'
+        f'<td>{html.escape(entry["filename"])}</td>'
+        f"<td>{link}</td>"
+        "</tr>"
+    )
