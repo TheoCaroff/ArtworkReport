@@ -86,12 +86,22 @@ def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dic
 def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
     result = []
     for measurement in panel.measurements:
+        zone = panel.zone(measurement.zone_id)
+        family = _family_of(measurement.type) or "Autres"
+        family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
+            family, family
+        )
+        status_label = {"raw": "brut", "processed": "traité",
+                        "interpreted": "interprété"}.get(
+            measurement.status, measurement.status)
         entry = {
             "measurement_id": measurement.id,
             "label": measurement.name or measurement.source_file.filename,
             "filename": measurement.source_file.filename,
             "sha256": measurement.source_file.sha256,
             "data_uri": None,
+            "zone": zone.name if zone else "(sans zone)",
+            "folder": f"{family_label} {status_label}",
         }
         if include_attachments:
             path, state = file_integrity.resolve_ref(
@@ -344,6 +354,130 @@ _BOOTSTRAP_JS = """
     });
     var first = document.querySelector(".ar-tab");
     if (first) showTab(first.dataset.tab);
+
+    var attachments = data.attachments || [];
+
+    // ---- Téléchargements groupés ----
+    var CRC_TABLE = (function () {
+        var table = new Uint32Array(256);
+        for (var n = 0; n < 256; n++) {
+            var c = n;
+            for (var k = 0; k < 8; k++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[n] = c;
+        }
+        return table;
+    })();
+
+    function b64ToBytes(b64) {
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+    }
+
+    function crc32(bytes) {
+        var crc = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) {
+            crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[i]) & 0xFF];
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function makeZip(entries) {
+        var parts = [];
+        var central = [];
+        var offset = 0;
+        entries.forEach(function (e) {
+            var nameBytes = new TextEncoder().encode(e.name);
+            var lh = new Uint8Array(30);
+            var dv = new DataView(lh.buffer);
+            dv.setUint32(0, 0x04034b50, true);
+            dv.setUint16(4, 20, true);
+            dv.setUint16(6, 0, true);
+            dv.setUint16(8, 0, true);
+            dv.setUint16(10, 0x21, true);
+            dv.setUint16(12, 0x21, true);
+            dv.setUint32(14, crc32(e.data), true);
+            dv.setUint32(18, e.data.length, true);
+            dv.setUint32(22, e.data.length, true);
+            dv.setUint16(26, nameBytes.length, true);
+            dv.setUint16(28, 0, true);
+            parts.push(lh, nameBytes, e.data);
+            central.push({name: nameBytes, crc: crc32(e.data),
+                          size: e.data.length, offset: offset});
+            offset += lh.length + nameBytes.length + e.data.length;
+        });
+        var centralChunks = [];
+        central.forEach(function (c) {
+            var cd = new Uint8Array(46);
+            var dv = new DataView(cd.buffer);
+            dv.setUint32(0, 0x02014b50, true);
+            dv.setUint16(4, 20, true);
+            dv.setUint16(6, 20, true);
+            dv.setUint16(8, 0, true);
+            dv.setUint16(10, 0, true);
+            dv.setUint16(12, 0, true);
+            dv.setUint16(14, 0, true);
+            dv.setUint32(16, c.crc, true);
+            dv.setUint32(20, c.size, true);
+            dv.setUint32(24, c.size, true);
+            dv.setUint16(28, c.name.length, true);
+            dv.setUint32(42, c.offset, true);
+            cd.set(c.name, 46);
+            centralChunks.push(cd);
+            offset += cd.length;
+        });
+        var eocd = new Uint8Array(22);
+        var dvE = new DataView(eocd.buffer);
+        dvE.setUint32(0, 0x06054b50, true);
+        dvE.setUint16(8, central.length, true);
+        dvE.setUint16(10, central.length, true);
+        dvE.setUint32(12, offset - centralStart(central, offset), true);
+        dvE.setUint32(16, centralStart(central, offset), true);
+        parts.push.apply(parts, centralChunks);
+        parts.push(eocd);
+        return new Blob(parts, {type: "application/zip"});
+    }
+
+    function centralStart(central, offset) {
+        var size = 0;
+        central.forEach(function (c) { size += 46 + c.name.length; });
+        return offset - size;
+    }
+
+    function downloadZip(groupBy) {
+        var groups = {};
+        attachments.forEach(function (a) {
+            if (!a.data_uri) return;
+            var folder = groupBy === "zone" ? (a.zone || "(sans zone)")
+                                            : (a.folder || "Autres");
+            if (!groups[folder]) groups[folder] = [];
+            groups[folder].push(a);
+        });
+        var entries = [];
+        Object.keys(groups).sort().forEach(function (folder) {
+            groups[folder].forEach(function (a) {
+                entries.push({name: folder + "/" + a.filename,
+                              data: b64ToBytes(
+                                  a.data_uri.split(",")[1])});
+            });
+        });
+        var blob = makeZip(entries);
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = groupBy === "zone"
+            ? "donnees_par_zone.zip" : "donnees_par_type.zip";
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("ar-dl-zone").addEventListener(
+        "click", function () { downloadZip("zone"); });
+    document.getElementById("ar-dl-type").addEventListener(
+        "click", function () { downloadZip("type"); });
 
     // ---- Zones: tree + SVG overlays ----
     var NS = "http://www.w3.org/2000/svg";
@@ -667,7 +801,15 @@ _STATUS_GROUPS = (
 
 
 def _measures_html(panel: Panel, attachments: dict) -> str:
-    parts = ["<h2>Mesures</h2>"]
+    parts = [
+        "<h2>Mesures</h2>",
+        '<div class="ar-dl-row">'
+        '<button id="ar-dl-zone" type="button">'
+        "Télécharger par zone (zip)</button> "
+        '<button id="ar-dl-type" type="button">'
+        "Télécharger par type (zip)</button>"
+        "</div>",
+    ]
     for section_title, statuses in _STATUS_GROUPS:
         parts.append(f"<h3>{section_title}</h3>")
         parts.append(_status_group_html(panel, statuses, attachments))
