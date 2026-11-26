@@ -473,8 +473,30 @@ def test_engine_js_notifies_selection_on_curve_click(app):
 
     js = resources.engine_js_source()
     assert '"plotly_click"' in js or "'plotly_click'" in js
-    assert "artworkreport://select?id=" in js
+    # console-based channel (no navigation -> no graph flicker on click)
+    assert "__AR_SELECT__" in js
     assert "ArtworkReportHost" in js  # export may define the same hook
+    # a navigation fallback would make the page flicker: none must remain
+    assert "window.location" not in js
+
+
+def test_selection_console_payload_parsing():
+    """The Python side decodes the tagged console message (id | zone)."""
+    from artworkreport.gui.analysis_window import (
+        _parse_selection_payload,
+        _SELECTION_TAG,
+    )
+
+    assert _parse_selection_payload(f"{_SELECTION_TAG}m-123|z-abc") == (
+        "m-123",
+        "z-abc",
+    )
+    assert _parse_selection_payload(f"{_SELECTION_TAG}m-123|") == (
+        "m-123",
+        "",
+    )
+    assert _parse_selection_payload(f"{_SELECTION_TAG}|z-abc") is None
+    assert _parse_selection_payload("unrelated warning") is None
 
 
 def _window_with_measurand(app, sample_project):

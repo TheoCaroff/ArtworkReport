@@ -552,11 +552,15 @@
     // ------------------------------------------------------------------
     // Selection feedback: clicking a curve notifies the host application
     // through a generic, engine-agnostic hook. The Qt desktop host
-    // intercepts the artworkreport://select navigation (no QWebChannel
-    // dependency); the future self-contained HTML export can declare
-    // window.ArtworkReportHost instead to highlight the zone in the
-    // photo. Without any host, a click simply does nothing.
+    // decodes a tagged console message (no QWebChannel dependency, and
+    // NO navigation: a navigation would repaint the page and make the
+    // graph flicker at every click). The future self-contained HTML
+    // export can declare window.ArtworkReportHost instead to highlight
+    // the zone in the photo. Without any host, a click logs one line
+    // and that is all.
     // ------------------------------------------------------------------
+    var SELECTION_TAG = "__AR_SELECT__";
+
     function notifySelection(id, zoneId) {
         try {
             var host = window.ArtworkReportHost;
@@ -564,12 +568,8 @@
                 host.measurementSelected(String(id || ""), String(zoneId || ""));
                 return;
             }
-            // Navigation fallback: a custom-scheme URL the host
-            // application intercepts and rejects, leaving the page
-            // exactly where it is.
-            window.location = "artworkreport://select?id="
-                + encodeURIComponent(id || "")
-                + "&zone=" + encodeURIComponent(zoneId || "");
+            // Console fallback: caught by the Qt host, ignored elsewhere.
+            console.log(SELECTION_TAG + String(id || "") + "|" + String(zoneId || ""));
         } catch (err) { /* a click must never break rendering */ }
     }
 

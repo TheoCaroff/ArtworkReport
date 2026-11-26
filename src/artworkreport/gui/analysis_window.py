@@ -20,7 +20,7 @@ import importlib.util
 import json
 import time
 
-from PySide6.QtCore import QTimer, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -61,16 +61,33 @@ NORMALIZE_MODES = [
 # itself: Chromium machinery must stay out of offscreen test runs).
 _SELECTION_PAGE_CLASS: type | None = None
 
+# Prefix of the console-based JS -> Python selection channel: the shared
+# Plotly engine logs "__AR_SELECT__<measurement id>|<zone id>" when the
+# user clicks a curve. Unlike a navigation to a custom scheme, a console
+# message does NOT touch the page's navigation state: no repaint, no
+# flicker on the graph at each click.
+_SELECTION_TAG = "__AR_SELECT__"
+
+
+def _parse_selection_payload(message: str) -> tuple[str, str] | None:
+    """Decode a console selection message into (measurement id, zone id)."""
+    if not message.startswith(_SELECTION_TAG):
+        return None
+    measurement_id, _, zone_id = message[len(_SELECTION_TAG):].partition("|")
+    if not measurement_id:
+        return None
+    return measurement_id, zone_id
+
 
 def _selection_page_class() -> type:
-    """Build (once) a QWebEnginePage subclass intercepting ``artworkreport://``.
+    """Build (once) a QWebEnginePage subclass decoding the selection channel.
 
     This gives the embedded page a JS -> Python channel without QWebChannel
     (not shipped in PySide6-Essentials): the shared Plotly engine turns a
-    click on a curve into a navigation to ``artworkreport://select?id=...``
-    which the custom page intercepts and rejects (the page stays exactly
-    where it is). Because the mechanism lives in the page's own JavaScript,
-    it survives every view rebuild triggered by the dock transitions.
+    click on a curve into ``console.log("__AR_SELECT__...")`` which the
+    custom page decodes. Because the mechanism lives in the page's own
+    JavaScript, it survives every view rebuild triggered by the dock
+    transitions.
     """
     global _SELECTION_PAGE_CLASS
     if _SELECTION_PAGE_CLASS is not None:
@@ -81,16 +98,10 @@ def _selection_page_class() -> type:
         # (measurement id, zone id) of the curve the user clicked.
         selection_requested = Signal(str, str)
 
-        def acceptNavigationRequest(self, url, navigation_type, is_main_frame):  # noqa: N802
-            if url.scheme() == "artworkreport":
-                query = QUrlQuery(url.query())
-                self.selection_requested.emit(
-                    query.queryItemValue("id"), query.queryItemValue("zone")
-                )
-                return False
-            return super().acceptNavigationRequest(
-                url, navigation_type, is_main_frame
-            )
+        def javaScriptConsoleMessage(self, level, message, line_number, source_id):  # noqa: N802
+            payload = _parse_selection_payload(message)
+            if payload is not None:
+                self.selection_requested.emit(payload[0], payload[1])
 
     _SELECTION_PAGE_CLASS = _SelectionPage
     return _SELECTION_PAGE_CLASS
@@ -133,7 +144,7 @@ class AnalysisWindowBase(QDockWidget):
     # emitted when the window becomes visible again (deferred refresh)
     refresh_requested = Signal(str)  # analysis key
     # (measurement id, zone id): the user clicked a curve in the Plotly
-    # graph (plotly_click -> artworkreport://select interception).
+    # graph (plotly_click -> tagged console message decoded by the page).
     curve_clicked = Signal(str, str)
 
     DEFAULT_OPTIONS: dict = {"x_mode": "native"}
@@ -146,6 +157,9 @@ class AnalysisWindowBase(QDockWidget):
         self._page_retries = 0
         self._last_render_reload = 0.0
         self._view = None
+        # Dock swap: the view being replaced, kept visible (last frame)
+        # until the fresh page has loaded.
+        self._pending_swap = None
         self._options = dict(self.DEFAULT_OPTIONS)
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
         self._usable_axes: list[str] = []
@@ -391,12 +405,17 @@ class AnalysisWindowBase(QDockWidget):
             )
             return
         self._view = QWebEngineView(self)
-        # Custom page: intercepts artworkreport://select so a click on a
-        # curve reaches Python (curve_clicked) without QWebChannel.
+        # Custom page: decodes the tagged console message emitted by the
+        # Plotly engine when the user clicks a curve (curve_clicked),
+        # without QWebChannel and without any navigation (no flicker).
         page = _selection_page_class()(self._view)
         self._view.setPage(page)
         page.selection_requested.connect(self.curve_clicked)
         self._view.page().loadFinished.connect(self._on_page_loaded)
+        if self._pending_swap is not None:
+            # Dock transition: keep the previous view (its last frame) on
+            # screen until this fresh page has loaded -> no white flash.
+            self._view.hide()
         # setHtml() truncates beyond ~2 MB (data URL conversion) while the
         # embedded plotly.js alone is ~3.5 MB: load from a cached local
         # file instead (no limit, no Internet needed either).
@@ -454,15 +473,36 @@ class AnalysisWindowBase(QDockWidget):
         the widget entirely: a fresh view, page reloaded from the local
         cache, payload and options re-rendered on load (deterministic,
         no reliance on Chromium's re-parenting behaviour).
+
+        The replacement is smooth: the old view KEEPS DISPLAYING its last
+        frame while the fresh page loads in a second, still hidden view
+        (_ensure_view hides it when a swap is pending). The widgets are
+        exchanged only in _on_page_loaded, once the new page is ready --
+        the user never sees the blank page that a naive rebuild flashes.
         """
         if self._view is None or not self.isVisible():
+            return
+        if self._pending_swap is not None:
+            # A swap is already under way: its loadFinished will finish
+            # it (topLevelChanged and dockLocationChanged can both fire
+            # for one docking gesture).
             return
         old_view = self._view
         self._view = None
         self._page_loaded = False
+        self._pending_swap = old_view
+        self._ensure_view()
+
+    def _finish_view_swap(self) -> None:
+        """Exchange the old view with the freshly loaded one (dock swap)."""
+        old_view, self._pending_swap = self._pending_swap, None
+        if self._view is None:
+            return
+        self._view.show()
+        if old_view is None:
+            return
         old_view.hide()
         old_view.setParent(None)  # detach from the layout immediately
-        self._ensure_view()
         old_view.deleteLater()
 
     def _nudge_view(self) -> None:
@@ -545,6 +585,11 @@ class AnalysisWindowBase(QDockWidget):
         if ok:
             self._page_loaded = True
             self._page_retries = 0
+            if self._pending_swap is not None:
+                # Dock transition: the fresh page is ready, exchange the
+                # widgets NOW (the old view kept its last frame visible
+                # until here -- no white flash while docking).
+                self._finish_view_swap()
             if self._payload is not None:
                 self._render_payload()
             return
@@ -557,6 +602,9 @@ class AnalysisWindowBase(QDockWidget):
             self._page_retries += 1
             self._view.load(QUrl.fromLocalFile(resources.page_html_cache(_page_html())))
             return
+        # Final failure: retire the old view as well (a pending swap must
+        # never leave a stale widget connected to the layout).
+        self._finish_view_swap()
         self._show_unavailable_notice(
             "Chargement du moteur d'affichage impossible (page interne) : "
             "relancez l'application."
