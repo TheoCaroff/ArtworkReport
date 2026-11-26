@@ -181,6 +181,8 @@ _BOOTSTRAP_JS = """
         document.getElementById("ar-data").textContent
     );
     var spectra = data.spectra || {};
+    var currentTab = null;
+    var treeReady = false;
     var zones = (data.panel && data.panel.zones) || [];
     var built = {};
     var AXES_LABELS = {
@@ -257,13 +259,29 @@ _BOOTSTRAP_JS = """
     function refreshChart(name) {
         var el = document.getElementById("chart-" + name);
         if (!el) return;
-        var payload = spectra[name];
+        var payload = filteredSpectra(name);
+        if (!payload) return;
         var options = refreshOptions(name);
         try {
             ArtworkReportSpectra.render(el, payload, options);
         } catch (err) {
             el.textContent = "Erreur d'affichage : " + err;
         }
+    }
+
+    function filteredSpectra(name) {
+        var payload = spectra[name];
+        if (!payload || !payload.series) return payload;
+        if (!treeReady) return payload;
+        var active = {};
+        document.querySelectorAll("#ar-zone-tree input[data-zone]:checked")
+            .forEach(function (box) { active[box.dataset.zone] = true; });
+        var visible = payload.series.filter(function (s) {
+            return active[s.zone_id];
+        });
+        var copy = Object.assign({}, payload);
+        copy.series = visible;
+        return copy;
     }
 
     function refreshOptions(name) {
@@ -284,6 +302,7 @@ _BOOTSTRAP_JS = """
     }
 
     function showTab(name) {
+        currentTab = name;
         document.querySelectorAll(".ar-tab-panel").forEach(function (el) {
             el.style.display = (el.dataset.tab === name) ? "block" : "none";
         });
@@ -312,6 +331,7 @@ _BOOTSTRAP_JS = """
     function buildTree() {
         var root = document.getElementById("ar-zone-tree");
         if (!root) return;
+        treeReady = true;
 
         function groupNode(zoneList, indent) {
             var wrap = document.createElement("div");
@@ -438,6 +458,7 @@ _BOOTSTRAP_JS = """
                             setZoneVisible(zb.dataset.zone, box.checked);
                         });
                 }
+                refreshChart(currentTab);
             });
         });
 
