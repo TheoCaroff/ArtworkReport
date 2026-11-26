@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QDockWidget,
+    QSizePolicy,
     QStyle,
     QToolButton,
     QWidget,
@@ -43,6 +44,11 @@ class DockTitleBar(QWidget):
         layout.setSpacing(2)
 
         self.title_label = QLabel(dock.windowTitle(), self)
+        # The title must never dictate the dock's minimum width: with the
+        # proportional default layout (1/6 - 4/6 - 1/6) a long title like
+        # "Visuel du panneau" would clamp the whole dock column. The text
+        # is clipped when the dock is too narrow instead.
+        self.title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         layout.addWidget(self.title_label)
         layout.addStretch(1)
         dock.windowTitleChanged.connect(self._on_title_changed)

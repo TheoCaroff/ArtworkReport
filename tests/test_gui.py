@@ -851,3 +851,24 @@ def test_hiding_zone_hides_its_measurement_points(app, sample_project):
     assert not marker.isVisible()
     window.viewer.set_points_visible(True)
     assert marker.isVisible()
+
+
+def test_default_dock_proportions_sixths(app):
+    """Au lancement : Panneau 1/6 de la largeur, Visuel 4/6, colonne
+    droite (Zone d'analyse + Mesure) 1/6."""
+    window = MainWindow()
+    window.resize(1200, 700)
+    window.show()
+    QApplication.processEvents()
+    QApplication.processEvents()
+    width = window.width()
+    sixth = width / 6
+    assert abs(window.panel_dock.width() - sixth) <= 14
+    assert abs(window.properties_dock.width() - sixth) <= 14
+    viewer_width = window.viewer_dock.width()
+    assert abs(viewer_width - 4 * sixth) <= 20
+    # Vertical split of the right column keeps the historic 7:4 ratio
+    prop_h = window.properties_dock.height()
+    meas_h = window.measures_dock.height()
+    assert prop_h / max(meas_h, 1) == pytest.approx(7 / 4, abs=0.35)
+    window.close()

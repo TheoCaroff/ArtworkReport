@@ -265,14 +265,20 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if not self._default_dock_sizes_applied:
             self._default_dock_sizes_applied = True
+            # Proportional layout, relative to the window width: 1/6 for
+            # the left dock (Panneau), 4/6 for the photo (Visuel du
+            # panneau) and 1/6 for the right column (Zone d'analyse /
+            # Mesure stacked vertically, keeping their 7:4 split).
+            side = max(self.width(), 900) // 6
+            center = max(self.width(), 900) - 2 * side
             self.resizeDocks(
                 [self.panel_dock, self.viewer_dock, self.properties_dock],
-                [280, 640, 320],
+                [side, center, side],
                 Qt.Orientation.Horizontal,
             )
             self.resizeDocks(
                 [self.properties_dock, self.measures_dock],
-                [420, 240],
+                [side * 7 // 11, side * 4 // 11],
                 Qt.Orientation.Vertical,
             )
 

@@ -42,6 +42,10 @@ class MeasurementPanel(QWidget):
         self._measurement_id: str | None = None
 
         layout = QVBoxLayout(self)
+        # Default placement: this dock sits under "Zone d'analyse" in the
+        # right column (one sixth of the window width) -- long texts must
+        # not dictate the column width.
+        self.setMinimumWidth(160)
         self.title = QLabel("Mesure sélectionnée")
         # Long file names ("Mesure sélectionnée — type · fichier.txt") must
         # wrap over several lines instead of widening the floating window:
@@ -51,6 +55,7 @@ class MeasurementPanel(QWidget):
         self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         layout.addWidget(self.title)
         self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
+        self.no_measurement_hint.setWordWrap(True)
         layout.addWidget(self.no_measurement_hint)
 
         # Comment stays above the tabs: common to the point and the images
@@ -84,8 +89,9 @@ class MeasurementPanel(QWidget):
         self.place_point_button.clicked.connect(self._emit_place_point)
         self.remove_point_button.clicked.connect(self.remove_selected_point)
 
-        self.measurement_note_button = QPushButton(
-            "Enregistrer la mesure (commentaire, nom du point, λ)"
+        self.measurement_note_button = QPushButton("Enregistrer la mesure")
+        self.measurement_note_button.setToolTip(
+            "Enregistre le commentaire, le nom du point, λ d'excitation…"
         )
         self.measurement_note_button.setEnabled(False)
         self.measurement_note_button.clicked.connect(self.apply_measurement_notes)

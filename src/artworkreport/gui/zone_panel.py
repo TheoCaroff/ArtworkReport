@@ -53,9 +53,15 @@ class ZonePanel(QWidget):
         self._selected_measurement_id: str | None = None
 
         layout = QVBoxLayout(self)
+        # Default placement: this dock gets one sixth of the window
+        # width. Long helper texts must not impose a huge minimum width
+        # on the dock column (a 790 px minimum made the right column
+        # swallow half the window), so cap it and let texts wrap/clip.
+        self.setMinimumWidth(160)
         form = QFormLayout()
         self.id_label = QLabel()
         self.id_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.id_label.setWordWrap(True)
         self.name_edit = QLineEdit()
         self.group_edit = QLineEdit()
         self.subgroup_edit = QLineEdit()
@@ -71,6 +77,7 @@ class ZonePanel(QWidget):
         self.alternate_label = QLabel(
             "Noms alternatifs (association automatique, une chaîne par ligne)"
         )
+        self.alternate_label.setWordWrap(True)
         layout.addWidget(self.alternate_label)
         self.alternate_edit = QPlainTextEdit()
         self.alternate_edit.setPlaceholderText(
