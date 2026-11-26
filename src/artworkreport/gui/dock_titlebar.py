@@ -106,7 +106,11 @@ class DockTitleBar(QWidget):
     def _on_dockable_toggled(self, checked: bool) -> None:
         self.dockable_allowed = not checked
         # Switching to "indocable" detaches a docked window first so that the
-        # feature really means "cannot be docked again".
+        # option really means "cannot be docked again". NB: dropping a floating
+        # dock over the main window is accepted by QMainWindowLayout::plug()
+        # regardless of the features; the real switch is setAllowedAreas():
+        # with NoDockWidgetArea no dock gap ever appears, the failed drop keeps
+        # the window floating (hence DockWidgetFloatable must be kept).
         if checked and not self.dock.isFloating():
             self.dock.setFloating(True)
         self._update_features()
@@ -115,12 +119,18 @@ class DockTitleBar(QWidget):
         self.dock.setFloating(not self.dock.isFloating())
 
     def _update_features(self) -> None:
+        from PySide6.QtCore import Qt as _Qt
+
         features = _DockFeature.DockWidgetClosable
         if not self.locked:
             features |= _DockFeature.DockWidgetMovable
-            if self.dockable_allowed:
-                features |= _DockFeature.DockWidgetFloatable
+            features |= _DockFeature.DockWidgetFloatable
         self.dock.setFeatures(features)
+        if not self.locked:
+            if self.dockable_allowed:
+                self.dock.setAllowedAreas(_Qt.DockWidgetArea.AllDockWidgetAreas)
+            else:
+                self.dock.setAllowedAreas(_Qt.DockWidgetArea.NoDockWidgetArea)
 
     def _on_title_changed(self, title: str) -> None:
         self.title_label.setText(title)

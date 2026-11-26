@@ -255,8 +255,10 @@ report = batch_import.import_by_types(
   nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
   actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
   **⚓ indocable** (détache la fenêtre si besoin et lui interdit tout
-  re-ancrage à la fenêtre principale, pour la poser librement au-dessus de
-  celle-ci ; re-cliquer réautorise l'ancrage). Le bouton ⧉ détache/ré-ancre,
+  re-ancrage à la fenêtre principale pour la poser librement au-dessus de
+  celle-ci : aucune zone d'ancrage n'apparaît au glissement, le relâchement
+  sur la fenêtre principale est ignoré ; re-cliquer réautorise l'ancrage —
+  ou utilise ⧉ pour la ré-ancrer). Le bouton ⧉ détache/ré-ancre,
   le bouton ✕ ferme (réafficher via le menu Affichage).
 - **Fenêtre ancrable « Visuel du panneau »** : la photo n'est plus un
   widget central mais une fenêtre ancrable comme les autres (cachée depuis

@@ -68,16 +68,20 @@ def test_dock_titlebar_indocable_button(app):
     assert not dock.isFloating()
 
     bar.dockable_button.setChecked(True)
-    # A docked window is detached first, then docking is forbidden.
+    # A docked window is detached first, then docking is forbidden: no dock
+    # area of the main window accepts the window any more (the failed drop
+    # keeps it floating, so DockWidgetFloatable must stay).
     assert dock.isFloating()
     features = dock.features()
-    assert not (features & F.DockWidgetFloatable)
+    assert features & F.DockWidgetFloatable
     assert features & F.DockWidgetMovable  # still movable as a floating window
     assert features & F.DockWidgetClosable
+    assert dock.allowedAreas() == Qt.DockWidgetArea.NoDockWidgetArea
 
     # Back to dockable: dragging it onto the main window works again.
     bar.dockable_button.setChecked(False)
     assert dock.features() & F.DockWidgetFloatable
+    assert dock.allowedAreas() == Qt.DockWidgetArea.AllDockWidgetAreas
 
 
 def test_dock_titlebar_float_and_close_buttons(app):
