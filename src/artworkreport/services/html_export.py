@@ -412,7 +412,7 @@ _BOOTSTRAP_JS = """
         });
         var centralChunks = [];
         central.forEach(function (c) {
-            var cd = new Uint8Array(46);
+            var cd = new Uint8Array(46 + c.name.length);
             var dv = new DataView(cd.buffer);
             dv.setUint32(0, 0x02014b50, true);
             dv.setUint16(4, 20, true);
