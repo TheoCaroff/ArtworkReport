@@ -166,7 +166,6 @@ class PhotoViewer(QGraphicsView):
                 event.accept()
                 return
             if self._insert_vertex_on_edge(scene_pos):
-                self._rebuild_handles()
                 polygon = self._edit_polygon()
                 if polygon is not None:
                     self.zone_resized.emit(
@@ -453,6 +452,7 @@ class PhotoViewer(QGraphicsView):
             return False
         polygon.insert(best[0], scene_pos)
         item.setPolygon(polygon)
+        self._rebuild_handles()
         return True
 
     def _move_vertex(self, index: int, scene_pos: QPointF) -> None:
