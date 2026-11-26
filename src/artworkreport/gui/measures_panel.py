@@ -66,12 +66,14 @@ class MeasurementPanel(QWidget):
         self.measurement_name_edit.setEnabled(False)
         layout.addWidget(self.measurement_name_edit)
 
-        # Raman laser excitation wavelength (editable per measurement)
+        # Raman laser excitation wavelength (visible for Raman only)
         self.excitation_label = QLabel("λ d'excitation (nm, Raman)")
         layout.addWidget(self.excitation_label)
+        self.excitation_label.setVisible(False)
         self.excitation_edit = QLineEdit()
         self.excitation_edit.setPlaceholderText("532")
         self.excitation_edit.setEnabled(False)
+        self.excitation_edit.setVisible(False)  # shown for Raman only
         layout.addWidget(self.excitation_edit)
 
         point_buttons = QHBoxLayout()
@@ -137,10 +139,12 @@ class MeasurementPanel(QWidget):
         self.measurement_note_button.setEnabled(True)
         self.measurement_name_edit.setText(measurement.name)
         self.measurement_name_edit.setEnabled(True)
-        # λ d'excitation : Raman only (532 nm default, editable per measure)
+        # λ d'excitation : shown only for Raman measurements (532 nm
+        # default, editable per measure); hidden for every other type.
         is_raman = (measurement.type or "").casefold().startswith("raman")
+        self.excitation_label.setVisible(is_raman)
+        self.excitation_edit.setVisible(is_raman)
         self.excitation_edit.setEnabled(is_raman)
-        self.excitation_label.setEnabled(is_raman)
         self.excitation_edit.setText(
             str(getattr(measurement, "excitation_nm", 532.0) or 532.0)
             if is_raman else ""
@@ -164,6 +168,8 @@ class MeasurementPanel(QWidget):
 
     def _reset_measurement_fields(self) -> None:
         self.images_block.set_owner(None)
+        self.excitation_label.setVisible(False)
+        self.excitation_edit.setVisible(False)
         self.no_measurement_hint.show()
         self.measurement_notes_edit.clear()
         self.measurement_notes_edit.setEnabled(False)

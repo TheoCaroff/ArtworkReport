@@ -511,6 +511,52 @@ def _panel_with_zone_and_measurement(window, panel_dir, photo, tag):
     return zone, measurement
 
 
+def test_excitation_field_only_visible_for_raman(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Exc")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
+    panel_service.add_photo(window.panel, photo, panel_dir)
+    zone = panel_service.add_zone(window.panel, "Exc_Bleu_A", "Bleu")
+    sci = panel_dir / "science"
+    sci.mkdir()
+    (sci / "Exc_Bleu_A-xrf.mca").write_text(
+        "# Exc_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    (sci / "Exc_Bleu_A_FE_300mW.txt").write_text(
+        "\n".join(f"{100.0 + i * 0.25:.4f}\t{3000 - i * 5}" for i in range(20)) + "\n",
+        encoding="utf-8", newline="",
+    )
+    xrf = panel_service.add_measurement(
+        window.panel, sci / "Exc_Bleu_A-xrf.mca", zone.id,
+        window.factory, panel_dir,
+    )
+    raman = panel_service.add_measurement(
+        window.panel, sci / "Exc_Bleu_A_FE_300mW.txt", zone.id,
+        window.factory, panel_dir,
+    )
+    window.measures_panel.set_zone(zone)
+
+    window.measures_panel.select_measurement(raman.id)
+    panel = window.measures_panel
+    assert panel.excitation_edit.isVisibleTo(panel)
+    assert panel.excitation_label.isVisibleTo(panel)
+    assert panel.excitation_edit.isEnabled()
+    assert float(panel.excitation_edit.text()) == 532.0
+
+    window.measures_panel.select_measurement(xrf.id)
+    assert not panel.excitation_edit.isVisibleTo(panel)
+    assert not panel.excitation_label.isVisibleTo(panel)
+    assert not panel.excitation_edit.isEnabled()
+
+    window.measures_panel.select_measurement(None)
+    assert not panel.excitation_edit.isVisibleTo(panel)
+    window.close()
+
+
 def test_measurement_point_placement_and_tree(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
