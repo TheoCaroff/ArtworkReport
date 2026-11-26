@@ -271,6 +271,10 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Ouverture impossible", str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
+        # Fresh state for this session: the per-directory filename indexes
+        # used by file resolution are rebuilt lazily (a earlier session's
+        # cache must never survive a reload — files may have moved).
+        file_integrity.clear_scan_cache()
         # Profile files may have changed since the last session: re-apply
         # their declarations to the stored measurements (status, quantities).
         try:

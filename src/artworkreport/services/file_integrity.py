@@ -62,8 +62,40 @@ def create_anchor(directory: str | os.PathLike[str], kind: str = "anchor") -> pa
     return anchor
 
 
+_SCAN_CACHE: dict[str, dict[str, list[pathlib.Path]]] = {}
+
+
+def clear_scan_cache() -> None:
+    """Forget the per-session filename indexes (relocation start, panel
+    open). Without this, a tree walked once stays cached even if its
+    content changes during the session."""
+    _SCAN_CACHE.clear()
+
+
+def _filename_index(root: pathlib.Path) -> dict[str, list[pathlib.Path]]:
+    """filename -> paths index of one directory tree, built at most ONCE
+    per directory per session.
+
+    Resolution of many files (relocation, panel load, payload refresh)
+    must not walk the same big tree again and again: one walk per
+    directory, then all lookups are O(1) dict reads.
+    """
+    try:
+        key = str(root.resolve())
+    except OSError:
+        key = str(root)
+    index = _SCAN_CACHE.get(key)
+    if index is None:
+        index = {}
+        for path in root.rglob("*"):
+            if path.is_file():
+                index.setdefault(path.name, []).append(path)
+        _SCAN_CACHE[key] = index
+    return index
+
+
 def scan_anchors(search_dirs, prefix: str = ANCHOR_PREFIX):
-    """Find anchor files under the given roots.
+    """Find anchor files under the given roots (cached index).
 
     Returns a list of ``(anchor_path, anchor_filename, directory)``.
     """
@@ -72,9 +104,10 @@ def scan_anchors(search_dirs, prefix: str = ANCHOR_PREFIX):
         root = pathlib.Path(root)
         if not root.exists():
             continue
-        for anchor in root.rglob(prefix + "*"):
-            if anchor.is_file():
-                found.append((anchor, anchor.name, anchor.parent))
+        for name, paths in _filename_index(root).items():
+            if name.startswith(prefix):
+                for anchor in paths:
+                    found.append((anchor, anchor.name, anchor.parent))
     return found
 
 
@@ -173,14 +206,14 @@ def resolve_ref(
                         return candidate, FileRef.RESOLVED
 
     for _, _, directory in scan_anchors(search_dirs):
-        for candidate in pathlib.Path(directory).rglob(ref.filename):
+        for candidate in _filename_index(directory).get(ref.filename, ()):
             if candidate.is_file() and _matches(candidate, ref.sha256):
                 return candidate, FileRef.RESOLVED
 
-    for root in search_dirs:
-        root = pathlib.Path(root)
-        if root.is_dir():
-            for candidate in root.rglob(ref.filename):
+    for root_dir in search_dirs:
+        root_dir = pathlib.Path(root_dir)
+        if root_dir.is_dir():
+            for candidate in _filename_index(root_dir).get(ref.filename, ()):
                 if candidate.is_file() and _matches(candidate, ref.sha256):
                     return candidate, FileRef.RESOLVED
 
@@ -242,6 +275,7 @@ def relocation_report(panel, panel_dir, search_dirs) -> dict:
     where ``relocated`` means the file was found somewhere else than its
     recorded location (a move actually happened).
     """
+    clear_scan_cache()  # one fresh walk per directory starts the run
     report = {"resolved": [], "needs_relocation": [], "changed": [], "details": []}
     for ref, owner_id in _iter_panel_refs(panel):
         expected = pathlib.Path(panel_dir) / ref.relative
