@@ -273,6 +273,7 @@ _BOOTSTRAP_JS = """
         var x = controls.querySelector('[data-opt="x_mode"]');
         var y = controls.querySelector('[data-opt="y_mode"]');
         var norm = controls.querySelector('[data-opt="normalize"]');
+        var rainbow = controls.querySelector('[data-opt="rainbow"]');
         var legend = controls.querySelector('[data-opt="legend"]');
         if (x) options.x_mode = x.value;
         if (y) options.y_mode = y.value;
