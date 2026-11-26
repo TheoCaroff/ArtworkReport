@@ -504,7 +504,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )
-    photos_html = _photos_html(data["photos"], data["panel"]["zones"])
+    photos_html = _photos_html(data["photos"])
     spectra_html = _spectra_html(data["spectra"])
     attachments_map = {
         entry["measurement_id"]: entry for entry in data["attachments"]
