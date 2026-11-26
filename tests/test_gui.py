@@ -207,7 +207,7 @@ def test_photo_viewer_is_a_dockable_window(app, sample_project):
 
     # Nesting enabled: dock windows can be arranged side by side, and docks
     # dropped on each other group as tabs (AllowTabbedDocks is a default option).
-    assert window.dockNestingEnabled() is True
+    assert window.isDockNestingEnabled() is True
     assert bool(window.dockOptions() & QMainWindow.DockOption.AllowTabbedDocks)
 
     # "Arrimer tous les panneaux" brings the photo dock back as well.
@@ -561,7 +561,9 @@ def test_display_menu_docks_and_fix_all(app, sample_project):
 
     dock = window.panel_dock
     toggle = dock.toggleViewAction()
-    assert window.view_menu.actions()[0] is toggle
+    # the photo viewer dock now opens the docks section of the Affichage menu
+    assert window.view_menu.actions()[0] is window.viewer_dock.toggleViewAction()
+    assert toggle is not None and toggle in window.view_menu.actions()
 
     toggle.setChecked(False)
     assert not toggle.isChecked()

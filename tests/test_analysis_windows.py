@@ -94,8 +94,10 @@ def test_display_menu_offers_the_three_analysis_windows(app):
     assert "Analyse XRF" in texts
     assert "Analyse OAS" in texts
     assert "Analyse Raman" in texts
-    # unchanged first section (docks)
-    assert texts[0] == window.panel_dock.windowTitle()
+    # first section (docks): the photo viewer dock now comes first, then the
+    # side panels
+    assert texts[0] == window.viewer_dock.windowTitle()
+    assert window.panel_dock.windowTitle() in texts
 
 
 # ---------------------------------------------------------------------------
