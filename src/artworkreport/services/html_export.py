@@ -424,32 +424,21 @@ _BOOTSTRAP_JS = """
             });
     }
 
-    document.querySelectorAll("#ar-zone-tree .ar-tree-group")
-        .forEach(function (details) {
-            var groupBox = details.querySelector("summary input");
-            if (!groupBox) return;
-            function refresh() {
-                var checked = groupBox.checked;
-                details.querySelectorAll("input[type=checkbox]")
-                    .forEach(function (box) {
-                        if (box !== groupBox) box.checked = checked;
-                    });
-                details.querySelectorAll(".ar-tree-zone")
-                    .forEach(function (zoneRow) {
-                        var box = zoneRow.querySelector("input");
-                        if (box) {
-                            box.checked = checked;
-                            var zoneId = box.dataset.zone;
-                            document.querySelectorAll('[data-zone="'
-                                + zoneId + '"]')
-                                .forEach(function (node) {
-                                    node.style.display = checked
-                                        ? "" : "none";
-                                });
-                        }
-                    });
-            }
-            groupBox.addEventListener("change", refresh);
+    document.querySelectorAll("#ar-zone-tree input[type=checkbox]")
+        .forEach(function (box) {
+            box.addEventListener("change", function () {
+                if (box.dataset.zone) {
+                    setZoneVisible(box.dataset.zone, box.checked);
+                } else {
+                    var scope = box.closest("details");
+                    if (!scope) return;
+                    scope.querySelectorAll("input[data-zone]")
+                        .forEach(function (zb) {
+                            zb.checked = box.checked;
+                            setZoneVisible(zb.dataset.zone, box.checked);
+                        });
+                }
+            });
         });
 
     // ---- Dessin des zones sur la photo (SVG overlays) ----
