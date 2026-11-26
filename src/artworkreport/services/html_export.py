@@ -235,9 +235,9 @@ _BOOTSTRAP_JS = """
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
         [
-            ["Aire totale", "area"], ["Soustraire le minimum", "min"],
+            ["Aucune", "none"], ["Aire totale", "area"],
+            ["Soustraire le minimum", "min"],
             ["Maximum = 1", "max"], ["Min soustrait, max = 1", "min_max"],
-            ["Aucune", "none"],
         ].forEach(function (pair) {
             var opt = document.createElement("option");
             opt.value = pair[0] === pair[1] ? pair[0] : pair[1];
@@ -305,15 +305,159 @@ _BOOTSTRAP_JS = """
     var first = document.querySelector(".ar-tab");
     if (first) showTab(first.dataset.tab);
 
-    // ---- Zones on the photos (SVG overlays) ----
+    // ---- Zones: tree + SVG overlays ----
     var NS = "http://www.w3.org/2000/svg";
     var ZONE_COLOR = "rgb(80, 160, 255)";
+
+    function buildTree() {
+        var root = document.getElementById("ar-zone-tree");
+        if (!root) return;
+
+        function groupNode(zoneList, indent) {
+            var wrap = document.createElement("div");
+            zoneList.forEach(function (zone) {
+                var row = document.createElement("label");
+                row.className = "ar-tree-row";
+                row.style.paddingLeft = (indent * 20) + "px";
+                var box = document.createElement("input");
+                box.type = "checkbox";
+                box.checked = true;
+                box.dataset.zone = zone.id;
+                row.appendChild(box);
+                row.appendChild(document.createTextNode(zone.name));
+                wrap.appendChild(row);
+            });
+            return wrap;
+        }
+
+        // groups -> subgroups -> zones
+        var byGroup = {};
+        zones.forEach(function (zone) {
+            var g = zone.color_group || "(sans groupe)";
+            if (!byGroup[g]) byGroup[g] = [];
+            byGroup[g].push(zone);
+        });
+
+        Object.keys(byGroup).sort().forEach(function (g) {
+            var memberZones = byGroup[g];
+            var subgroupNames = [];
+            memberZones.forEach(function (zone) {
+                if (zone.color_subgroup &&
+                    subgroupNames.indexOf(zone.color_subgroup) === -1) {
+                    subgroupNames.push(zone.color_subgroup);
+                }
+            });
+
+            var details = document.createElement("details");
+            details.open = true;
+            details.className = "ar-tree-group";
+
+            var summary = document.createElement("summary");
+            summary.textContent = g;
+            details.appendChild(summary);
+
+            var groupBox = document.createElement("input");
+            groupBox.type = "checkbox";
+            groupBox.checked = true;
+            summary.appendChild(groupBox);
+
+            var children = document.createElement("div");
+            children.className = "ar-tree-children";
+
+            var solo = memberZones.filter(function (zone) {
+                return !zone.color_subgroup;
+            });
+            solo.forEach(function (zone) {
+                children.appendChild(zoneNode(zone, 0));
+            });
+
+            subgroupNames.sort().forEach(function (sg) {
+                var sgDetails = document.createElement("details");
+                sgDetails.open = true;
+                sgDetails.className = "ar-tree-subgroup";
+
+                var sgSummary = document.createElement("summary");
+                sgSummary.textContent = sg;
+                sgDetails.appendChild(sgSummary);
+
+                var sgBox = document.createElement("input");
+                sgBox.type = "checkbox";
+                sgBox.checked = true;
+                sgSummary.appendChild(sgBox);
+
+                var sgZones = memberZones.filter(function (zone) {
+                    return zone.color_subgroup === sg;
+                });
+                sgZones.forEach(function (zone) {
+                    sgDetails.appendChild(zoneNode(zone, 1));
+                });
+
+                children.appendChild(sgDetails);
+            });
+
+            details.appendChild(children);
+            root.appendChild(details);
+        });
+
+        function zoneNode(zone, depth) {
+            var label = document.createElement("label");
+            label.className = "ar-tree-zone";
+            label.style.marginLeft = (depth * 20) + "px";
+            var box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = true;
+            box.dataset.zone = zone.id;
+            label.appendChild(box);
+            label.appendChild(document.createTextNode(zone.name));
+            return label;
+        }
+    }
+
+    buildTree();
+
+    // Case a cocher groupe : masque/affiche toutes les zones du groupe.
+    // Les sous-groupes et zones individuelles suivent la meme logique.
+    function setZoneVisible(zoneId, visible) {
+        document.querySelectorAll('[data-zone="' + zoneId + '"]')
+            .forEach(function (node) {
+                node.style.display = visible ? "" : "none";
+            });
+    }
+
+    document.querySelectorAll("#ar-zone-tree .ar-tree-group")
+        .forEach(function (details) {
+            var groupBox = details.querySelector("summary input");
+            if (!groupBox) return;
+            function refresh() {
+                var checked = groupBox.checked;
+                details.querySelectorAll("input[type=checkbox]")
+                    .forEach(function (box) {
+                        if (box !== groupBox) box.checked = checked;
+                    });
+                details.querySelectorAll(".ar-tree-zone")
+                    .forEach(function (zoneRow) {
+                        var box = zoneRow.querySelector("input");
+                        if (box) {
+                            box.checked = checked;
+                            var zoneId = box.dataset.zone;
+                            document.querySelectorAll('[data-zone="'
+                                + zoneId + '"]')
+                                .forEach(function (node) {
+                                    node.style.display = checked
+                                        ? "" : "none";
+                                });
+                        }
+                    });
+            }
+            groupBox.addEventListener("change", refresh);
+        });
+
+    // ---- Dessin des zones sur la photo (SVG overlays) ----
     document.querySelectorAll(".ar-photo-wrap").forEach(function (wrap) {
         var img = wrap.querySelector("img");
         var svg = document.createElementNS(NS, "svg");
         svg.setAttribute("class", "ar-zone-overlay");
-        wrap.querySelector(".ar-photo-box").appendChild(svg);
-
+        wrap.appendChild(svg);
         function draw() {
             svg.setAttribute("viewBox",
                 "0 0 " + img.naturalWidth + " " + img.naturalHeight);
@@ -350,73 +494,6 @@ _BOOTSTRAP_JS = """
         if (img.complete) draw();
         else img.addEventListener("load", draw);
     });
-
-    // Zone tree: groups -> subgroups -> zones (checkbox = show/hide)
-    function zoneItem(zone) {
-        var label = document.createElement("label");
-        var box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = true;
-        box.dataset.zone = zone.id;
-        label.appendChild(box);
-        label.appendChild(document.createTextNode(" " + zone.name));
-        return label;
-    }
-
-    var treeRoot = document.getElementById("ar-zone-tree");
-    if (treeRoot) {
-        var groups = {};
-        var order = [];
-        zones.forEach(function (zone) {
-            var g = zone.color_group || "";
-            if (!groups[g]) { groups[g] = {}; order.push(g); }
-            var s = zone.color_subgroup || "";
-            if (!groups[g][s]) groups[g][s] = [];
-            groups[g][s].push(zone);
-        });
-        order.forEach(function (g) {
-            var details = document.createElement("details");
-            details.open = true;
-            var summary = document.createElement("summary");
-            var groupBox = document.createElement("input");
-            groupBox.type = "checkbox";
-            groupBox.checked = true;
-            summary.appendChild(groupBox);
-            summary.appendChild(document.createTextNode(" " + g));
-            details.appendChild(summary);
-            var subgroups = groups[g];
-            Object.keys(subgroups).forEach(function (s) {
-                var sZoneIds = subgroups[s].map(function (zone) {
-                    return zone.id;
-                });
-                if (s) {
-                    var sBox = document.createElement("input");
-                    sBox.type = "checkbox";
-                    sBox.checked = true;
-                    sBox.addEventListener("change", function () {
-                        sZoneIds.forEach(function (id) {
-                            var node = document.querySelector(
-                                '[data-zone="' + id + '"]');
-                            if (node) node.style.display = sBox.checked
-                                ? "" : "none";
-                        });
-                    });
-                    details.appendChild(sBox);
-                    var sLabel = document.createElement("span");
-                    sLabel.textContent = s;
-                    sLabel.className = "ar-subgroup-name";
-                    details.appendChild(sLabel);
-                }
-                subgroups[s].forEach(function (zone) {
-                    var item = document.createElement("div");
-                    item.className = "ar-zone-item";
-                    item.appendChild(zoneItem(zone));
-                    details.appendChild(item);
-                });
-            });
-            treeRoot.appendChild(details);
-        });
-    }
 })();
 """
 
@@ -467,7 +544,7 @@ def _json_block(obj) -> str:
     return dumped.replace("</", "<\\/")
 
 
-def _photos_html(photos: list[dict], zones: list[dict]) -> str:
+def _photos_html(photos: list[dict]) -> str:
     parts = []
     for photo in photos:
         caption = html.escape(photo.get("filename") or "")
@@ -477,16 +554,6 @@ def _photos_html(photos: list[dict], zones: list[dict]) -> str:
                 "(fichier introuvable — utilisez la relocalisation).</p>"
             )
             continue
-        wrap_zones = [
-            zone for zone in zones
-            if zone.get("photo_id", "") in ("", photo["id"])
-        ]
-        zone_items = "".join(
-            f'<li><label><input type="checkbox" checked '
-            f'data-zone="{html.escape(zone["id"])}"> '
-            f'{html.escape(zone["name"])}</label></li>'
-            for zone in wrap_zones
-        )
         parts.append(
             '<div class="ar-photo-wrap" data-photo-id="'
             f'{photo["id"]}">'
@@ -494,7 +561,6 @@ def _photos_html(photos: list[dict], zones: list[dict]) -> str:
             f'<img class="ar-photo" alt="{caption}" '
             f'src="{photo["data_uri"]}">'
             "</div>"
-            f'<ul class="ar-zone-list">{zone_items}</ul>'
             "</div>"
         )
     return "\n".join(parts)
