@@ -262,12 +262,13 @@ report = batch_import.import_by_types(
   pour l'ouvrir dans le lecteur de spectre, bouton « Ajouter une mesure… » ;
   la case « données brutes » en fait apparaître les mesures brutes, décochée
   seules les traitées) et « Images de la zone ».
-- **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
-  sélectionnée uniquement, en deux onglets — « Point & commentaires »
-  (commentaire, nom du point, placer/déplacer le point, retirer le point,
-  λ d'excitation pour les Raman, suppression de la mesure ; activé
-  automatiquement dès qu'une mesure est sélectionnée, même si vous étiez sur
-  l'onglet images) et « Images de la mesure ».
+- **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
+  mesure reste en haut, commun aux deux onglets — « Point d'analyse »
+  (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
+  retirer le point, suppression de la mesure ; activé automatiquement dès
+  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
+  « Images de la mesure » ; le bouton « Enregistrer la mesure » reste tout en
+  bas, sous les deux onglets, et valide d'un coup commentaire, point et λ.
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points

@@ -53,10 +53,13 @@ class MeasurementPanel(QWidget):
         self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
         layout.addWidget(self.no_measurement_hint)
 
+        # Comment stays above the tabs: common to the point and the images
         self.measurement_note_label = QLabel("Commentaire de la mesure")
+        layout.addWidget(self.measurement_note_label)
         self.measurement_notes_edit = QPlainTextEdit()
         self.measurement_notes_edit.setMaximumHeight(70)
         self.measurement_notes_edit.setEnabled(False)
+        layout.addWidget(self.measurement_notes_edit)
 
         self.measurement_name_label = QLabel("Nom du point (localisation de la mesure)")
         self.measurement_name_edit = QLineEdit()
@@ -106,23 +109,25 @@ class MeasurementPanel(QWidget):
         point_page = QWidget()
         point_layout = QVBoxLayout(point_page)
         point_layout.setContentsMargins(0, 0, 0, 0)
-        point_layout.addWidget(self.measurement_note_label)
-        point_layout.addWidget(self.measurement_notes_edit)
         point_layout.addWidget(self.measurement_name_label)
         point_layout.addWidget(self.measurement_name_edit)
         point_layout.addWidget(self.excitation_label)
         point_layout.addWidget(self.excitation_edit)
         point_layout.addLayout(point_buttons)
-        point_layout.addWidget(self.measurement_note_button)
         point_layout.addWidget(self.delete_measurement_button)
+        point_layout.addStretch(1)
         images_page = QWidget()
         images_layout = QVBoxLayout(images_page)
         images_layout.setContentsMargins(0, 0, 0, 0)
         images_layout.addWidget(self.images_block)
         self.tabs = QTabWidget()
-        self.tabs.addTab(point_page, "Point & commentaires")
+        self.tabs.addTab(point_page, "Point d'analyse")
         self.tabs.addTab(images_page, "Images de la mesure")
         layout.addWidget(self.tabs, 1)
+
+        # Save stays at the very bottom, below both tabs: it commits what
+        # was edited above (comment, point, λ)
+        layout.addWidget(self.measurement_note_button)
 
         self._refresh_title()
 
@@ -182,7 +187,7 @@ class MeasurementPanel(QWidget):
         self.delete_measurement_button.setEnabled(True)
         self.images_block.set_owner(measurement)
         # auto-activation: propagate the selection visibly — bring the
-        # "Point & commentaires" tab forward whenever a measurement gets
+        # "Point d'analyse" tab forward whenever a measurement gets
         # selected (point click, list click, menu action)
         self.show_point_tab()
         self._refresh_title()

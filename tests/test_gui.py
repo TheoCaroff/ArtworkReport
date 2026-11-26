@@ -568,8 +568,11 @@ def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
     assert zone_panel.tabs.tabText(0) == "Mesures de la zone"
     assert zone_panel.tabs.tabText(1) == "Images de la zone"
     assert measures_panel.tabs.count() == 2
-    assert measures_panel.tabs.tabText(0) == "Point & commentaires"
+    assert measures_panel.tabs.tabText(0) == "Point d'analyse"
     assert measures_panel.tabs.tabText(1) == "Images de la mesure"
+    # the comment section sits above the tabs and the save button below
+    assert window.measures_panel.layout().indexOf(window.measures_panel.tabs) < \
+        window.measures_panel.layout().indexOf(window.measures_panel.measurement_note_button)
 
     zone_panel.show_images_tab()
     assert zone_panel.tabs.currentIndex() == 1
@@ -577,7 +580,7 @@ def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
     assert zone_panel.tabs.currentIndex() == 0
 
     # auto-activation: selecting the measurement in the zone list brings
-    # the "Point & commentaires" tab forward
+    # the "Point d'analyse" tab forward
     measures_panel.show_images_tab()
     assert measures_panel.tabs.currentIndex() == 1
     zone_panel.measurements_list.setCurrentRow(0)
