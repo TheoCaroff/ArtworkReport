@@ -112,6 +112,25 @@ def attach_to_root(ref: FileRef, path, panel, panel_dir) -> None:
         return
 
 
+MAX_REMEMBERED_DIRS = 8
+
+
+def resolve_search_dirs(panel, panel_dir) -> list[str]:
+    """Search directories for file resolution.
+
+    The panel dir always comes first, then the extra directories the user
+    pointed out during past relocations (``panel.search_dirs``): after a
+    move of the JSON or of the data, every reader (spectra, photos,
+    images) keeps searching in the same places the relocation tool did,
+    with no help needed from the user again.
+    """
+    dirs = [str(pathlib.Path(panel_dir))]
+    for extra in getattr(panel, "search_dirs", ()) or ():
+        if str(extra) not in dirs:
+            dirs.append(str(extra))
+    return dirs
+
+
 def _matches(path: pathlib.Path, sha: str) -> bool:
     try:
         return sha256_of(path) == sha

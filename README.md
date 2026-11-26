@@ -314,7 +314,11 @@ exemple, une image capturée par l'appareil accompagne chaque mesure.
   attachées (SHA-256) non re-attachées, sans zone correspondante → à associer
   manuellement.
 - **Relocalisation** : les images suivent la même mécanique que les données —
-  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256. À la
+  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256. Le
+  dossier supplémentaire indiqué pendant une relocalisation est **mémorisé**
+  dans le panneau : toutes les lectures suivantes (spectres, photos, images,
+  racines de données) y cherchent aussi, y compris après un redémarrage.
+  À la
   fin de la relocalisation, la photo, les zones et les points sont rechargés
   à l'écran et les nouveaux emplacements sont **enregistrés d'office** dans
   le panneau (plus besoin de refaire la relocalisation à chaque session).

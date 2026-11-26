@@ -145,7 +145,8 @@ def register_instrument_root(
         if root is None:
             continue
         path, state = file_integrity.resolve_ref(
-            root.file, panel_dir, [panel_dir], panel.data_roots
+            root.file, panel_dir, file_integrity.resolve_search_dirs(panel, panel_dir),
+            panel.data_roots,
         )
         if (
             state == FileRef.RESOLVED and path is not None
@@ -168,7 +169,8 @@ def instrument_root_paths(panel: Panel, type_key: str, panel_dir) -> list:
         if root is None:
             continue
         path, state = file_integrity.resolve_ref(
-            root.file, panel_dir, [panel_dir], panel.data_roots
+            root.file, panel_dir, file_integrity.resolve_search_dirs(panel, panel_dir),
+            panel.data_roots,
         )
         if state == FileRef.RESOLVED and path is not None:
             paths.append(path.parent)
@@ -403,6 +405,24 @@ def resolve_measurement(panel: Panel, measurement_id: str, panel_dir, search_dir
         return path
     measurement.source_file.resolve_state = state
     return None
+
+
+def remember_search_dir(panel: Panel, directory) -> bool:
+    """Remember a relocation search directory in the panel.
+
+    After a move, every future file resolution (spectra, photos, images,
+    data roots) also searches there, session after session, until the
+    list is full (see file_integrity.MAX_REMEMBERED_DIRS). Returns True
+    when the directory was newly remembered.
+    """
+    path = str(pathlib.Path(directory))
+    if path in panel.search_dirs:
+        return False
+    panel.search_dirs.append(path)
+    while len(panel.search_dirs) > file_integrity.MAX_REMEMBERED_DIRS:
+        panel.search_dirs.pop(0)
+    record(panel, f"file-search directory remembered: {path}")
+    return True
 
 
 def record(panel: Panel, action: str, extra=None) -> None:

@@ -291,6 +291,9 @@ class Panel:
     data_roots: list[DataRoot] = dataclasses.field(default_factory=list)
     instrument_roots: dict[str, list[str]] = dataclasses.field(default_factory=dict)
     read_profiles: dict[str, str] = dataclasses.field(default_factory=dict)
+    search_dirs: list[str] = dataclasses.field(default_factory=list)
+    # directories to remember for file resolution, filled by the
+    # relocation tool ("search also here"): panel dir + these paths
     audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -324,6 +327,7 @@ class Panel:
                 key: list(root_ids) for key, root_ids in self.instrument_roots.items()
             },
             "read_profiles": dict(self.read_profiles),
+            "search_dirs": list(self.search_dirs),
             "audit_log": list(self.audit_log),
         }
 
@@ -353,5 +357,6 @@ class Panel:
                 data.get("instrument_roots", {})
             ),
             read_profiles=data.get("read_profiles", {}),
+            search_dirs=[str(x) for x in data.get("search_dirs", [])],
             audit_log=list(data.get("audit_log", [])),
         )

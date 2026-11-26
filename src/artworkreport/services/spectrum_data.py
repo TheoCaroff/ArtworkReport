@@ -37,7 +37,8 @@ def measurement_series(
         "filename": measurement.source_file.filename,
     }
     path, state = file_integrity.resolve_ref(
-        measurement.source_file, panel_dir, [panel_dir], panel.data_roots
+        measurement.source_file, panel_dir,
+        file_integrity.resolve_search_dirs(panel, panel_dir), panel.data_roots,
     )
     if state != FileRef.RESOLVED or path is None:
         return {**base, "ok": False, "state": state, "error": _missing_message(state)}

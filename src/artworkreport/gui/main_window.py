@@ -335,7 +335,9 @@ class MainWindow(QMainWindow):
 
     def _load_photo_display(self, photo: Photo) -> None:
         path, state = file_integrity.resolve_ref(
-            photo.file, self.panel_dir or ".", [], self.panel.data_roots if self.panel else []
+            photo.file, self.panel_dir or ".",
+            file_integrity.resolve_search_dirs(self.panel, self.panel_dir or "."),
+            self.panel.data_roots if self.panel else [],
         )
         loaded = self.viewer.load_photo(path) if path is not None else False
         if loaded:
@@ -622,7 +624,7 @@ class MainWindow(QMainWindow):
         directory (SHA-256 checked) for the image viewer window."""
         if owner is None or self.panel is None or self.panel_dir is None:
             return []
-        search_dirs = [str(self.panel_dir)]
+        search_dirs = file_integrity.resolve_search_dirs(self.panel, self.panel_dir)
         entries = []
         for image in getattr(owner, "images", []) or []:
             path, state = file_integrity.resolve_ref(
@@ -997,6 +999,11 @@ class MainWindow(QMainWindow):
         if extra:
             search.append(extra)
         report = file_integrity.relocation_report(self.panel, self.panel_dir or ".", search)
+        # Remember the aux directory the user pointed out: every future
+        # file resolution (spectra, photos, images, data roots) searches
+        # there too, at this session and in the next ones.
+        if extra:
+            panel_service.remember_search_dir(self.panel, extra)
         self.zone_panel.refresh_measurements()
         self.zone_panel.images_block.refresh_images()
         self.measures_panel.images_block.refresh_images()

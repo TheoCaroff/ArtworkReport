@@ -134,6 +134,7 @@
       }
     },
     "read_profiles": {"type": "object", "additionalProperties": {"type": "string"}},
+    "search_dirs": {"type": "array", "items": {"type": "string"}},
     "audit_log": {
       "type": "array",
       "items": {
