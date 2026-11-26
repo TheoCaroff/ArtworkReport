@@ -540,7 +540,7 @@ class OasAnalysisWindow(AnalysisWindowBase):
         "legend": True,
         "normalize": "none",
         "norm_bounds": None,
-        "rainbow": False,
+        "rainbow": True,  # absorbed colours enabled by default in OAS
     }
 
     def __init__(self, parent=None):
@@ -576,9 +576,10 @@ class OasAnalysisWindow(AnalysisWindowBase):
         ev.clicked.connect(lambda: self._on_x_mode_chosen("eV"))
         self._add_mode_buttons("x_mode", {"nm": nm, "cm^-1": cm, "eV": ev})
 
-        # Rainbow of absorbed colours, pinned to the top of the figure.
+        # Rainbow of absorbed colours, pinned to the top of the figure
+        # (checked by default in the OAS window).
         self.rainbow_checkbox = QCheckBox("Couleurs absorbées (arc-en-ciel)")
-        self.rainbow_checkbox.setChecked(False)
+        self.rainbow_checkbox.setChecked(True)
         self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
         layout.addWidget(self.rainbow_checkbox)
 

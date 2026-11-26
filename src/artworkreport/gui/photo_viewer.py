@@ -153,26 +153,39 @@ class PhotoViewer(QGraphicsView):
                     self.zone_clicked.emit(zone_id)
                     event.accept()
                     return
-        if self._edit_zone is not None and event.button() == Qt.LeftButton:
+        if self._edit_zone is not None:
             scene_pos = self.mapToScene(event.position().toPoint())
-            index = self._handle_at(scene_pos)
-            if index is not None:
-                # press starts a potential drag; a press+release without
-                # movement (plain click) removes that vertex instead
-                self._drag_index = index
-                self._press_scene_pos = QPointF(scene_pos)
-                self._drag_moved = False
-                self.setDragMode(QGraphicsView.NoDrag)
-                event.accept()
-                return
-            if self._insert_vertex_on_edge(scene_pos):
-                polygon = self._edit_polygon()
-                if polygon is not None:
-                    self.zone_resized.emit(
-                        self._edit_zone, [QPointF(p) for p in polygon]
-                    )
-                event.accept()
-                return
+            if event.button() == Qt.LeftButton:
+                # left press starts a drag of the vertex (move only)
+                index = self._handle_at(scene_pos)
+                if index is not None:
+                    self._drag_index = index
+                    self._press_scene_pos = QPointF(scene_pos)
+                    self._drag_moved = False
+                    self.setDragMode(QGraphicsView.NoDrag)
+                    event.accept()
+                    return
+            elif event.button() == Qt.RightButton:
+                # right click on a vertex removes it, on the outline
+                # between two vertices it inserts one there
+                index = self._handle_at(scene_pos)
+                if index is not None:
+                    self._delete_vertex(index)
+                    polygon = self._edit_polygon()
+                    if polygon is not None:
+                        self.zone_resized.emit(
+                            self._edit_zone, [QPointF(p) for p in polygon]
+                        )
+                    event.accept()
+                    return
+                if self._insert_vertex_on_edge(scene_pos):
+                    polygon = self._edit_polygon()
+                    if polygon is not None:
+                        self.zone_resized.emit(
+                            self._edit_zone, [QPointF(p) for p in polygon]
+                        )
+                    event.accept()
+                    return
         if self._mode and event.button() == Qt.LeftButton and self._pixmap_item:
             scene_pos = self.mapToScene(event.position().toPoint())
             if 0 <= scene_pos.x() <= self._pixmap_item.pixmap().width() and 0 <= scene_pos.y() <= self._pixmap_item.pixmap().height():
@@ -196,18 +209,15 @@ class PhotoViewer(QGraphicsView):
 
     def mouseReleaseEvent(self, event) -> None:
         if self._edit_zone is not None and self._drag_index is not None:
-            index = self._drag_index
             moved = self._drag_moved
             self._drag_index = None
             self._drag_moved = False
             self._press_scene_pos = None
             self.setDragMode(QGraphicsView.ScrollHandDrag)
-            if not moved:
-                # plain click on a vertex: remove it (minimum 3 vertices)
-                self._delete_vertex(index)
-            polygon = self._edit_polygon()
-            if polygon is not None:
-                self.zone_resized.emit(self._edit_zone, [QPointF(p) for p in polygon])
+            if moved:  # left click without movement: nothing changed
+                polygon = self._edit_polygon()
+                if polygon is not None:
+                    self.zone_resized.emit(self._edit_zone, [QPointF(p) for p in polygon])
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -309,8 +319,8 @@ class PhotoViewer(QGraphicsView):
     def enter_edit_mode(self, zone_id: str) -> bool:
         """Show draggable handles on every vertex of ``zone_id``.
 
-        Editing gestures: drag a handle to move a vertex, plain click on a
-        handle to remove that vertex, click on the outline between two
+        Editing gestures: left-drag a handle to move a vertex, right-click
+        a handle to remove that vertex, right-click the outline between two
         vertices to insert one there, Escape to cancel (handles disappear
         and the original geometry is restored).
         """

@@ -233,11 +233,11 @@ report = batch_import.import_by_types(
 
 - **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
   des poignées rouges apparaissent sur chaque sommet (ou sur le point) :
-  on les fait glisser pour déplacer un sommet, un **clic simple sur une
-  poignée supprime ce sommet** (jamais en dessous d'un triangle), un **clic
-  sur le contour entre deux sommets insère un nouveau sommet** à cet endroit,
-  **Échap annule** (les poignées disparaissent et la géométrie d'origine est
-  restaurée). La géométrie est écrite dans
+  le **clic gauche** glisse une poignée pour déplacer un sommet, le **clic
+  droit sur une poignée supprime ce sommet** (jamais en dessous d'un
+  triangle), un **clic droit sur le contour entre deux sommets insère un
+  nouveau sommet** à cet endroit, **Échap annule** (les poignées disparaissent
+  et la géométrie d'origine est restaurée). La géométrie est écrite dans
   la base (journalisée) après enregistrement du panneau.
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la

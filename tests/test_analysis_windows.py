@@ -219,9 +219,9 @@ def test_oas_default_modes_and_buttons(app):
     options = window.options()
     assert options["x_mode"] == "nm"
     assert options["y_mode"] == "absorbance"
-    assert options["rainbow"] is False
-    window.rainbow_checkbox.setChecked(True)
-    assert window.options()["rainbow"] is True
+    assert options["rainbow"] is True  # absorbed colours by default in OAS
+    window.rainbow_checkbox.setChecked(False)
+    assert window.options()["rainbow"] is False
     window._mode_buttons["x_mode"].buttons["cm^-1"].click()
     assert window.options()["x_mode"] == "cm^-1"
     window._mode_buttons["y_mode"].buttons["transmittance"].click()
