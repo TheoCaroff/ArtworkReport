@@ -133,7 +133,7 @@ assistant de relocalisation, champ commentaire par mesure, retouche des
 contours (poignées), masquage des zones, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
 masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesure) et les
-armer toutes à la fenêtre. Cliquer une zone directement sur la photo la
+arrimer toutes à la fenêtre. Cliquer une zone directement sur la photo la
 sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
 **un point de localisation** (nom + position en pixels d'image) affiché en
 vert sur la photo et listé sous sa zone dans l'arbre ; un double-clic sur
@@ -162,6 +162,12 @@ L'affichage suit simplement **les cases à cocher de la fenêtre
   mesure rattachée à ce point est retirée du tracé, la zone reste cochée ;
 - **zone décochée** : toutes ses mesures disparaissent des fenêtres
   d'analyse.
+
+**Clic sur une courbe** : cliquer une courbe dans le graphique sélectionne
+la mesure correspondante dans « Zone d'analyse » et « Mesure » (onglet
+« Point & commentaire »), sélectionne sa zone dans l'arbre (l'entrée du
+point si un point est placé, sinon la zone) et surligne la zone sur la
+photo — exactement comme un clic sur le point dans le visuel.
 
 Chaque fenêtre embarque : la bascule **données brutes / données traitées**,
 les **modes de normalisation** (aire totale, soustraction du minimum,
@@ -244,7 +250,30 @@ report = batch_import.import_by_types(
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
   enfants, l'état survit au rechargement de la vue. Masquer une zone masque
   aussi ses points de mesure ; l'arbre n'affiche que les points créés par
-  l'utilisateur, rangés sous leur zone.
+  l'utilisateur, rangés sous leur zone. **Élément racine « Panneau : nom »**
+: une seule case pour afficher/masquer l'intégralité des zones du panneau
+  (première étape de la gestion multi-panneaux : un panneau = une branche).
+  Le groupe et la racine passent en état intermédiaire si une seule zone est
+  masquée.
+- **Fenêtres ancrables : verrouillage et indocable** : chaque fenêtre ancrable
+  (Panneau, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
+  a une barre de titre spécifique avec, à côté des boutons standards, deux
+  nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
+  actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
+  **⚓ indocable** (détache la fenêtre si besoin et lui interdit tout
+  re-ancrage à la fenêtre principale pour la poser librement au-dessus de
+  celle-ci : aucune zone d'ancrage n'apparaît au glissement, le relâchement
+  sur la fenêtre principale est ignoré ; re-cliquer réautorise l'ancrage —
+  ou utilise ⧉ pour la ré-ancrer). Le bouton ⧉ détache/ré-ancre,
+  le bouton ✕ ferme (réafficher via le menu Affichage).
+- **Fenêtre ancrable « Visuel du panneau »** : la photo n'est plus un
+  widget central mais une fenêtre ancrable comme les autres (cachée depuis
+  le menu Affichage si besoin, réaffichable, arrimable par glissement).
+  Disposition par défaut identique à l'ancienne : Panneau à gauche, photo au
+  centre, Zone d'analyse / Mesure à droite. L'imbrication des docks est
+  activée : plusieurs fenêtres peuvent être posées côte à côte ; déposées
+  l'une sur l'autre, elles se regroupent en onglets (comportement habituel
+  des docks Qt).
 - **Supprimer** : Zone → « Supprimer la zone sélectionnée… » ; la zone et
   toutes ses mesures sont retirées après confirmation, l'action est
   journalisée (pensez à enregistrer).

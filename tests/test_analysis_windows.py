@@ -94,8 +94,10 @@ def test_display_menu_offers_the_three_analysis_windows(app):
     assert "Analyse XRF" in texts
     assert "Analyse OAS" in texts
     assert "Analyse Raman" in texts
-    # unchanged first section (docks)
-    assert texts[0] == window.panel_dock.windowTitle()
+    # first section (docks): the photo viewer dock now comes first, then the
+    # side panels
+    assert texts[0] == window.viewer_dock.windowTitle()
+    assert window.panel_dock.windowTitle() in texts
 
 
 # ---------------------------------------------------------------------------
@@ -457,3 +459,158 @@ def test_panel_roundtrip_keeps_excitation(app, sample_project, sample_dir, tmp_p
     panel_repository.save(window.panel, target)
     reloaded = panel_repository.load(target)
     assert reloaded.measurements[0].excitation_nm == pytest.approx(632.8)
+
+
+# ---------------------------------------------------------------------------
+# Click on a Plotly curve -> measurement/zone selection everywhere
+# ---------------------------------------------------------------------------
+
+
+def test_engine_js_notifies_selection_on_curve_click(app):
+    """The shared engine (also used by the future HTML export) turns a
+    plotly_click into a host-agnostic notification."""
+    from artworkreport.plots import resources
+
+    js = resources.engine_js_source()
+    assert '"plotly_click"' in js or "'plotly_click'" in js
+    # console-based channel (no navigation -> no graph flicker on click)
+    assert "__AR_SELECT__" in js
+    assert "ArtworkReportHost" in js  # export may define the same hook
+    # a navigation fallback would make the page flicker: none must remain
+    assert "window.location" not in js
+
+
+def test_selection_console_payload_parsing():
+    """The Python side decodes the tagged console message (id | zone)."""
+    from artworkreport.gui.analysis_window import (
+        _parse_selection_payload,
+        _SELECTION_TAG,
+    )
+
+    assert _parse_selection_payload(f"{_SELECTION_TAG}m-123|z-abc") == (
+        "m-123",
+        "z-abc",
+    )
+    assert _parse_selection_payload(f"{_SELECTION_TAG}m-123|") == (
+        "m-123",
+        "",
+    )
+    assert _parse_selection_payload(f"{_SELECTION_TAG}|z-abc") is None
+    assert _parse_selection_payload("unrelated warning") is None
+
+
+def _window_with_measurand(app, sample_project):
+    """MainWindow with a photo, one zone and one XRF measurement."""
+    panel_dir, photo_path = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Click")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
+    photo_ref = panel_service.add_photo(window.panel, photo_path, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo_path)
+    zone = panel_service.add_zone(
+        window.panel, "Click_Bleu_A", "Bleu",
+        coordinates={"x": [5, 40, 25], "y": [5, 30, 50]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    data_dir = panel_dir / "science"
+    data_dir.mkdir(exist_ok=True)
+    mca = data_dir / "Click_Bleu_A-xrf.mca"
+    mca.write_text(
+        "# Click_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    measurement = panel_service.add_measurement(
+        window.panel, mca, zone.id, window.factory, panel_dir
+    )
+    window.zone_panel.set_zone(zone)
+    window.measures_panel.set_zone(zone)
+    window.refresh_zone_tree()
+    return window, zone, measurement
+
+
+def test_curve_click_selects_measurement_everywhere(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    window, zone, measurement = _window_with_measurand(app, sample_project)
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit(measurement.id, zone.id)
+
+    # Zone d'analyse shows the zone and highlights the measurement
+    assert window.zone_panel.current_zone_id() == zone.id
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+    # Mesures shows the same measurement
+    assert window.measures_panel.selected_measurement_id() == measurement.id
+    # The photo viewer highlights the zone (same path as a photo click)
+    zone_item = window.viewer._zone_items[zone.id]
+    color = zone_item.pen().color()
+    assert (color.red(), color.green(), color.blue()) == (255, 60, 60)
+    # Zone entry selected in the tree (no point placed here)
+    item = window.zone_tree.currentItem()
+    assert item is not None
+    assert item.data(0, Qt.UserRole) == zone.id
+
+
+def test_curve_click_selects_point_item_when_placed(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    window, zone, measurement = _window_with_measurand(app, sample_project)
+    panel_service.update_measurement(window.panel, measurement.id, x=10, y=20)
+    window.refresh_zone_tree()
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit(measurement.id, zone.id)
+
+    item = window.zone_tree.currentItem()
+    assert item is not None
+    assert item.data(0, Qt.UserRole) == ("measurement", measurement.id)
+    assert window.measures_panel.selected_measurement_id() == measurement.id
+
+
+def test_curve_click_unknown_id_falls_back_to_zone(app, sample_project):
+    window, zone, _measurement = _window_with_measurand(app, sample_project)
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit("inconnu", zone.id)
+
+    assert window.zone_panel.current_zone_id() == zone.id
+
+
+def test_rebuild_swap_keeps_old_view_until_fresh_page_loads(app):
+    """Docking rebuild: the replaced view keeps its slot (last frame on
+    screen) while a swap is under way; a second rebuild request for the
+    same gesture is a no-op; _finish_view_swap retires the old view.
+    No snapshot overlay on purpose: a QLabel carrying the last chart
+    frame inflated the floating window's size hint -- at dock time the
+    window visibly blew up to full screen before docking."""
+    window = OasAnalysisWindow()
+    window.show()  # _rebuild_view refuses to run on a hidden window
+    QApplication.processEvents()
+    ensured = []
+    window._ensure_view = lambda: ensured.append(True)  # noqa: SLF001
+    old_view = QLabel("ancienne vue")  # fake view with a hide() method
+    old_view.show()
+    window._view = old_view
+
+    window._rebuild_view()
+    assert ensured == [True]
+    assert window._pending_swap is old_view
+    assert not old_view.isHidden()  # still displaying its last frame
+
+    # A second rebuild request during the swap (dockLocationChanged right
+    # after topLevelChanged) must not stack a second view.
+    window._rebuild_view()
+    assert ensured == [True]
+
+    # Fresh view loaded: the swap retires the old view.
+    fresh = QLabel()
+    window._view = fresh
+    window._finish_view_swap()
+    assert window._pending_swap is None
+    assert not fresh.isHidden()
+    assert old_view.isHidden()
+    window.close()
