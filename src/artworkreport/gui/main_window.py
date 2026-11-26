@@ -1000,7 +1000,38 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.images_block.refresh_images()
         self.measures_panel.images_block.refresh_images()
-        QMessageBox.information(self, "Relocalisation", self._relocation_summary(report))
+        # Reload the photo/zones now that the files are found again: the
+        # recovered panel is immediately usable (zones drawn, points,
+        # analysis windows), not only listed.
+        main_photo = next(
+            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
+            self.panel.photos[0] if self.panel.photos else None,
+        )
+        self.current_photo_id = main_photo.id if main_photo else None
+        if main_photo:
+            self._load_photo_display(main_photo)
+        self.refresh_zone_tree()
+        self.schedule_analysis_refresh()
+        # Persist the recovered paths right away: without saving, the next
+        # session would restart from the stale recorded locations and ask
+        # for a relocation again.
+        saved_note = ""
+        if self.panel_dir is not None:
+            try:
+                panel_repository.save(
+                    self.panel, self.panel_dir / f"{self.panel.name}.panel.json"
+                )
+                saved_note = "\n\nLes nouveaux emplacements ont été enregistrés."
+            except Exception as error:
+                saved_note = (
+                    "\n\n⚠ Enregistrement impossible : "
+                    f"{error}\nFaites Fichier → Enregistrer pour conserver "
+                    "les nouveaux emplacements."
+                )
+            self._update_title()
+        QMessageBox.information(
+            self, "Relocalisation", self._relocation_summary(report) + saved_note
+        )
         self.statusBar().showMessage(
             "Relocalisation : "
             f"{len(report['resolved'])} fichiers résolus, "
