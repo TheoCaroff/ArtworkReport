@@ -186,23 +186,25 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     assert viewer.enter_edit_mode(zone_id) is True
     assert len(viewer._handles) == 4
 
-    # plain click on a vertex (press + release, no movement) removes it
-    viewer._drag_index = 0
-    viewer._drag_moved = False
-    assert viewer._delete_vertex(0) is True
-    polygon = viewer._edit_polygon()
-    assert len(polygon) == 3
-    assert len(viewer._handles) == 3
-
     # click on the outline between two vertices inserts a new vertex there
+    # (while the top edge (10,10)-(50,10) still exists)
     assert viewer._insert_vertex_on_edge(QPointF(30, 10)) is True
     polygon = viewer._edit_polygon()
-    assert len(polygon) == 4
+    assert len(polygon) == 5
     assert any(abs(p.x() - 30) < 1e-6 and abs(p.y() - 10) < 1e-6 for p in polygon)
-    assert len(viewer._handles) == 4
+    assert len(viewer._handles) == 5
 
     # a click far from the outline inserts nothing
     assert viewer._insert_vertex_on_edge(QPointF(300, 300)) is False
+
+    # plain click on a vertex (press + release, no movement) removes it:
+    # delete the inserted vertex, back to the original square
+    viewer._drag_index = 1
+    viewer._drag_moved = False
+    assert viewer._delete_vertex(1) is True
+    polygon = viewer._edit_polygon()
+    assert len(polygon) == 4
+    assert len(viewer._handles) == 4
 
     # Escape cancels: original geometry restored and handles disappear
     event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier)
