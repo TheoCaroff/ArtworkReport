@@ -163,6 +163,13 @@ img.ar-photo { width: 100%; max-width: 100%; }
           background: #efe9dc; cursor: pointer; }
 .ar-tab.ar-tab-active { background: #1c2733; color: #fff; }
 .ar-chart-frame { border: 1px solid #c9c2b4; padding: 8px; }
+.ar-photo-wrap { margin-bottom: 16px; }
+.ar-photo-box { position: relative; }
+.ar-photo-box img { display: block; }
+.ar-zone-overlay { position: absolute; top: 0; left: 0;
+                   width: 100%; height: 100%; pointer-events: none; }
+.ar-zone-list { list-style: none; padding: 0; }
+.ar-zone-list li { margin: 4px 0; }
 table { border-collapse: collapse; margin: 12px 0; }
 th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
 th { background: #efe9dc; }
@@ -295,6 +302,64 @@ _BOOTSTRAP_JS = """
     });
     var first = document.querySelector(".ar-tab");
     if (first) showTab(first.dataset.tab);
+
+    // ---- Zones on the photos (SVG overlays) ----
+    var NS = "http://www.w3.org/2000/svg";
+    var ZONE_COLOR = "rgb(80, 160, 255)";
+    document.querySelectorAll(".ar-photo-wrap").forEach(function (wrap) {
+        var img = wrap.querySelector("img");
+        var svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("class", "ar-zone-overlay");
+        wrap.querySelector(".ar-photo-box").appendChild(svg);
+        var zones = (data.panel && data.panel.zones) || [];
+        function draw() {
+            svg.setAttribute("viewBox",
+                "0 0 " + img.naturalWidth + " " + img.naturalHeight);
+            zones.forEach(function (zone) {
+                var xs = zone.coordinates && zone.coordinates.x || [];
+                var ys = zone.coordinates && zone.coordinates.y || [];
+                if (zone.shape === "polygon" && xs.length >= 3) {
+                    var pts = [];
+                    for (var i = 0; i < xs.length; i++) {
+                        pts.push(xs[i] + "," + ys[i]);
+                    }
+                    var poly = document.createElementNS(NS, "polygon");
+                    poly.setAttribute("points", pts.join(" "));
+                    poly.setAttribute("fill", "rgba(80,160,255,0.15)");
+                    poly.setAttribute("stroke", ZONE_COLOR);
+                    poly.setAttribute("stroke-width", "3");
+                    poly.setAttribute("vector-effect", "non-scaling-stroke");
+                    poly.setAttribute("data-zone", zone.id);
+                    svg.appendChild(poly);
+                } else if (zone.shape === "point" && xs.length >= 1) {
+                    var dot = document.createElementNS(NS, "circle");
+                    dot.setAttribute("cx", xs[0]);
+                    dot.setAttribute("cy", ys[0]);
+                    dot.setAttribute("r", "10");
+                    dot.setAttribute("fill", "rgba(80,160,255,0.25)");
+                    dot.setAttribute("stroke", ZONE_COLOR);
+                    dot.setAttribute("stroke-width", "2");
+                    dot.setAttribute("vector-effect", "non-scaling-stroke");
+                    dot.setAttribute("data-zone", zone.id);
+                    svg.appendChild(dot);
+                }
+            });
+        }
+        if (img.complete) draw();
+        else img.addEventListener("load", draw);
+    });
+
+    // Zone visibility checkboxes
+    document.querySelectorAll(".ar-zone-list input[type=checkbox]")
+        .forEach(function (box) {
+            box.addEventListener("change", function () {
+                var group = document.querySelectorAll(
+                    '[data-zone="' + box.dataset.zone + '"]');
+                group.forEach(function (node) {
+                    node.style.display = box.checked ? "" : "none";
+                });
+            });
+        });
 })();
 """
 
@@ -305,7 +370,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )
-    photos_html = _photos_html(data["photos"])
+    photos_html = _photos_html(data["photos"], data["panel"]["zones"])
     spectra_html = _spectra_html(data["spectra"])
     attachments_map = {
         entry["measurement_id"]: entry for entry in data["attachments"]
@@ -344,20 +409,36 @@ def _json_block(obj) -> str:
     return dumped.replace("</", "<\\/")
 
 
-def _photos_html(photos: list[dict]) -> str:
+def _photos_html(photos: list[dict], zones: list[dict]) -> str:
     parts = []
     for photo in photos:
         caption = html.escape(photo.get("filename") or "")
-        if photo.get("data_uri"):
-            parts.append(
-                f'<img class="ar-photo" alt="{caption}" '
-                f'src="{photo["data_uri"]}">'
-            )
-        else:
+        if not photo.get("data_uri"):
             parts.append(
                 f'<p>Photo non résolue : {caption} '
                 "(fichier introuvable — utilisez la relocalisation).</p>"
             )
+            continue
+        wrap_zones = [
+            zone for zone in zones
+            if zone.get("photo_id", "") in ("", photo["id"])
+        ]
+        zone_items = "".join(
+            f'<li><label><input type="checkbox" checked '
+            f'data-zone="{html.escape(zone["id"])}"> '
+            f'{html.escape(zone["name"])}</label></li>'
+            for zone in wrap_zones
+        )
+        parts.append(
+            '<div class="ar-photo-wrap" data-photo-id="'
+            f'{photo["id"]}">'
+            '<div class="ar-photo-box">'
+            f'<img class="ar-photo" alt="{caption}" '
+            f'src="{photo["data_uri"]}">'
+            "</div>"
+            f'<ul class="ar-zone-list">{zone_items}</ul>'
+            "</div>"
+        )
     return "\n".join(parts)
 
 
