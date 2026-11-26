@@ -173,8 +173,9 @@ class MainWindow(QMainWindow):
         act_open.triggered.connect(self.open_panel)
         self.file_menu.addAction(act_open)
         act_save = QAction("Enregistrer le panneau", self)
-        act_save.setShortcut(QKeySequence.StandardKey.Save)
+        act_save.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
         act_save.triggered.connect(self.save_panel)
+        self.file_menu.addAction(act_save)
         act_export_html = QAction("Exporter le rapport HTML…", self)
         act_export_html.triggered.connect(self.export_html_report)
         self.file_menu.addAction(act_export_html)

@@ -590,6 +590,21 @@ def test_delete_zone_removes_tree_and_measurements(app, sample_project):
     assert window.zone_tree.topLevelItem(0).childCount() == 0
 
 
+def test_file_menu_contains_save_with_ctrl_s(app):
+    """The save action existed but was never added to the Fichier menu:
+    Ctrl+S worked while the menu entry was missing. The menu must offer
+    the save option (standard Ctrl+S shortcut kept)."""
+    window = MainWindow()
+    texts = [action.text() for action in window.file_menu.actions()]
+    assert "Enregistrer le panneau" in texts
+    from PySide6.QtGui import QKeySequence
+    saves = [a for a in window.file_menu.actions()
+             if a.text() == "Enregistrer le panneau"]
+    assert saves[0].shortcut() == QKeySequence.StandardKey.Save  # Ctrl+S
+    assert saves[0].isEnabled()
+    window.close()
+
+
 def test_display_menu_docks_and_fix_all(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
