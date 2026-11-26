@@ -186,47 +186,36 @@ _BOOTSTRAP_JS = """
 def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     """Assemble the final HTML page (static parts + embedded JSON)."""
     title = html.escape(panel.name or "Panneau")
-    subtitle_parts = [
-        html.escape(panel.building or ""),
-        html.escape(panel.location or ""),
-    ]
-    subtitle = " — ".join(p for p in subtitle_parts if p)
-    manifest_json = _json_block(manifest)
-    data_json = _json_block(data)
+    subtitle = " — ".join(
+        part for part in (panel.building or "", panel.location or "") if part
+    )
     photos_html = _photos_html(data["photos"])
     spectra_html = _spectra_html(data["spectra"])
-    zones_html = _zones_html(panel)
-    measures_html = _measures_html(panel)
-    attachments_html = _attachments_html(data["attachments"])
+    attachments_map = {
+        entry["measurement_id"]: entry for entry in data["attachments"]
+    }
+    measures_html = _measures_html(panel, attachments_map)
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="fr">\n'
+        "<html lang=\"fr\">\n"
         "<head>\n"
-        '<meta charset="utf-8">\n'
+        "<meta charset=\"utf-8\">\n"
         f"<title>{title} — ArtworkReport</title>\n"
         f"<style>{_CSS}</style>\n"
         "</head>\n"
         "<body>\n"
         f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
-        "<nav><h2>Sommaire</h2><ul>"
-        '<li><a href="#informations">Informations</a></li>'
-        '<li><a href="#photos">Photos</a></li>'
-        '<li><a href="#spectres">Spectres</a></li>'
-        '<li><a href="#mesures">Mesures</a></li>'
-        '<li><a href="#pieces-jointes">Pièces jointes</a></li>'
-        "</ul></nav>\n"
         "<main>\n"
-        '<section id="informations"><h2>Informations</h2>'
-        f"<p>{html.escape(panel.notes or '')}</p></section>\n"
-        f'<section id="photos">{photos_html}</section>\n'
-        f'<section id="spectres">{spectra_html}</section>\n'
+        "<section id=\"visualisation\">\n"
+        f'<div class="ar-photo-col">{photos_html}</div>\n'
+        f'<div class="ar-chart-col">{spectra_html}</div>\n'
+        "</section>\n"
         f'<section id="mesures">{measures_html}</section>\n'
-        f'<section id="pieces-jointes">{attachments_html}</section>\n'
         "</main>\n"
-        '<script id="ar-manifest" type="application/json">'
-        f"{manifest_json}</script>\n"
-        '<script id="ar-data" type="application/json">'
-        f"{data_json}</script>\n"
+        "<script id=\"ar-manifest\" type=\"application/json\">"
+        f"{_json_block(manifest)}</script>\n"
+        "<script id=\"ar-data\" type=\"application/json\">"
+        f"{_json_block(data)}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
         f"<script>{_BOOTSTRAP_JS}</script>\n"
@@ -268,65 +257,65 @@ def _spectra_html(spectra: dict) -> str:
     return "\n".join(parts)
 
 
-def _zones_html(panel: Panel) -> str:
-    rows = []
-    for zone in panel.zones:
-        rows.append(
-            "<tr>"
-            f"<td>{html.escape(zone.name)}</td>"
-            f"<td>{html.escape(zone.color_group or '')}</td>"
-            f"<td>{html.escape(zone.color_subgroup or '')}</td>"
-            f"<td>{html.escape(zone.notes or '')}</td>"
-            "</tr>"
-        )
-    body = "\n".join(rows)
-    return (
-        "<h2>Zones</h2>"
-        "<table><tr><th>Nom</th><th>Groupe</th>"
-        "<th>Sous-groupe</th><th>Notes</th></tr>"
-        f"{body}</table>"
-    )
+_STATUS_GROUPS = (
+    ("Mesures brutes", ("raw",)),
+    ("Mesures traitées", ("processed", "interpreted")),
+)
 
 
-def _measures_html(panel: Panel) -> str:
-    rows = []
-    for measurement in panel.measurements:
-        zone = panel.zone(measurement.zone_id)
-        zone_name = zone.name if zone else ""
-        rows.append(
-            "<tr>"
-            f"<td>{html.escape(measurement.name or '')}</td>"
-            f"<td>{html.escape(zone_name)}</td>"
-            f"<td>{html.escape(measurement.type)}</td>"
-            f"<td>{html.escape(measurement.status)}</td>"
-            f"<td>{html.escape(measurement.source_file.filename)}</td>"
-            f"<td>{html.escape(measurement.notes or '')}</td>"
-            "</tr>"
-        )
-    body = "\n".join(rows)
-    return (
-        "<h2>Mesures</h2>"
-        "<table><tr><th>Nom</th><th>Zone</th><th>Type</th>"
-        "<th>Statut</th><th>Fichier source</th><th>Notes</th></tr>"
-        f"{body}</table>"
-    )
-
-
-def _attachments_html(attachments: list[dict]) -> str:
-    parts = ["<h2>Pièces jointes</h2>",
-             "<table><tr><th>Fichier</th><th>SHA-256</th>"
-             "<th>Téléchargement</th></tr>"]
-    for attachment in attachments:
-        filename = html.escape(attachment.get("filename") or "")
-        sha = html.escape(attachment.get("sha256") or "")
-        if attachment.get("data_uri"):
-            link = (f'<a href="{attachment["data_uri"]}" '
-                    f'download="{filename}">Télécharger</a>')
-            state = ""
-        else:
-            link = ""
-            state = " (fichier introuvable)"
-        parts.append(f"<tr><td>{filename}{state}</td>"
-                     f"<td>{sha}</td><td>{link}</td></tr>")
-    parts.append("</table>")
+def _measures_html(panel: Panel, attachments: dict) -> str:
+    parts = ["<h2>Mesures</h2>"]
+    for section_title, statuses in _STATUS_GROUPS:
+        parts.append(f"<h3>{section_title}</h3>")
+        parts.append(_status_group_html(panel, statuses, attachments))
     return "\n".join(parts)
+
+
+def _status_group_html(panel: Panel, statuses, attachments: dict) -> str:
+    blocks = []
+    for zone in panel.zones:
+        zone_measurements = [
+            m for m in panel.measurements
+            if m.zone_id == zone.id and m.status in statuses
+        ]
+        if not zone_measurements:
+            continue
+        rows = "\n".join(
+            _measurement_row(measurement, attachments)
+            for measurement in zone_measurements
+        )
+        blocks.append(
+            f'<h4>{html.escape(zone.name)}</h4>\n'
+            f'<p class="ar-zone-comment">'
+            f"{html.escape(zone.notes or '')}</p>\n"
+            "<table><tr><th>Mesure</th><th>Type</th><th>Commentaire</th>"
+            "<th>Fichier source</th><th>Télécharger</th></tr>\n"
+            f"{rows}\n</table>"
+        )
+    if not blocks:
+        return "<p>Aucune mesure.</p>"
+    return "\n".join(blocks)
+
+
+def _measurement_row(measurement, attachments: dict) -> str:
+    entry = {
+        "id": measurement.id,
+        "label": measurement.name or measurement.source_file.filename,
+        "type": measurement.type,
+        "notes": measurement.notes,
+        "filename": measurement.source_file.filename,
+    }
+    link = ""
+    attachment = attachments.get(entry["id"]) or {}
+    if attachment.get("data_uri"):
+        link = (f'<a href="{attachment["data_uri"]}" '
+                f'download="{entry["filename"]}">Télécharger</a>')
+    return (
+        "<tr>"
+        f'<td>{html.escape(entry["label"])}</td>'
+        f'<td>{html.escape(entry["type"])}</td>'
+        f'<td>{html.escape(entry["notes"] or "")}</td>'
+        f'<td>{html.escape(entry["filename"])}</td>'
+        f"<td>{link}</td>"
+        "</tr>"
+    )
