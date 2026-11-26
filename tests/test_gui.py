@@ -227,7 +227,10 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
         (10, 10), (50, 10), (50, 40), (10, 40)
     ]
     coordinates = window.panel.zones[0].coordinates
-    assert coordinates["x"] == [10, 50, 50, 10]  # nothing saved on Escape
+    # nothing NEW is saved on Escape: the model still holds exactly what
+    # the completed drag emitted earlier (5 vertices), no further change
+    assert coordinates["x"] == [10.0, 30.0, 50.0, 50.0, 10.0]
+    assert coordinates["y"] == [10.0, 10.0, 10.0, 40.0, 40.0]
     window.close()
 
 
