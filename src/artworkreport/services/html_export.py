@@ -180,6 +180,9 @@ _BOOTSTRAP_JS = """
         "eV": "\u00c9nergie (eV)", "keV": "\u00c9nergie (keV)",
         "canal": "Canal", "native": "Natif",
     };
+    var Y_LABELS = {
+        "absorbance": "Absorbance", "transmittance": "Transmittance (%)",
+    };
 
     function axesOf(payload) {
         var out = [];
@@ -196,6 +199,9 @@ _BOOTSTRAP_JS = """
         var bar = document.getElementById("controls-" + name);
         if (!bar) return;
         var axes = axesOf(payload);
+        var yModes = (payload.series[0] &&
+                      payload.series[0].options &&
+                      payload.series[0].options.y_modes) || [];
         if (axes.length > 1) {
             var sel = document.createElement("select");
             sel.setAttribute("data-opt", "x_mode");
@@ -206,6 +212,17 @@ _BOOTSTRAP_JS = """
                 sel.appendChild(opt);
             });
             bar.appendChild(sel);
+        }
+        if (yModes.length) {
+            var ysel = document.createElement("select");
+            ysel.setAttribute("data-opt", "y_mode");
+            yModes.forEach(function (mode) {
+                var opt = document.createElement("option");
+                opt.value = mode;
+                opt.textContent = Y_LABELS[mode] || mode;
+                ysel.appendChild(opt);
+            });
+            bar.appendChild(ysel);
         }
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
@@ -233,21 +250,28 @@ _BOOTSTRAP_JS = """
         var el = document.getElementById("chart-" + name);
         if (!el) return;
         var payload = spectra[name];
-        var controls = document.getElementById("controls-" + name);
-        var options = {};
-        if (controls) {
-            var x = controls.querySelector('[data-opt="x_mode"]');
-            var norm = controls.querySelector('[data-opt="normalize"]');
-            var legend = controls.querySelector('[data-opt="legend"]');
-            if (x) options.x_mode = x.value;
-            if (norm) options.normalize = norm.value;
-            if (legend) options.legend = legend.checked;
-        }
+        var options = refreshOptions(name);
         try {
             ArtworkReportSpectra.render(el, payload, options);
         } catch (err) {
             el.textContent = "Erreur d'affichage : " + err;
         }
+    }
+
+    function refreshOptions(name) {
+        var controls = document.getElementById("controls-" + name);
+        if (!controls) return {};
+        var options = {};
+        var x = controls.querySelector('[data-opt="x_mode"]');
+        var y = controls.querySelector('[data-opt="y_mode"]');
+        var norm = controls.querySelector('[data-opt="normalize"]');
+        var rainbow = controls.querySelector('[data-opt="rainbow"]');
+        if (x) options.x_mode = x.value;
+        if (y) options.y_mode = y.value;
+        if (norm) options.normalize = norm.value;
+        if (legend) options.legend = legend.checked;
+        if (rainbow) options.rainbow = rainbow.checked;
+        return options;
     }
 
     function showTab(name) {
@@ -261,6 +285,7 @@ _BOOTSTRAP_JS = """
             built[name] = true;
             buildControls(name, spectra[name]);
         }
+        refreshChart(name);
     }
 
     document.querySelectorAll(".ar-tab").forEach(function (btn) {
