@@ -150,14 +150,19 @@ def _family_of(measurement_type: str) -> str:
 
 _CSS = """
 body { font-family: system-ui, sans-serif; margin: 0; color: #1c2733; }
-.ar-layout { display: flex; }
-.ar-nav { width: 240px; flex-shrink: 0; padding: 16px; background: #f4f1ea;
-          min-height: 100vh; box-sizing: border-box; }
-.ar-nav ul { list-style: none; padding: 0; }
-.ar-nav li { margin: 6px 0; }
-.ar-main { flex: 1; padding: 16px 32px; max-width: 980px; }
-.ar-chart { width: 100%; height: 420px; margin: 12px 0; }
-img.ar-photo { max-width: 100%; }
+.ar-section { margin: 16px 32px; }
+#visualisation { display: flex; gap: 16px; align-items: flex-start;
+                 margin: 16px 32px; }
+.ar-photo-col { flex: 0 0 33%; max-width: 33%; }
+.ar-chart-col { flex: 1 1 auto; min-width: 0; }
+.ar-chart { width: 100%; height: 420px; }
+img.ar-photo { width: 100%; max-width: 100%; }
+.ar-zone-comment { font-style: italic; color: #555; margin: 4px 0 8px 0; }
+.ar-tabs { display: flex; gap: 4px; margin-bottom: 0; }
+.ar-tab { padding: 6px 16px; border: 1px solid #c9c2b4; border-bottom: none;
+          background: #efe9dc; cursor: pointer; }
+.ar-tab.ar-tab-active { background: #1c2733; color: #fff; }
+.ar-chart-frame { border: 1px solid #c9c2b4; padding: 8px; }
 table { border-collapse: collapse; margin: 12px 0; }
 th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
 th { background: #efe9dc; }
@@ -169,16 +174,38 @@ _BOOTSTRAP_JS = """
         document.getElementById("ar-data").textContent
     );
     var spectra = data.spectra || {};
-    Object.keys(spectra).forEach(function (key) {
-        var el = document.getElementById("chart-" + key);
-        if (el && window.ArtworkReportSpectra) {
-            try {
-                ArtworkReportSpectra.render(el, spectra[key], {});
-            } catch (err) {
-                el.textContent = "Erreur d'affichage : " + err;
-            }
+    var rendered = {};
+
+    function showTab(name) {
+        document.querySelectorAll(".ar-tab-panel").forEach(function (el) {
+            el.style.display = (el.dataset.tab === name) ? "block" : "none";
+        });
+        document.querySelectorAll(".ar-tab").forEach(function (btn) {
+            btn.classList.toggle("ar-tab-active", btn.dataset.tab === name);
+        });
+        if (!rendered[name]) {
+            rendered[name] = true;
+            renderChart(name);
         }
+    }
+
+    function renderChart(name) {
+        var el = document.getElementById("chart-" + name);
+        if (!el) return;
+        try {
+            ArtworkReportSpectra.render(el, spectra[name], {});
+        } catch (err) {
+            el.textContent = "Erreur d'affichage : " + err;
+        }
+    }
+
+    document.querySelectorAll(".ar-tab").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            showTab(btn.dataset.tab);
+        });
     });
+    var tabs = document.querySelectorAll(".ar-tab");
+    if (tabs.length) showTab(tabs[0].dataset.tab);
 })();
 """
 
@@ -247,19 +274,30 @@ def _photos_html(photos: list[dict]) -> str:
 
 def _spectra_html(spectra: dict) -> str:
     parts = []
+    tabs = []
+    panels = []
     for key, chart_title in _ANALYSIS_SECTIONS:
         if key not in spectra:
             continue
-        parts.append(f"<h2>{html.escape(chart_title)}</h2>")
-        parts.append(f'<div class="ar-chart" id="chart-{key}"></div>')
-    if not parts:
-        parts.append("<p>Aucune série à afficher.</p>")
-    return "\n".join(parts)
+        tabs.append(
+            f'<button class="ar-tab" data-tab="{key}" type="button">'
+            f"{html.escape(chart_title)}</button>"
+        )
+        panels.append(
+            f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
+            f'<div class="ar-chart" id="chart-{key}"></div></div>'
+        )
+    if not tabs:
+        return "<p>Aucune série à afficher.</p>"
+    return (
+        '<div class="ar-tabs">' + "\n".join(tabs) + "</div>\n"
+        + "\n".join(panels)
+    )
 
 
 _STATUS_GROUPS = (
-    ("Mesures brutes", ("raw",)),
     ("Mesures traitées", ("processed", "interpreted")),
+    ("Mesures brutes", ("raw",)),
 )
 
 
