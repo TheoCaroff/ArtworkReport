@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pathlib
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -87,8 +87,9 @@ class ZonePanel(QWidget):
         self.alternate_edit.setMaximumHeight(70)
         layout.addWidget(self.alternate_edit)
 
-        self.apply_button = QPushButton("Mettre à jour la zone")
-        layout.addWidget(self.apply_button)
+        # No save button: every edit is applied immediately to the in-memory
+        # model (panel_service.record marks the panel modified) and is
+        # captured by the next JSON save (Ctrl+S / Fichier > Enregistrer).
 
         measurements_row = QHBoxLayout()
         self.measurements_label = QLabel("Mesures de la zone")
@@ -144,7 +145,6 @@ class ZonePanel(QWidget):
         self.tabs.addTab(images_page, "Images de la zone")
         layout.addWidget(self.tabs, 1)
 
-        self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
         self.delete_measurement_button.clicked.connect(
             self.delete_measurement_requested.emit
@@ -153,7 +153,32 @@ class ZonePanel(QWidget):
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
 
+        # Live edits: line edits commit on focus loss / Enter; the two
+        # multi-line editors (commentaire, noms alternatifs) commit through
+        # a short debounce timer so each keystroke does not rewrite the
+        # model, and a pending edit is flushed before switching zone.
+        self.name_edit.editingFinished.connect(self.apply_changes)
+        self.group_edit.editingFinished.connect(self.apply_changes)
+        self.subgroup_edit.editingFinished.connect(self.apply_changes)
+        self._text_edits_timer = QTimer(self)
+        self._text_edits_timer.setSingleShot(True)
+        self._text_edits_timer.setInterval(400)
+        self._text_edits_timer.timeout.connect(self.apply_changes)
+        self.notes_edit.textChanged.connect(self._schedule_text_edits)
+        self.alternate_edit.textChanged.connect(self._schedule_text_edits)
+        self._loading = False
+
         self.set_zone(None)
+
+    def _schedule_text_edits(self) -> None:
+        if not self._loading:
+            self._text_edits_timer.start()
+
+    def _flush_pending_edits(self) -> None:
+        """Commit a pending multi-line edit before the zone switches."""
+        if self._text_edits_timer.isActive():
+            self._text_edits_timer.stop()
+            self.apply_changes()
 
     def show_measurements_tab(self) -> None:
         self.tabs.setCurrentIndex(0)
@@ -168,10 +193,18 @@ class ZonePanel(QWidget):
         self.images_block.configure(panel, panel_dir)
 
     def set_zone(self, zone) -> None:
+        self._flush_pending_edits()
+        self._loading = True
+        try:
+            self._set_zone_locked(zone)
+        finally:
+            self._loading = False
+
+    def _set_zone_locked(self, zone) -> None:
         self._zone = zone
         has_zone = zone is not None
         for widget in (self.name_edit, self.group_edit, self.subgroup_edit,
-                       self.notes_edit, self.alternate_edit, self.apply_button):
+                       self.notes_edit, self.alternate_edit):
             widget.setEnabled(has_zone)
         if not has_zone:
             self.id_label.setText("— aucune zone sélectionnée —")
@@ -218,7 +251,7 @@ class ZonePanel(QWidget):
             self._panel, f"zone {self._zone.id} properties updated"
         )
         self.status_message.emit(
-            "Zone enregistrée (nom, groupe, commentaire, noms alternatifs)."
+            "Zone mise à jour (nom, groupe, commentaire, noms alternatifs)."
         )
         self.zone_updated.emit(self._zone.id)
 
