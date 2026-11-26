@@ -703,7 +703,8 @@ def _measurement_row(measurement, attachments: dict) -> str:
         link = (f'<a href="{attachment["data_uri"]}" '
                 f'download="{entry["filename"]}">Télécharger</a>')
     return (
-        '<tr data-zone-id="' + html.escape(measurement.zone_id or "") + '">'
+        '<tr class="ar-measure-row" data-zone-id="'
+        + html.escape(measurement.zone_id or "") + '">'
         f'<td>{html.escape(entry["label"])}</td>'
         f'<td>{html.escape(entry["type"])}</td>'
         f'<td>{html.escape(entry["notes"] or "")}</td>'
