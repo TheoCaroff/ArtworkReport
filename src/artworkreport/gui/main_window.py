@@ -100,6 +100,20 @@ class MainWindow(QMainWindow):
         self.measures_panel.place_point.connect(self.start_point_placement)
         self.measures_panel.measurement_changed.connect(self.on_measurement_changed)
         self.spectrum_windows: list = []
+        self.image_windows: list = []
+        # Attached-image viewer: opened from the zone panel or the
+        # measurement panel (double-click or «Voir…» on an image).
+        self.zone_panel.open_image.connect(
+            lambda image_id: self.open_image_viewer(
+                zone_id=self.zone_panel.current_zone_id(), image_id=image_id
+            )
+        )
+        self.measures_panel.open_image.connect(
+            lambda image_id: self.open_image_viewer(
+                measurement_id=self.measures_panel.selected_measurement_id(),
+                image_id=image_id,
+            )
+        )
         self.measures_dock = QDockWidget("Mesure", self)
         self.measures_dock.setObjectName("measuresDock")
         self.measures_dock.setWidget(self.measures_panel)
@@ -540,6 +554,79 @@ class MainWindow(QMainWindow):
         self.spectrum_windows.append(window)
         window.show()
 
+    def open_image_viewer(
+        self, zone_id: str | None = None,
+        measurement_id: str | None = None, image_id: str | None = None,
+    ) -> None:
+        """Open the standalone zoom/pan viewer of a zone's or a
+        measurement's attached images (same conventions as the spectrum
+        viewer: not modal, WA_DeleteOnClose, anti-GC window list)."""
+        if self.panel is None:
+            return
+        if self.panel_dir is None:
+            QMessageBox.information(
+                self, "Panneau non enregistré",
+                "Enregistrez le panneau avant de consulter les images.",
+            )
+            return
+        if zone_id:
+            owner = self.panel.zone(zone_id)
+            if owner is None:
+                return
+            title = f"Images de la zone — {owner.name or zone_id}"
+        elif measurement_id:
+            owner = self.panel.measurement(measurement_id)
+            if owner is None:
+                return
+            title = (
+                f"Images de la mesure — {owner.type} · "
+                f"{owner.source_file.filename}"
+            )
+        else:
+            return
+        entries = self._image_entries(owner)
+        if not entries:
+            QMessageBox.information(
+                self, "Images attachées", "Aucune image attachée à consulter."
+            )
+            return
+        from artworkreport.gui.image_viewer import ImageViewerWindow
+
+        start_index = next(
+            (
+                index for index, entry in enumerate(entries)
+                if entry["id"] == image_id
+            ),
+            0,
+        )
+        window = ImageViewerWindow(title, entries, self, start_index)
+        window.destroyed.connect(lambda: self.image_windows.remove(window))
+        self.image_windows.append(window)
+        window.show()
+
+    def _image_entries(self, owner) -> list[dict]:
+        """Resolve every ImageRef of a zone/measurement against the panel
+        directory (SHA-256 checked) for the image viewer window."""
+        if owner is None or self.panel is None or self.panel_dir is None:
+            return []
+        search_dirs = [str(self.panel_dir)]
+        entries = []
+        for image in getattr(owner, "images", []) or []:
+            path, state = file_integrity.resolve_ref(
+                image.file, self.panel_dir, search_dirs, self.panel.data_roots
+            )
+            entries.append(
+                {
+                    "id": image.id,
+                    "path": str(path) if path is not None else None,
+                    "label": image.label,
+                    "notes": image.notes,
+                    "filename": image.file.filename,
+                    "state": state,
+                }
+            )
+        return entries
+
     # ---------- zone tree & properties ----------
 
     def refresh_zone_tree(self) -> None:
@@ -889,6 +976,8 @@ class MainWindow(QMainWindow):
             search.append(extra)
         report = file_integrity.relocation_report(self.panel, self.panel_dir or ".", search)
         self.zone_panel.refresh_measurements()
+        self.zone_panel.images_block.refresh_images()
+        self.measures_panel.images_block.refresh_images()
         QMessageBox.information(
             self, "Relocalisation",
             f"Résolus : {len(report['resolved'])}\n"

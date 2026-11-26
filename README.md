@@ -274,6 +274,31 @@ report = batch_import.import_by_types(
   message d'erreur lisible si le fichier est introuvable (relocalisation
   nécessaire). La lecture ne modifie jamais le fichier.
 
+## Images attachées (zones et mesures)
+
+Chaque zone et chaque mesure peut porter plusieurs images libres avec un
+**libellé libre** (MEB, zoom, détail, carte XRF…) : en fluorescence X, par
+exemple, une image capturée par l'appareil accompagne chaque mesure.
+
+- **Attachement** : bloc « Images de la zone » (fenêtre « Zone d'analyse »)
+  et bloc « Images de la mesure » (fenêtre « Mesure ») ; bouton
+  « Ajouter des images… » (sélection multiple), le libellé tapé est appliqué
+  aux images ajoutées puis modifiable par image (« Appliquer le libellé »).
+- **Fichiers référencés, jamais copiés ni modifiés** : chaque image est une
+  référence robuste (chemin relatif + ancre + SHA-256), comme les fichiers de
+  données ; « Retirer » détache l'image de la base sans jamais supprimer le
+  fichier du disque.
+- **Visionneuse** : double-clic ou « Voir… » ouvre une fenêtre indépendante
+  zoom/pan (molette = zoom, glisser = déplacer) avec navigation entre les
+  images (◀ Précédente / Suivante ▶), libellé, notes et état du fichier, et
+  un bouton « Ouvrir le fichier original » (visualiseur du système).
+- **Relocalisation** : les images suivent la même mécanique que les données —
+  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256 ; fichier
+  modifié → signalé (⚠) sans être réattaché silencieusement.
+- **Base** : le schéma passe en version 2 (champ `images` sur les zones et
+  les mesures, identifiants `i-…`) ; les panneaux de la version 1 se
+  chargent sans modification.
+
 ## Profils utilisateur
 
 Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à

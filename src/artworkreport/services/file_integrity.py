@@ -201,8 +201,13 @@ def find_by_sha(sha256: str, search_dirs) -> pathlib.Path | None:
 def _iter_panel_refs(panel):
     for photo in panel.photos:
         yield photo.file, f"photo:{photo.id}"
+    for zone in getattr(panel, "zones", []) or []:
+        for image in getattr(zone, "images", []) or []:
+            yield image.file, f"zone_image:{image.id}"
     for measurement in panel.measurements:
         yield measurement.source_file, f"measurement:{measurement.id}"
+        for image in getattr(measurement, "images", []) or []:
+            yield image.file, f"measurement_image:{image.id}"
     for root in panel.data_roots:
         yield root.file, f"data_root:{root.id}"
 

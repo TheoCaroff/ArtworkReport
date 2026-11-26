@@ -8,7 +8,14 @@ import pathlib
 from artworkreport.services import file_integrity
 from artworkreport.ids import new_id
 from artworkreport.model.file_ref import FileRef
-from artworkreport.model.panel import DataRoot, Measurement, Panel, Photo, Zone
+from artworkreport.model.panel import (
+    DataRoot,
+    ImageRef,
+    Measurement,
+    Panel,
+    Photo,
+    Zone,
+)
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services.file_integrity import now_iso
 
@@ -232,6 +239,114 @@ def clear_measurement_point(panel: Panel, measurement_id: str) -> None:
         raise ValueError(f"Unknown measurement {measurement_id!r}")
     measurement.point = None
     record(panel, f"measurement point removed {measurement_id}")
+
+
+# ---------- attached images (v2) : zones and measurements ----------
+
+
+def _make_image(panel: Panel, image_path, panel_dir, label: str, notes: str) -> ImageRef:
+    """Build an ImageRef for a picture file (referenced in place, never
+    copied: relative path + SHA-256 + anchor, like a data file)."""
+    ref = file_integrity.make_file_ref(image_path, panel_dir)
+    file_integrity.attach_to_root(ref, image_path, panel, panel_dir)
+    return ImageRef(id=new_id("i"), file=ref, label=label.strip(), notes=notes.strip())
+
+
+def add_zone_image(
+    panel: Panel, zone_id: str, image_path, panel_dir,
+    label: str = "", notes: str = "",
+) -> ImageRef:
+    """Attach a picture file to a zone (the file stays in place)."""
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    image = _make_image(panel, image_path, panel_dir, label, notes)
+    zone.images.append(image)
+    record(panel, f"zone image added {image.file.filename}", {"zone_id": zone_id})
+    return image
+
+
+def add_measurement_image(
+    panel: Panel, measurement_id: str, image_path, panel_dir,
+    label: str = "", notes: str = "",
+) -> ImageRef:
+    """Attach a picture file to a measurement (e.g. the image captured
+    by the instrument alongside the data file)."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    image = _make_image(panel, image_path, panel_dir, label, notes)
+    measurement.images.append(image)
+    record(
+        panel, f"measurement image added {image.file.filename}",
+        {"measurement_id": measurement_id, "zone_id": measurement.zone_id},
+    )
+    return image
+
+
+def update_zone_image(
+    panel: Panel, zone_id: str, image_id: str,
+    label: str | None = None, notes: str | None = None,
+) -> None:
+    """Edit a zone image's free label/role or notes."""
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    image = next((i for i in zone.images if i.id == image_id), None)
+    if image is None:
+        raise ValueError(f"Unknown image {image_id!r}")
+    if label is not None:
+        image.label = label.strip()
+    if notes is not None:
+        image.notes = notes.strip()
+    record(panel, "zone image updated", {"zone_id": zone_id, "image_id": image_id})
+
+
+def update_measurement_image(
+    panel: Panel, measurement_id: str, image_id: str,
+    label: str | None = None, notes: str | None = None,
+) -> None:
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    image = next((i for i in measurement.images if i.id == image_id), None)
+    if image is None:
+        raise ValueError(f"Unknown image {image_id!r}")
+    if label is not None:
+        image.label = label.strip()
+    if notes is not None:
+        image.notes = notes.strip()
+    record(
+        panel, "measurement image updated",
+        {"measurement_id": measurement_id, "image_id": image_id},
+    )
+
+
+def remove_zone_image(panel: Panel, zone_id: str, image_id: str) -> None:
+    """Detach a picture from a zone (the file itself is never touched)."""
+    zone = panel.zone(zone_id)
+    if zone is None:
+        raise ValueError(f"Unknown zone {zone_id!r}")
+    before = len(zone.images)
+    zone.images = [i for i in zone.images if i.id != image_id]
+    if len(zone.images) == before:
+        raise ValueError(f"Unknown image {image_id!r}")
+    record(panel, "zone image removed", {"zone_id": zone_id, "image_id": image_id})
+
+
+def remove_measurement_image(panel: Panel, measurement_id: str, image_id: str) -> None:
+    """Detach a picture from a measurement (the file itself is never touched)."""
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    before = len(measurement.images)
+    measurement.images = [i for i in measurement.images if i.id != image_id]
+    if len(measurement.images) == before:
+        raise ValueError(f"Unknown image {image_id!r}")
+    record(
+        panel, "measurement image removed",
+        {"measurement_id": measurement_id, "image_id": image_id},
+    )
 
 
 def resolve_measurement(panel: Panel, measurement_id: str, panel_dir, search_dirs):

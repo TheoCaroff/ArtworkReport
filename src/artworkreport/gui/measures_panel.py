@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.image_block import AttachedImagesBlock
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import panel_service
 
@@ -29,6 +30,7 @@ class MeasurementPanel(QWidget):
     place_point = Signal(str)          # measurement id: start (re)placement
     measurement_removed = Signal(str)  # measurement id
     measurement_changed = Signal(str)  # measurement id after any edit
+    open_image = Signal(str)           # image id ("" = viewer at first image)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -95,17 +97,28 @@ class MeasurementPanel(QWidget):
         layout.addWidget(self.delete_measurement_button)
         self.delete_measurement_button.clicked.connect(self.delete_selected_measurement)
 
-        layout.addStretch(1)
+        # Attached pictures of the measurement (e.g. the image captured by
+        # the instrument alongside the data file), referenced in place.
+        self.images_block = AttachedImagesBlock(
+            "Images de la mesure", "measurement", "Images à attacher à la mesure"
+        )
+        self.images_block.open_image.connect(self.open_image)
+        self.images_block.status_message.connect(self.status_message)
+        layout.addWidget(self.images_block, 1)
+
+        layout.addStretch(0)
         self._refresh_title()
 
     def setup(self, panel, panel_dir, factory: ReaderFactory) -> None:
         self._panel = panel
         self._panel_dir = pathlib.Path(panel_dir)
         self._factory = factory
+        self.images_block.configure(panel, panel_dir)
 
     def set_zone(self, zone) -> None:
         self._zone = zone
         self.select_measurement(None)
+        self.images_block.set_owner(None)
 
     def select_measurement(self, measurement_id: str | None) -> None:
         """Show the options of the given measurement (or clear them)."""
@@ -140,6 +153,7 @@ class MeasurementPanel(QWidget):
         )
         self.remove_point_button.setEnabled(measurement.point is not None)
         self.delete_measurement_button.setEnabled(True)
+        self.images_block.set_owner(measurement)
         self._refresh_title()
 
     def selected_measurement_id(self) -> str | None:
@@ -149,6 +163,7 @@ class MeasurementPanel(QWidget):
         return self._zone.id if self._zone is not None else None
 
     def _reset_measurement_fields(self) -> None:
+        self.images_block.set_owner(None)
         self.no_measurement_hint.show()
         self.measurement_notes_edit.clear()
         self.measurement_notes_edit.setEnabled(False)

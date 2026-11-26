@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.gui.image_block import AttachedImagesBlock
 from artworkreport.services import panel_service
 
 STATE_LABEL = {
@@ -39,6 +40,7 @@ class ZonePanel(QWidget):
     measurement_selected = Signal(str)  # measurement id picked in the list
     measurement_added = Signal(str)     # measurement id after creation
     open_measurement = Signal(str)      # measurement id (double-click -> viewer)
+    open_image = Signal(str)            # image id ("" = viewer at first image)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -107,12 +109,23 @@ class ZonePanel(QWidget):
         self.show_raw_checkbox.toggled.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
+
+        # Attached pictures of the zone (MEB, detail shots, …), referenced
+        # in place: never copied, SHA-256 checked, relocation-aware.
+        self.images_block = AttachedImagesBlock(
+            "Images de la zone", "zone", "Images à attacher à la zone"
+        )
+        self.images_block.open_image.connect(self.open_image)
+        self.images_block.status_message.connect(self.status_message)
+        layout.addWidget(self.images_block, 1)
+
         self.set_zone(None)
 
     def setup(self, panel, panel_dir=None, factory=None) -> None:
         self._panel = panel
         self._panel_dir = pathlib.Path(panel_dir) if panel_dir is not None else None
         self._factory = factory
+        self.images_block.configure(panel, panel_dir)
 
     def set_zone(self, zone) -> None:
         self._zone = zone
@@ -130,6 +143,7 @@ class ZonePanel(QWidget):
             self.show_raw_checkbox.setEnabled(False)
             self.add_measurement_button.setEnabled(False)
             self._selected_measurement_id = None
+            self.images_block.set_owner(None)
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
@@ -142,6 +156,7 @@ class ZonePanel(QWidget):
         self.add_measurement_button.setEnabled(True)
         self._selected_measurement_id = None
         self.refresh_measurements()
+        self.images_block.set_owner(zone)
 
     def apply_changes(self) -> None:
         if self._zone is None or self._panel is None:

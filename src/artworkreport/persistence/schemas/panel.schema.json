@@ -4,7 +4,7 @@
   "type": "object",
   "required": ["schema_version", "panel", "zones", "measurements"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "enum": [1, 2]},
     "panel": {
       "type": "object",
       "required": ["id", "name"],
@@ -57,7 +57,8 @@
           "photo_id": {"type": "string"},
           "notes": {"type": "string"},
           "alternate_names": {"type": "array", "items": {"type": "string"}},
-          "custom_variables": {"type": "object"}
+          "custom_variables": {"type": "object"},
+          "images": {"type": "array", "items": {"$ref": "#/$defs/image_ref"}}
         },
         "additionalProperties": false
       }
@@ -113,7 +114,8 @@
             "additionalProperties": false
           },
           "visible": {"type": "boolean"},
-          "excitation_nm": {"type": "number"}
+          "excitation_nm": {"type": "number"},
+          "images": {"type": "array", "items": {"$ref": "#/$defs/image_ref"}}
         },
         "additionalProperties": false
       }
@@ -159,6 +161,17 @@
         "subpath_from_root": {"type": "string"},
         "resolve_state": {"enum": ["resolved", "needs_relocation", "missing", "changed"]},
         "last_resolved": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "image_ref": {
+      "type": "object",
+      "required": ["id", "file"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^i-[0-9a-f]{12}$"},
+        "file": {"$ref": "#/$defs/file_ref"},
+        "label": {"type": "string"},
+        "notes": {"type": "string"}
       },
       "additionalProperties": false
     },
