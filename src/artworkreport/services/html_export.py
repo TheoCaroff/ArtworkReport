@@ -588,10 +588,11 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         '<div class="ar-zone-tip" id="ar-zone-tip"></div>\n'
         "<main>\n"
         "<section id=\"visualisation\">\n"
-        f'<div class="ar-photo-col">{photos_html}'
-        f'<div id="ar-zone-tree"></div></div>\n'
+        f'<div class="ar-photo-col">{photos_html}</div>\n'
         f'<div class="ar-chart-col">{spectra_html}</div>\n'
         "</section>\n"
+        '<section id="zones"><h2>Zones</h2>'
+        '<div id="ar-zone-tree"></div></section>\n'
         f'<section id="mesures">{measures_html}</section>\n'
         "</main>\n"
         "<script id=\"ar-manifest\" type=\"application/json\">"
