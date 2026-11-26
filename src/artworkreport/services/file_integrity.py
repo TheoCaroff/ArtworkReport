@@ -215,13 +215,27 @@ def _iter_panel_refs(panel):
 def relocation_report(panel, panel_dir, search_dirs) -> dict:
     """Resolve every file reference of the panel and return a summary.
 
-    Returns ``{"resolved": [...], "needs_relocation": [...], "changed": [...]}``;
-    ``changed`` lists references whose file matched by name but whose SHA-256
-    differs (content modified since enrolment) and are left untouched.
+    Returns ``{"resolved": [...], "needs_relocation": [...], "changed": [...],
+    "details": [...]}``; ``changed`` lists references whose file matched by
+    name but whose SHA-256 differs (content modified since enrolment) and
+    are left untouched. ``details`` carries one explicit entry per file:
+    ``{"owner", "description", "filename", "state", "path", "relocated"}``
+    where ``relocated`` means the file was found somewhere else than its
+    recorded location (a move actually happened).
     """
-    report = {"resolved": [], "needs_relocation": [], "changed": []}
+    report = {"resolved": [], "needs_relocation": [], "changed": [], "details": []}
     for ref, owner_id in _iter_panel_refs(panel):
+        expected = pathlib.Path(panel_dir) / ref.relative
         path, state = resolve_ref(ref, panel_dir, search_dirs, panel.data_roots)
+        detail = {
+            "owner": owner_id,
+            "description": describe_owner(panel, owner_id),
+            "filename": ref.filename,
+            "state": state,
+            "path": str(path) if path is not None else None,
+            "relocated": bool(path is not None and not expected.is_file()),
+        }
+        report["details"].append(detail)
         if state == FileRef.RESOLVED and path is not None:
             update_ref_from_path(ref, path, panel_dir, panel)
             report["resolved"].append(owner_id)
@@ -232,3 +246,52 @@ def relocation_report(panel, panel_dir, search_dirs) -> dict:
             ref.resolve_state = FileRef.NEEDS_RELOCATION
             report["needs_relocation"].append(owner_id)
     return report
+
+
+def describe_owner(panel, owner_id: str) -> str:
+    """Human-readable description of a file reference owner.
+
+    This is what the relocation report shows, e.g.
+    ``mesure « Bleu_A-xrf.mca » de la zone « Bleu_A »``. Description
+    strings arrive from the panel model ids only: nothing here reads or
+    touches any file.
+    """
+    kind, _, ident = owner_id.partition(":")
+    if kind == "photo":
+        photo = next((p for p in panel.photos if p.id == ident), None)
+        if photo is not None:
+            return f"photo du panneau « {photo.file.filename} »"
+    elif kind == "zone_image":
+        for zone in getattr(panel, "zones", []) or []:
+            for image in zone.images:
+                if image.id == ident:
+                    label = f"« {image.label} » " if image.label else ""
+                    return (
+                        f"image de zone {label}(zone « {zone.name} », "
+                        f"{ref_shown(image)})"
+                    )
+    elif kind == "measurement":
+        for measurement in panel.measurements:
+            if measurement.id == ident:
+                zone = panel.zone(measurement.zone_id)
+                zone_part = f" de la zone « {zone.name} »" if zone else ""
+                return f"mesure « {ref_shown(measurement)} »{zone_part}"
+    elif kind == "measurement_image":
+        for measurement in panel.measurements:
+            for image in measurement.images:
+                if image.id == ident:
+                    zone = panel.zone(measurement.zone_id)
+                    zone_part = f" (zone « {zone.name} »)" if zone else ""
+                    label = f"« {image.label} » " if image.label else ""
+                    return f"image de mesure {label}de la mesure « {ref_shown(measurement)} »{zone_part}"
+    elif kind == "data_root":
+        root = next((r for r in panel.data_roots if r.id == ident), None)
+        if root is not None:
+            return f"racine de données ancrée « {root.file.filename} »"
+    return owner_id
+
+
+def ref_shown(owner) -> str:
+    """Filename of the file reference carried by the owner object."""
+    ref = getattr(owner, "file", None) or getattr(owner, "source_file", None)
+    return getattr(ref, "filename", "?") or "?"

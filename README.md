@@ -314,7 +314,12 @@ exemple, une image capturée par l'appareil accompagne chaque mesure.
   attachées (SHA-256) non re-attachées, sans zone correspondante → à associer
   manuellement.
 - **Relocalisation** : les images suivent la même mécanique que les données —
-  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256 ; fichier
+  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256. Le
+  rapport est explicite, fichier par fichier : « déplacés et retrouvés »
+  (avec le chemin où chacun a été retrouvé), « restés à leur place »,
+  « modifiés depuis l'enrôlement » (SHA-256 différent, non ré-attachés) et
+  « introuvables » (description : mesure/image/photo de la zone concernée) ;
+  fichier
   modifié → signalé (⚠) sans être réattaché silencieusement.
 - **Base** : le schéma passe en version 2 (champ `images` sur les zones et
   les mesures, identifiants `i-…`) ; les panneaux de la version 1 se

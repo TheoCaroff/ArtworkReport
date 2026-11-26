@@ -1000,13 +1000,65 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.images_block.refresh_images()
         self.measures_panel.images_block.refresh_images()
-        QMessageBox.information(
-            self, "Relocalisation",
-            f"Résolus : {len(report['resolved'])}\n"
-            f"À relocaliser : {len(report['needs_relocation'])}\n"
-            f"Modifiés (SHA-256 différent) : {len(report['changed'])}",
+        QMessageBox.information(self, "Relocalisation", self._relocation_summary(report))
+        self.statusBar().showMessage(
+            "Relocalisation : "
+            f"{len(report['resolved'])} fichiers résolus, "
+            f"{len(report['needs_relocation'])} introuvables, "
+            f"{len(report['changed'])} modifiés."
         )
-        self.statusBar().showMessage(f"Relocalisation : {report}")
+
+    _MAX_REPORT_ITEMS = 8
+
+    @classmethod
+    def _report_lines(cls, details) -> list[str]:
+        """One explicit line per file, capped to keep the dialog readable."""
+        lines = []
+        for detail in details[: cls._MAX_REPORT_ITEMS]:
+            line = f"— {detail.get('description') or detail['owner']}"
+            if detail.get("path"):
+                line += f"\n        → {detail['path']}"
+            lines.append(line)
+        if len(details) > cls._MAX_REPORT_ITEMS:
+            lines.append(f"… et {len(details) - cls._MAX_REPORT_ITEMS} autre(s)")
+        return lines
+
+    @classmethod
+    def _relocation_summary(cls, report: dict) -> str:
+        """Explicit per-file report: what was found, where, and what can
+        still not be located."""
+        details = report.get("details", [])
+        moved = [d for d in details if d["state"] == "resolved" and d.get("relocated")]
+        inplace = [d for d in details if d["state"] == "resolved" and not d.get("relocated")]
+        missing = [d for d in details if d["state"] == "needs_relocation"]
+        changed = [d for d in details if d["state"] == "changed"]
+        parts = []
+        if moved:
+            parts.append(
+                f"✔ Déplacés et retrouvés ({len(moved)}) :\n"
+                + "\n".join(cls._report_lines(moved))
+            )
+        if inplace:
+            parts.append(
+                f"✔ Restés à leur place ({len(inplace)}) :\n"
+                + "\n".join(cls._report_lines(inplace))
+            )
+        if changed:
+            parts.append(
+                f"⚠ Modifiés depuis l'enrôlement ({len(changed)}) — non "
+                "ré-attachés, le contenu ne correspond plus à l'empreinte "
+                "SHA-256 :\n"
+                + "\n".join(cls._report_lines(changed))
+            )
+        if missing:
+            parts.append(
+                f"✖ Introuvables ({len(missing)}) — relancez la relocalisation "
+                "en indiquant le dossier de destination du déplacement :\n"
+                + "\n".join(cls._report_lines(missing))
+            )
+        if not parts:
+            return "Aucun fichier référencé dans ce panneau."
+        return "\n\n".join(parts)
 
 
 def main() -> int:
