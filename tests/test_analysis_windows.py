@@ -459,3 +459,100 @@ def test_panel_roundtrip_keeps_excitation(app, sample_project, sample_dir, tmp_p
     panel_repository.save(window.panel, target)
     reloaded = panel_repository.load(target)
     assert reloaded.measurements[0].excitation_nm == pytest.approx(632.8)
+
+
+# ---------------------------------------------------------------------------
+# Click on a Plotly curve -> measurement/zone selection everywhere
+# ---------------------------------------------------------------------------
+
+
+def test_engine_js_notifies_selection_on_curve_click(app):
+    """The shared engine (also used by the future HTML export) turns a
+    plotly_click into a host-agnostic notification."""
+    from artworkreport.plots import resources
+
+    js = resources.engine_js_source()
+    assert '"plotly_click"' in js or "'plotly_click'" in js
+    assert "artworkreport://select?id=" in js
+    assert "ArtworkReportHost" in js  # export may define the same hook
+
+
+def _window_with_measurand(app, sample_project):
+    """MainWindow with a photo, one zone and one XRF measurement."""
+    panel_dir, photo_path = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Click")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
+    photo_ref = panel_service.add_photo(window.panel, photo_path, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo_path)
+    zone = panel_service.add_zone(
+        window.panel, "Click_Bleu_A", "Bleu",
+        coordinates={"x": [5, 40, 25], "y": [5, 30, 50]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    data_dir = panel_dir / "science"
+    data_dir.mkdir(exist_ok=True)
+    mca = data_dir / "Click_Bleu_A-xrf.mca"
+    mca.write_text(
+        "# Click_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    measurement = panel_service.add_measurement(
+        window.panel, mca, zone.id, window.factory, panel_dir
+    )
+    window.zone_panel.set_zone(zone)
+    window.measures_panel.set_zone(zone)
+    window.refresh_zone_tree()
+    return window, zone, measurement
+
+
+def test_curve_click_selects_measurement_everywhere(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    window, zone, measurement = _window_with_measurand(app, sample_project)
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit(measurement.id, zone.id)
+
+    # Zone d'analyse shows the zone and highlights the measurement
+    assert window.zone_panel.current_zone_id() == zone.id
+    assert window.zone_panel.selected_measurement_id() == measurement.id
+    # Mesures shows the same measurement
+    assert window.measures_panel.selected_measurement_id() == measurement.id
+    # The photo viewer highlights the zone (same path as a photo click)
+    zone_item = window.viewer._zone_items[zone.id]
+    color = zone_item.pen().color()
+    assert (color.red(), color.green(), color.blue()) == (255, 60, 60)
+    # Zone entry selected in the tree (no point placed here)
+    item = window.zone_tree.currentItem()
+    assert item is not None
+    assert item.data(0, Qt.UserRole) == zone.id
+
+
+def test_curve_click_selects_point_item_when_placed(app, sample_project):
+    from PySide6.QtCore import Qt
+
+    window, zone, measurement = _window_with_measurand(app, sample_project)
+    panel_service.update_measurement(window.panel, measurement.id, x=10, y=20)
+    window.refresh_zone_tree()
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit(measurement.id, zone.id)
+
+    item = window.zone_tree.currentItem()
+    assert item is not None
+    assert item.data(0, Qt.UserRole) == ("measurement", measurement.id)
+    assert window.measures_panel.selected_measurement_id() == measurement.id
+
+
+def test_curve_click_unknown_id_falls_back_to_zone(app, sample_project):
+    window, zone, _measurement = _window_with_measurand(app, sample_project)
+    analysis = window._create_analysis_window("xrf")
+
+    analysis.curve_clicked.emit("inconnu", zone.id)
+
+    assert window.zone_panel.current_zone_id() == zone.id

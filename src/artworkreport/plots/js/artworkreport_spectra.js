@@ -549,6 +549,45 @@
         container.appendChild(notice);
     }
 
+    // ------------------------------------------------------------------
+    // Selection feedback: clicking a curve notifies the host application
+    // through a generic, engine-agnostic hook. The Qt desktop host
+    // intercepts the artworkreport://select navigation (no QWebChannel
+    // dependency); the future self-contained HTML export can declare
+    // window.ArtworkReportHost instead to highlight the zone in the
+    // photo. Without any host, a click simply does nothing.
+    // ------------------------------------------------------------------
+    function notifySelection(id, zoneId) {
+        try {
+            var host = window.ArtworkReportHost;
+            if (host && typeof host.measurementSelected === "function") {
+                host.measurementSelected(String(id || ""), String(zoneId || ""));
+                return;
+            }
+            // Navigation fallback: a custom-scheme URL the host
+            // application intercepts and rejects, leaving the page
+            // exactly where it is.
+            window.location = "artworkreport://select?id="
+                + encodeURIComponent(id || "")
+                + "&zone=" + encodeURIComponent(zoneId || "");
+        } catch (err) { /* a click must never break rendering */ }
+    }
+
+    function attachClickHandler(container) {
+        if (!container || !container.on) return;
+        // Idempotent: a re-render replaces the handler so it never fires
+        // twice for one click (Plotly keeps old listeners across react).
+        if (container.removeAllListeners) {
+            container.removeAllListeners("plotly_click");
+        }
+        container.on("plotly_click", function (event) {
+            var pt = event && event.points && event.points[0];
+            if (!pt) return;
+            var meta = (pt.data && pt.data.meta) || pt.meta;
+            if (meta) notifySelection(meta.id, meta.zone_id);
+        });
+    }
+
     function draw(container) {
         var st = _state.get(container);
         if (!st || typeof Plotly === "undefined") return;
@@ -628,6 +667,7 @@
             displaylogo: false,
             modeBarButtonsToRemove: ["lasso2d", "select2d"],
         }).then(function () {
+            attachClickHandler(container);
             if (traces.length === 0) {
                 showNotice(container, messages.length
                     ? messages.join(" — ")

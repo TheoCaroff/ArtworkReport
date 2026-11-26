@@ -523,6 +523,7 @@ class MainWindow(QMainWindow):
             lambda text: self.statusBar().showMessage(text)
         )
         window.refresh_requested.connect(self._on_analysis_window_shown)
+        window.curve_clicked.connect(self.on_curve_clicked)
         window.visibilityChanged.connect(
             lambda visible, k=analysis_key: self._sync_analysis_action(k, visible)
         )
@@ -856,6 +857,37 @@ class MainWindow(QMainWindow):
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
         self._select_zone(zone_id)
+
+    def on_curve_clicked(self, measurement_id: str, zone_id: str = "") -> None:
+        """A Plotly curve was clicked in an analysis window: select the
+        corresponding measurement and zone everywhere (Zone d'analyse,
+        Mesures, photo, zone tree)."""
+        if self.panel is None:
+            return
+        measurement = self.panel.measurement(measurement_id)
+        if measurement is None:
+            # Unknown/legacy id: fall back to the zone carried by the curve.
+            if zone_id:
+                self._select_zone(zone_id)
+            return
+        # Same propagation as a click on the point in the photo viewer.
+        self.on_measurement_point_clicked(measurement_id)
+        point_item = self._tree_item_for_measurement(measurement_id)
+        if point_item is not None:
+            # Prefer the point entry when it exists (it is the leaf the
+            # user sees in the tree); otherwise the zone stays selected.
+            self.zone_tree.setCurrentItem(point_item)
+
+    def _tree_item_for_measurement(self, measurement_id: str, item=None):
+        root_item = item or self.zone_tree.invisibleRootItem()
+        data = root_item.data(0, Qt.UserRole)
+        if isinstance(data, tuple) and len(data) == 2 and data[1] == measurement_id:
+            return root_item
+        for index in range(root_item.childCount()):
+            found = self._tree_item_for_measurement(measurement_id, root_item.child(index))
+            if found is not None:
+                return found
+        return None
 
     def _select_zone(self, zone_id: str) -> None:
         if self.panel is None:

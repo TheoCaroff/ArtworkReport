@@ -20,7 +20,7 @@ import importlib.util
 import json
 import time
 
-from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtCore import QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -55,6 +55,45 @@ NORMALIZE_MODES = [
     ("Maximum = 1", "max"),
     ("Min soustrait, max = 1", "min_max"),
 ]
+
+
+# Built lazily (needs the QtWebEngineCore module, imported like the view
+# itself: Chromium machinery must stay out of offscreen test runs).
+_SELECTION_PAGE_CLASS: type | None = None
+
+
+def _selection_page_class() -> type:
+    """Build (once) a QWebEnginePage subclass intercepting ``artworkreport://``.
+
+    This gives the embedded page a JS -> Python channel without QWebChannel
+    (not shipped in PySide6-Essentials): the shared Plotly engine turns a
+    click on a curve into a navigation to ``artworkreport://select?id=...``
+    which the custom page intercepts and rejects (the page stays exactly
+    where it is). Because the mechanism lives in the page's own JavaScript,
+    it survives every view rebuild triggered by the dock transitions.
+    """
+    global _SELECTION_PAGE_CLASS
+    if _SELECTION_PAGE_CLASS is not None:
+        return _SELECTION_PAGE_CLASS
+    from PySide6.QtWebEngineCore import QWebEnginePage
+
+    class _SelectionPage(QWebEnginePage):
+        # (measurement id, zone id) of the curve the user clicked.
+        selection_requested = Signal(str, str)
+
+        def acceptNavigationRequest(self, url, navigation_type, is_main_frame):  # noqa: N802
+            if url.scheme() == "artworkreport":
+                query = QUrlQuery(url.query())
+                self.selection_requested.emit(
+                    query.queryItemValue("id"), query.queryItemValue("zone")
+                )
+                return False
+            return super().acceptNavigationRequest(
+                url, navigation_type, is_main_frame
+            )
+
+    _SELECTION_PAGE_CLASS = _SelectionPage
+    return _SELECTION_PAGE_CLASS
 
 
 def _page_html() -> str:
@@ -93,6 +132,9 @@ class AnalysisWindowBase(QDockWidget):
     status_message = Signal(str)
     # emitted when the window becomes visible again (deferred refresh)
     refresh_requested = Signal(str)  # analysis key
+    # (measurement id, zone id): the user clicked a curve in the Plotly
+    # graph (plotly_click -> artworkreport://select interception).
+    curve_clicked = Signal(str, str)
 
     DEFAULT_OPTIONS: dict = {"x_mode": "native"}
 
@@ -349,6 +391,11 @@ class AnalysisWindowBase(QDockWidget):
             )
             return
         self._view = QWebEngineView(self)
+        # Custom page: intercepts artworkreport://select so a click on a
+        # curve reaches Python (curve_clicked) without QWebChannel.
+        page = _selection_page_class()(self._view)
+        self._view.setPage(page)
+        page.selection_requested.connect(self.curve_clicked)
         self._view.page().loadFinished.connect(self._on_page_loaded)
         # setHtml() truncates beyond ~2 MB (data URL conversion) while the
         # embedded plotly.js alone is ~3.5 MB: load from a cached local

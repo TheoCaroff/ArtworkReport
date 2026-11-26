@@ -163,6 +163,12 @@ L'affichage suit simplement **les cases à cocher de la fenêtre
 - **zone décochée** : toutes ses mesures disparaissent des fenêtres
   d'analyse.
 
+**Clic sur une courbe** : cliquer une courbe dans le graphique sélectionne
+la mesure correspondante dans « Zone d'analyse » et « Mesure » (onglet
+« Point & commentaire »), sélectionne sa zone dans l'arbre (l'entrée du
+point si un point est placé, sinon la zone) et surligne la zone sur la
+photo — exactement comme un clic sur le point dans le visuel.
+
 Chaque fenêtre embarque : la bascule **données brutes / données traitées**,
 les **modes de normalisation** (aire totale, soustraction du minimum,
 maximum = 1, minimum soustrait puis maximum = 1) avec **bornes de
