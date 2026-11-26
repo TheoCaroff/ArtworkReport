@@ -209,8 +209,12 @@ Dans l'interface (Outils → « Importer les données par type… ») chaque blo
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
 que les fichiers dont le nom correspond à une zone déjà identifiée, met leur
 attribut `type` au bloc concerné (dans le bloc « OAS brut », le type
-suit le profil détecté : TVIS, TNIR ou fichier joint), ignore les types
-sans dossier et ne réimporte jamais un fichier déjà présent (SHA-256). En bibliothèque :
+suit le profil détecté : TVIS, TNIR ou fichier joint), ne réimporte jamais un
+fichier déjà présent (SHA-256). Le compte-rendu reste court : seuls les
+types dont un dossier a été rempli apparaissent, avec le nombre de mesures
+importées ; seuls les noms ambigus et les formats non reconnus sont listés
+(un fichier reconnu dont le nom ne correspond à aucune zone est simplement
+ignoré). En bibliothèque :
 
 ```python
 from artworkreport.services import batch_import, panel_service
@@ -228,8 +232,12 @@ report = batch_import.import_by_types(
 ## Zones : retouche et visibilité
 
 - **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
-  des poignées rouges apparaissent sur chaque sommet (ou sur le point),
-  on les fait glisser, Échap quitte le mode. La géométrie est écrite dans
+  des poignées rouges apparaissent sur chaque sommet (ou sur le point) :
+  le **clic gauche** glisse une poignée pour déplacer un sommet, le **clic
+  droit sur une poignée supprime ce sommet** (jamais en dessous d'un
+  triangle), un **clic droit sur le contour entre deux sommets insère un
+  nouveau sommet** à cet endroit, **Échap annule** (les poignées disparaissent
+  et la géométrie d'origine est restaurée). La géométrie est écrite dans
   la base (journalisée) après enregistrement du panneau.
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
@@ -247,15 +255,21 @@ report = batch_import.import_by_types(
   automatique capte tous les fichiers qui se rapportent à l'un de ces noms,
   avec priorité sur les noms de zones (l'historique « noms matching »
   déclarés sur des mesures individuelles reste honoré).
-- **Fenêtre « Zone d'analyse »** : propriétés de la zone et liste de ses
-  mesures (type · statut · fichier, point, état du fichier) ; clic pour
-  sélectionner une mesure, double-clic pour l'ouvrir dans le lecteur de
-  spectre, bouton « Ajouter une mesure… ». La case « données brutes »
-  (en face de « Mesures de la zone ») fait apparaître les mesures brutes ;
-  décochée, seules les mesures traitées sont listées.
-- **Fenêtre « Mesure »** (sous « Zone d'analyse ») : les options de la mesure
-  sélectionnée uniquement — commentaire, nom du point, placer/déplacer le
-  point, retirer le point, suppression de la mesure.
+- **Fenêtre « Zone d'analyse »** : propriétés de la zone en haut
+  (identifiant, nom, groupe, sous-groupe, commentaire, noms alternatifs),
+  puis deux onglets — « Mesures de la zone » (liste type · statut · fichier,
+  point, état du fichier ; clic pour sélectionner une mesure, double-clic
+  pour l'ouvrir dans le lecteur de spectre, bouton « Ajouter une mesure… »
+  puis, juste en dessous, « Supprimer la mesure sélectionnée… » ;
+  la case « données brutes » en fait apparaître les mesures brutes, décochée
+  seules les traitées) et « Images de la zone ».
+- **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
+  mesure reste en haut, commun aux deux onglets — « Point d'analyse »
+  (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
+  retirer le point ; activé automatiquement dès
+  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
+  « Images de la mesure » ; le bouton « Enregistrer la mesure » reste tout en
+  bas, sous les deux onglets, et valide d'un coup commentaire, point et λ.
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points
@@ -274,6 +288,51 @@ report = batch_import.import_by_types(
   message d'erreur lisible si le fichier est introuvable (relocalisation
   nécessaire). La lecture ne modifie jamais le fichier.
 
+## Images attachées (zones et mesures)
+
+Chaque zone et chaque mesure peut porter plusieurs images libres avec un
+**libellé libre** (MEB, zoom, détail, carte XRF…) : en fluorescence X, par
+exemple, une image capturée par l'appareil accompagne chaque mesure.
+
+- **Attachement** : bloc « Images de la zone » (fenêtre « Zone d'analyse »)
+  et bloc « Images de la mesure » (fenêtre « Mesure ») ; bouton
+  « Ajouter des images… » (sélection multiple), le libellé tapé est appliqué
+  aux images ajoutées puis modifiable par image (« Appliquer le libellé »).
+- **Fichiers référencés, jamais copiés ni modifiés** : chaque image est une
+  référence robuste (chemin relatif + ancre + SHA-256), comme les fichiers de
+  données ; « Retirer » détache l'image de la base sans jamais supprimer le
+  fichier du disque.
+- **Visionneuse** : double-clic ou « Voir… » ouvre une fenêtre indépendante
+  zoom/pan (molette = zoom, glisser = déplacer) avec navigation entre les
+  images (◀ Précédente / Suivante ▶), rotation de l'affichage par pas de 90°
+  (« Rotation gauche/droite » — l'image suit la taille de la fenêtre, jamais
+  le fichier modifié), libellé, notes et état du fichier, et
+  un bouton « Ouvrir le fichier original » (visualiseur du système).
+- **Import par type** : les images présentes dans les dossiers déclarés dans
+  « Importer les données par type… » sont attachées automatiquement à la zone
+  dont le nom (ou un nom alternatif) fait partie du nom de l'image ; déjà
+  attachées (SHA-256) non re-attachées, sans zone correspondante → à associer
+  manuellement.
+- **Relocalisation** : les images suivent la même mécanique que les données —
+  fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256. Le
+  dossier supplémentaire indiqué pendant une relocalisation est **mémorisé**
+  dans le panneau : toutes les lectures suivantes (spectres, photos, images,
+  racines de données) y cherchent aussi, y compris après un redémarrage.
+  À la
+  fin de la relocalisation, la photo, les zones et les points sont rechargés
+  à l'écran et les nouveaux emplacements sont **enregistrés d'office** dans
+  le panneau (plus besoin de refaire la relocalisation à chaque session).
+  Le
+  rapport est explicite, fichier par fichier : « déplacés et retrouvés »
+  (avec le chemin où chacun a été retrouvé), « restés à leur place »,
+  « modifiés depuis l'enrôlement » (SHA-256 différent, non ré-attachés) et
+  « introuvables » (description : mesure/image/photo de la zone concernée) ;
+  fichier
+  modifié → signalé (⚠) sans être réattaché silencieusement.
+- **Base** : le schéma passe en version 2 (champ `images` sur les zones et
+  les mesures, identifiants `i-…`) ; les panneaux de la version 1 se
+  chargent sans modification.
+
 ## Profils utilisateur
 
 Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
@@ -281,6 +340,17 @@ Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
 première ligne, tokens de nom de fichier et sonde de colonnes ; encodage,
 séparateur, décimales, entêtes, métadonnées, grandeurs/unités et
 représentation déclarés sans toucher au code.
+
+### Quand un profil change, les mesures suivent
+
+L'affichage relit toujours les fichiers avec le profil **courant** : toute
+modification d'un profil (grandeurs, unités, statut brut/traité…) est donc
+effectivement appliquée aux courbes affichées, même pour les mesures déjà
+enrôlées. À l'ouverture d'un panneau, les instantanés stockés dans la base
+JSON (`status`, `quantities`) sont également remis en accord avec les
+déclarations actuelles des profils (aucun fichier scientifique n'est lu ou
+modifié à cette occasion ; l'adaptation est tracée dans le journal du
+panneau et signalée par la barre de statut).
 
 ## Licences
 

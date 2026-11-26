@@ -108,6 +108,8 @@ class ImportTypesDialog(QDialog):
         outer.addWidget(QLabel(
             "Déclarez le ou les dossiers de chaque type de données ; seule la mesure "
             "dont le nom de fichier correspond à une zone est importée. "
+            "Les images présentes dans les dossiers sont attachées à la zone "
+            "dont le nom (ou un nom alternatif) fait partie du nom de l'image. "
             "Un type sans dossier est passé. La ligne « OAS brut » couvre "
             "TVIS et TNIR (même dossier)."
         ))

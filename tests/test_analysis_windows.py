@@ -219,9 +219,9 @@ def test_oas_default_modes_and_buttons(app):
     options = window.options()
     assert options["x_mode"] == "nm"
     assert options["y_mode"] == "absorbance"
-    assert options["rainbow"] is False
-    window.rainbow_checkbox.setChecked(True)
-    assert window.options()["rainbow"] is True
+    assert options["rainbow"] is True  # absorbed colours by default in OAS
+    window.rainbow_checkbox.setChecked(False)
+    assert window.options()["rainbow"] is False
     window._mode_buttons["x_mode"].buttons["cm^-1"].click()
     assert window.options()["x_mode"] == "cm^-1"
     window._mode_buttons["y_mode"].buttons["transmittance"].click()
@@ -254,6 +254,33 @@ def test_oas_buttons_disabled_when_capability_lost(app):
     })
     assert cm_button.isEnabled()
     assert trans.isEnabled()
+
+
+def test_oas_y_toggle_survives_raw_counts_series(app):
+    """Regression: a raw-counts OAS series in the payload must not grey
+    out the absorbance/transmittance toggle (capabilities are the union
+    of the loaded series, not their intersection)."""
+    window = OasAnalysisWindow()
+    window.set_payload({
+        "series": [
+            {
+                "ok": True,
+                "options": {
+                    "axes": ["nm", "cm^-1", "eV"],
+                    "y_modes": ["absorbance", "transmittance"],
+                    "channels": None,
+                },
+            },
+            {
+                "ok": True,
+                "options": {"axes": ["nm"], "y_modes": ["counts"],
+                            "channels": None},
+            },
+        ]
+    })
+    absorbance = window._mode_buttons["y_mode"].buttons["absorbance"]
+    transmittance = window._mode_buttons["y_mode"].buttons["transmittance"]
+    assert absorbance.isEnabled() and transmittance.isEnabled()
 
 
 def test_xrf_canal_only_with_calibration(app):

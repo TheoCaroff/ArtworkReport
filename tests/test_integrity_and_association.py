@@ -68,6 +68,41 @@ def test_full_cycle_then_directory_renamed(project):
     assert "XRF_2026" in measurement.source_file.relative
 
 
+def test_relocation_report_details_are_explicit(project):
+    """The report carries one explicit entry per file: description, state,
+    path, and whether the file actually moved."""
+    panel, zone, measurement = _build_project_with_measurement(project)
+
+    # untouched file: resolved, still at its recorded location
+    report = file_integrity.relocation_report(panel, project, [project])
+    detail = next(
+        d for d in report["details"] if d["owner"] == f"measurement:{measurement.id}"
+    )
+    assert detail["state"] == "resolved"
+    assert detail["relocated"] is False
+    assert detail["filename"] == measurement.source_file.filename
+    assert "mesure" in detail["description"]
+    assert "Bleu" in detail["description"]
+
+    # after the anchored directory is renamed, the entry reports the move
+    shutil.move(project / "science" / "XRF", project / "science" / "XRF_2026")
+    report = file_integrity.relocation_report(panel, project, [project])
+    detail = next(
+        d for d in report["details"] if d["owner"] == f"measurement:{measurement.id}"
+    )
+    assert detail["relocated"] is True
+    assert "XRF_2026" in detail["path"]
+
+    # a tampered file is reported as changed, never silently re-attached
+    target = project / "science" / "XRF_2026" / "CDV_Bleu_A-xrf.mca"
+    target.write_text("# tampered\r\n1\r\n2\r\n3\r\n", encoding="utf-8")
+    report = file_integrity.relocation_report(panel, project, [project])
+    detail = next(
+        d for d in report["details"] if d["owner"] == f"measurement:{measurement.id}"
+    )
+    assert detail["state"] == "changed"
+
+
 def test_directory_moved_to_external_location(tmp_path, project):
     panel, zone, measurement = _build_project_with_measurement(project)
     external = tmp_path / "exterieur"

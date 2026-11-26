@@ -163,6 +163,77 @@ def test_zone_resize_updates_coordinates(app, sample_project):
     assert window.panel.zones[0].coordinates["y"][0] == 15
 
 
+def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_project):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Edit")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    panel_service.add_zone(
+        window.panel, "Edit_Bleu_A", "Bleu",
+        coordinates={"x": [10, 50, 50, 10], "y": [10, 10, 40, 40]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    zone_id = window.panel.zones[0].id
+    viewer = window.viewer
+
+    assert viewer.enter_edit_mode(zone_id) is True
+    assert len(viewer._handles) == 4
+
+    # click on the outline between two vertices inserts a new vertex there
+    # (while the top edge (10,10)-(50,10) still exists)
+    assert viewer._insert_vertex_on_edge(QPointF(30, 10)) is True
+    polygon = viewer._edit_polygon()
+    assert len(polygon) == 5
+    assert any(abs(p.x() - 30) < 1e-6 and abs(p.y() - 10) < 1e-6 for p in polygon)
+    assert len(viewer._handles) == 5
+
+    # a click far from the outline inserts nothing
+    assert viewer._insert_vertex_on_edge(QPointF(300, 300)) is False
+
+    # a left drag completion emits the new geometry, a left press+release
+    # without movement changes nothing (no signal, no journal entry)
+    received = []
+    viewer.zone_resized.connect(lambda *args: received.append(args))
+    viewer._drag_index = 1
+    viewer._drag_moved = False
+    viewer._complete_drag(False)
+    assert received == []
+    assert viewer._drag_index is None
+    viewer._drag_index = 1
+    viewer._complete_drag(True)
+    assert len(received) == 1
+    assert viewer._delete_vertex(1) is True
+    polygon = viewer._edit_polygon()
+    assert len(polygon) == 4
+    assert len(viewer._handles) == 4
+
+    # Escape cancels: original geometry restored and handles disappear
+    event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    viewer.keyPressEvent(event)
+    assert viewer.is_editing() is False
+    assert viewer._handles == []
+    restored = viewer._zone_items[zone_id].polygon()
+    assert [(round(restored[0].x()), round(restored[0].y())),
+            (round(restored[1].x()), round(restored[1].y())),
+            (round(restored[2].x()), round(restored[2].y())),
+            (round(restored[3].x()), round(restored[3].y()))] == [
+        (10, 10), (50, 10), (50, 40), (10, 40)
+    ]
+    coordinates = window.panel.zones[0].coordinates
+    # nothing NEW is saved on Escape: the model still holds exactly what
+    # the completed drag emitted earlier (5 vertices), no further change
+    assert coordinates["x"] == [10.0, 30.0, 50.0, 50.0, 10.0]
+    assert coordinates["y"] == [10.0, 10.0, 10.0, 40.0, 40.0]
+    window.close()
+
+
 def test_measurement_notes_and_zone_alternate_names(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
@@ -296,11 +367,17 @@ def test_delete_measurement_from_zone_panel(app, sample_project):
     window.zone_panel.set_zone(zone)
     window.measures_panel.set_zone(zone)
 
+    # Delete button lives in the "Mesures de la zone" tab, under
+    # "Ajouter une mesure…"; enabled only with a measurement selected.
+    assert not window.zone_panel.delete_measurement_button.isEnabled()
+    window.zone_panel.measurements_list.setCurrentRow(0)
+    assert window.zone_panel.delete_measurement_button.isEnabled()
+
     window.measures_panel._do_delete_measurement(first.id)
     assert window.panel.measurement(first.id) is None
     assert window.panel.measurement(second.id) is second
     assert window.measures_panel.selected_measurement_id() is None
-    assert not window.measures_panel.delete_measurement_button.isEnabled()
+    assert not window.zone_panel.delete_measurement_button.isEnabled()
     assert window.measures_panel.current_zone_id() == zone.id
     assert any(
         "removed from zone" in entry["action"] for entry in window.panel.audit_log
@@ -438,6 +515,90 @@ def _panel_with_zone_and_measurement(window, panel_dir, photo, tag):
     window.zone_panel.set_zone(zone)
     window.measures_panel.set_zone(zone)
     return zone, measurement
+
+
+def test_excitation_field_only_visible_for_raman(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Exc")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
+    panel_service.add_photo(window.panel, photo, panel_dir)
+    zone = panel_service.add_zone(window.panel, "Exc_Bleu_A", "Bleu")
+    sci = panel_dir / "science"
+    sci.mkdir()
+    (sci / "Exc_Bleu_A-xrf.mca").write_text(
+        "# Exc_Bleu_A-xrf\r\n# MCA Channels: 4\r\n#\r\n1\r\n2\r\n3\r\n4\r\n",
+        encoding="utf-8",
+    )
+    (sci / "Exc_Bleu_A_FE_300mW.txt").write_text(
+        "\n".join(f"{100.0 + i * 0.25:.4f}\t{3000 - i * 5}" for i in range(20)) + "\n",
+        encoding="utf-8", newline="",
+    )
+    xrf = panel_service.add_measurement(
+        window.panel, sci / "Exc_Bleu_A-xrf.mca", zone.id,
+        window.factory, panel_dir,
+    )
+    raman = panel_service.add_measurement(
+        window.panel, sci / "Exc_Bleu_A_FE_300mW.txt", zone.id,
+        window.factory, panel_dir,
+    )
+    window.measures_panel.set_zone(zone)
+
+    window.measures_panel.select_measurement(raman.id)
+    panel = window.measures_panel
+    assert panel.excitation_edit.isVisibleTo(panel)
+    assert panel.excitation_label.isVisibleTo(panel)
+    assert panel.excitation_edit.isEnabled()
+    assert float(panel.excitation_edit.text()) == 532.0
+
+    window.measures_panel.select_measurement(xrf.id)
+    assert not panel.excitation_edit.isVisibleTo(panel)
+    assert not panel.excitation_label.isVisibleTo(panel)
+    assert not panel.excitation_edit.isEnabled()
+
+    window.measures_panel.select_measurement(None)
+    assert not panel.excitation_edit.isVisibleTo(panel)
+    window.close()
+
+
+def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Tab")
+    zone_panel = window.zone_panel
+    measures_panel = window.measures_panel
+
+    assert zone_panel.tabs.count() == 2
+    assert zone_panel.tabs.tabText(0) == "Mesures de la zone"
+    assert zone_panel.tabs.tabText(1) == "Images de la zone"
+    assert measures_panel.tabs.count() == 2
+    assert measures_panel.tabs.tabText(0) == "Point d'analyse"
+    assert measures_panel.tabs.tabText(1) == "Images de la mesure"
+    # the comment section sits above the tabs and the save button below
+    assert window.measures_panel.layout().indexOf(window.measures_panel.tabs) < \
+        window.measures_panel.layout().indexOf(window.measures_panel.measurement_note_button)
+
+    zone_panel.show_images_tab()
+    assert zone_panel.tabs.currentIndex() == 1
+    zone_panel.show_measurements_tab()
+    assert zone_panel.tabs.currentIndex() == 0
+
+    # auto-activation: selecting the measurement in the zone list brings
+    # the "Point d'analyse" tab forward
+    measures_panel.show_images_tab()
+    assert measures_panel.tabs.currentIndex() == 1
+    zone_panel.measurements_list.setCurrentRow(0)
+    assert zone_panel.selected_measurement_id() == measurement.id
+    assert measures_panel.tabs.currentIndex() == 0
+
+    # the same happens after a manual detour via clearing the selection
+    measures_panel.show_images_tab()
+    zone_panel.measurements_list.clearSelection()
+    zone_panel.measurements_list.setCurrentRow(0)
+    assert measures_panel.tabs.currentIndex() == 0
+    window.close()
 
 
 def test_measurement_point_placement_and_tree(app, sample_project):

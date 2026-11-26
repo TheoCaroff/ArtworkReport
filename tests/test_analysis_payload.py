@@ -44,7 +44,7 @@ def raman_panel(tmp_path, sample_dir):
 
 @pytest.fixture()
 def oas_panel(tmp_path, sample_dir):
-    """Panel with raw TVIS (counts), raw TNIR (%T) and a processed joint."""
+    """Panel with raw TVIS (%T), raw TNIR (%T) and a processed joint."""
     project = tmp_path / "oas-projet"
     project.mkdir()
     data = project / "oas"
@@ -130,14 +130,16 @@ def test_oas_capabilities_convertible_transmittance(oas_panel):
     assert joint["options"]["y_modes"] == ["absorbance", "transmittance"]
 
 
-def test_oas_raw_counts_are_not_convertible(oas_panel):
+def test_oas_raw_transmittance_is_convertible(oas_panel):
     panel, project = oas_panel
     data = payload_module.build_analysis_payload(panel, panel.measurements, project, "oas")
     by_file = {s["filename"]: s for s in data["series"]}
     tvis = by_file["Cluny_233_Blanc_A_TVIS__0__06.txt"]
     assert tvis["status"] == "raw"
-    # raw counts on the ordinates: absorbance/transmittance makes no sense
-    assert tvis["options"]["y_modes"] == [tvis["y"]["unit"] or "intensity"]
+    # raw TVIS ordinates are %T like the TNIR ones: absorbance conversion
+    # is meaningful and must be offered (user-confirmed file convention)
+    assert tvis["y"]["unit"] == "%T"
+    assert tvis["options"]["y_modes"] == ["absorbance", "transmittance"]
 
 
 def test_xrf_calibration_exposes_channels(project):

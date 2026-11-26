@@ -63,7 +63,9 @@ def test_import_by_types_skips_types_without_directory(zones_panel, project):
     assert measurement.zone_id == panel.zones[0].id
 
 
-def test_import_by_types_needs_manual_when_no_zone_matches(zones_panel, tmp_path, project):
+def test_import_by_types_ignores_file_when_no_zone_matches(zones_panel, tmp_path, project):
+    # simplified report rule: a recognized file whose name matches no zone
+    # is silently ignored (not a name conflict, nothing to fix manually)
     panel, panel_dir = zones_panel
     factory = ReaderFactory()
     xrf_dir = _type_dir(tmp_path, "XRF", project / "science" / "XRF")
@@ -74,8 +76,10 @@ def test_import_by_types_needs_manual_when_no_zone_matches(zones_panel, tmp_path
     (xrf_dir / "CDV_Bleu_A-xrf.mca").replace(xrf_dir / "CDV_Inconnu_A-xrf.mca")
     panel.measurements.clear()
     report = batch_import.import_by_types(panel, panel_dir, factory, {"xrf_raw_20kev": xrf_dir})
-    assert report["xrf_raw_20kev"]["imported"] == []
-    assert report["xrf_raw_20kev"]["needs_manual"]
+    entry = report["xrf_raw_20kev"]
+    assert entry["imported"] == []
+    assert entry["needs_manual"] == []
+    assert entry["unmatched"] == ["CDV_Inconnu_A-xrf.mca"]
 
 
 def test_import_by_types_uses_declared_matching_names(

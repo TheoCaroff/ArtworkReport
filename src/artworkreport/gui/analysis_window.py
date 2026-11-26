@@ -216,6 +216,10 @@ class AnalysisWindowBase(QDockWidget):
     def _on_raw_toggled(self, checked: bool) -> None:
         self.raw_button.setText("Données brutes" if checked else "Données traitées")
         self.set_options(show_raw=bool(checked))
+        # Rebuild the payload too: the mode switch must reflect every
+        # measurement attached since the window was fed, in both senses
+        # (raw data added -> raw mode shows it, and back).
+        self.refresh_requested.emit(self.analysis_key)
 
     def _on_rainbow_toggled(self, checked: bool) -> None:
         self.set_options(rainbow=bool(checked))
@@ -261,24 +265,27 @@ class AnalysisWindowBase(QDockWidget):
     def refresh_capabilities(self) -> None:
         """Enable the mode buttons offered by the series actually loaded.
 
-        The usable modes keep the payload order (first item = default) so
-        a fallback lands on a sensible axis.
+        Modes are the UNION of what the loaded series offer (payload
+        order, deduplicated): one raw-counts series must not grey out a
+        conversion the other loaded series support — the JS engine simply
+        falls back to the native ordinate for the series that cannot
+        convert. The union also keeps the buttons stable across the
+        raw/processed toggle, which only changes what JS displays.
         """
-        axes: list[str] | None = None
-        y_modes: list[str] | None = None
+        axes: list[str] = []
+        y_modes: list[str] = []
         for series in (self._payload or {}).get("series", []):
             if not series.get("ok"):
                 continue
             opts = series.get("options", {})
-            s_axes = list(opts.get("axes") or [])
-            s_y = list(opts.get("y_modes") or [])
-            if axes is None:
-                axes, y_modes = s_axes, s_y
-            else:
-                axes = [m for m in axes if m in s_axes]
-                y_modes = [m for m in y_modes if m in s_y]
-        self._usable_axes = axes or []
-        self._usable_y_modes = y_modes or []
+            for mode in opts.get("axes") or []:
+                if mode not in axes:
+                    axes.append(mode)
+            for mode in opts.get("y_modes") or []:
+                if mode not in y_modes:
+                    y_modes.append(mode)
+        self._usable_axes = axes
+        self._usable_y_modes = y_modes
         # Fall back to the first offered axis when the current one is gone.
         current = self._options.get("x_mode")
         if self._usable_axes and current not in self._usable_axes:
@@ -312,8 +319,11 @@ class AnalysisWindowBase(QDockWidget):
             # The Chromium context is heavy: create the view after the
             # window is actually shown.
             QTimer.singleShot(0, self._ensure_view)
-        if self._payload is None or not self._has_data_payload():
-            self.refresh_requested.emit(self.analysis_key)
+        # Always re-request a payload when the window becomes visible:
+        # measurements may have been attached, imported or removed while
+        # the window was hidden (a stale payload would show nothing in
+        # the mode whose data arrived later).
+        self.refresh_requested.emit(self.analysis_key)
 
     def _ensure_view(self) -> None:
         if not WEBENGINE_AVAILABLE or self._view is not None:
@@ -540,7 +550,7 @@ class OasAnalysisWindow(AnalysisWindowBase):
         "legend": True,
         "normalize": "none",
         "norm_bounds": None,
-        "rainbow": False,
+        "rainbow": True,  # absorbed colours enabled by default in OAS
     }
 
     def __init__(self, parent=None):
@@ -576,9 +586,10 @@ class OasAnalysisWindow(AnalysisWindowBase):
         ev.clicked.connect(lambda: self._on_x_mode_chosen("eV"))
         self._add_mode_buttons("x_mode", {"nm": nm, "cm^-1": cm, "eV": ev})
 
-        # Rainbow of absorbed colours, pinned to the top of the figure.
+        # Rainbow of absorbed colours, pinned to the top of the figure
+        # (checked by default in the OAS window).
         self.rainbow_checkbox = QCheckBox("Couleurs absorbées (arc-en-ciel)")
-        self.rainbow_checkbox.setChecked(False)
+        self.rainbow_checkbox.setChecked(True)
         self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
         layout.addWidget(self.rainbow_checkbox)
 

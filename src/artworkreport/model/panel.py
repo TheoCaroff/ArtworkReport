@@ -1,4 +1,8 @@
-"""Data model of a panel (v1, ``schema_version = 1``).
+"""Data model of a panel (v2, ``schema_version = 2``).
+
+v2 adds attached images (``ImageRef``) to zones and measurements. v1
+panels load unchanged: the images list simply defaults to an empty one
+and is written back on the next save.
 
 English keys are used everywhere in the stored JSON; free text (names,
 comments) stays in the user's language. Identifiers are permanent,
@@ -14,7 +18,7 @@ from artworkreport.errors import RepositoryError
 from artworkreport.ids import new_id
 from artworkreport.model.file_ref import FileRef
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _normalize_instrument_roots(raw: Any) -> dict[str, list[str]]:
@@ -60,6 +64,60 @@ class Photo:
 
 
 @dataclasses.dataclass
+class ImageRef:
+    """Free picture attached to a zone or to a measurement (detail photo,
+    micrograph, image captured by the instrument at measurement time...).
+
+    The file is referenced in place -- never copied -- like any scientific
+    file: the ``FileRef`` (relative path + anchor + SHA-256) carries the
+    integrity and the relocation. ``label`` is a free short role/name
+    ("MEB", "zoom x50", "IVC"...), ``notes`` a free text.
+    """
+
+    id: str
+    file: FileRef
+    label: str = ""
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = new_id("i")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "file": self.file.to_dict(),
+            "label": self.label,
+            "notes": self.notes,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ImageRef":
+        data = dict(data or {})
+        file_data = data.get("file")
+        if not isinstance(file_data, dict) or not file_data:
+            # hand-edited JSON without a usable file reference: keep the
+            # ImageRef loadable (it will show as missing until relocated).
+            file_data = {"relative": "", "filename": "", "sha256": ""}
+        return cls(
+            id=data.get("id", ""),
+            file=FileRef.from_dict(file_data),
+            label=str(data.get("label", "") or "").strip(),
+            notes=str(data.get("notes", "") or "").strip(),
+        )
+
+
+def _normalize_images(raw: Any) -> list[ImageRef]:
+    """Stored form is a list of image objects; anything else is ignored
+    (v1 panels and legacy files simply carry no images)."""
+    result: list[ImageRef] = []
+    for item in raw or []:
+        if isinstance(item, dict):
+            result.append(ImageRef.from_dict(item))
+    return result
+
+
+@dataclasses.dataclass
 class Zone:
     id: str
     name: str
@@ -74,6 +132,8 @@ class Zone:
     alternate_names: list[str] = dataclasses.field(default_factory=list)
     # alternative names of the zone used by the automatic association
     custom_variables: dict[str, Any] = dataclasses.field(default_factory=dict)
+    images: list[ImageRef] = dataclasses.field(default_factory=list)
+    # attached pictures (details, micrographs...), referenced in place
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -87,6 +147,7 @@ class Zone:
         known = {f.name for f in dataclasses.fields(cls)}
         zone = cls(**{k: v for k, v in data.items() if k in known})
         zone.alternate_names = [str(n).strip() for n in zone.alternate_names or [] if str(n).strip()]
+        zone.images = _normalize_images(zone.images)
         return zone
 
 
@@ -109,6 +170,8 @@ class Measurement:
     point: dict[str, float] | None = None  # {"x", "y"} in image pixels
     visible: bool = True  # individual display of the localization point
     excitation_nm: float = 532.0  # Raman laser wavelength (Raman measurements only)
+    images: list[ImageRef] = dataclasses.field(default_factory=list)
+    # attached pictures, e.g. captured by the instrument at the measurement
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -131,6 +194,7 @@ class Measurement:
             "point": dict(self.point) if self.point is not None else None,
             "visible": self.visible,
             "excitation_nm": float(self.excitation_nm),
+            "images": [image.to_dict() for image in self.images],
         }
 
     @classmethod
@@ -153,6 +217,7 @@ class Measurement:
             point=cls._normalize_point(data.get("point")),
             visible=bool(data.get("visible", True)),
             excitation_nm=_normalize_excitation(data.get("excitation_nm")),
+            images=_normalize_images(data.get("images")),
         )
 
     @staticmethod
@@ -226,6 +291,9 @@ class Panel:
     data_roots: list[DataRoot] = dataclasses.field(default_factory=list)
     instrument_roots: dict[str, list[str]] = dataclasses.field(default_factory=dict)
     read_profiles: dict[str, str] = dataclasses.field(default_factory=dict)
+    search_dirs: list[str] = dataclasses.field(default_factory=list)
+    # directories to remember for file resolution, filled by the
+    # relocation tool ("search also here"): panel dir + these paths
     audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -259,15 +327,17 @@ class Panel:
                 key: list(root_ids) for key, root_ids in self.instrument_roots.items()
             },
             "read_profiles": dict(self.read_profiles),
+            "search_dirs": list(self.search_dirs),
             "audit_log": list(self.audit_log),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Panel":
         version = data.get("schema_version")
-        if version is not None and int(version) != SCHEMA_VERSION:
+        if version is not None and int(version) > SCHEMA_VERSION:
             raise RepositoryError(
-                f"Unsupported schema version {version!r} (expected {SCHEMA_VERSION})"
+                f"Unsupported schema version {version!r} "
+                f"(supported: <= {SCHEMA_VERSION})"
             )
         meta = data.get("panel", {})
         return cls(
@@ -287,5 +357,6 @@ class Panel:
                 data.get("instrument_roots", {})
             ),
             read_profiles=data.get("read_profiles", {}),
+            search_dirs=[str(x) for x in data.get("search_dirs", [])],
             audit_log=list(data.get("audit_log", [])),
         )

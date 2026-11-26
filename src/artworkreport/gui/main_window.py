@@ -94,12 +94,31 @@ class MainWindow(QMainWindow):
         self.zone_panel.measurement_added.connect(self.on_measurement_added)
         self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.measures_panel.measurement_removed.connect(self.on_measurement_removed)
+        # Deletion of a measurement is requested from the analysis window
+        # (under "Ajouter une mesure…") but executed by the measure panel.
+        self.zone_panel.delete_measurement_requested.connect(
+            self.measures_panel.delete_selected_measurement
+        )
         self.measures_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
         self.measures_panel.place_point.connect(self.start_point_placement)
         self.measures_panel.measurement_changed.connect(self.on_measurement_changed)
         self.spectrum_windows: list = []
+        self.image_windows: list = []
+        # Attached-image viewer: opened from the zone panel or the
+        # measurement panel (double-click or «Voir…» on an image).
+        self.zone_panel.open_image.connect(
+            lambda image_id: self.open_image_viewer(
+                zone_id=self.zone_panel.current_zone_id(), image_id=image_id
+            )
+        )
+        self.measures_panel.open_image.connect(
+            lambda image_id: self.open_image_viewer(
+                measurement_id=self.measures_panel.selected_measurement_id(),
+                image_id=image_id,
+            )
+        )
         self.measures_dock = QDockWidget("Mesure", self)
         self.measures_dock.setObjectName("measuresDock")
         self.measures_dock.setWidget(self.measures_panel)
@@ -252,6 +271,17 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Ouverture impossible", str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
+        # Fresh state for this session: the per-directory filename indexes
+        # used by file resolution are rebuilt lazily (a earlier session's
+        # cache must never survive a reload — files may have moved).
+        file_integrity.clear_scan_cache()
+        # Profile files may have changed since the last session: re-apply
+        # their declarations to the stored measurements (status, quantities).
+        try:
+            adapted = panel_service.refresh_measurement_profiles(self.panel, self.factory)
+        except Exception as error:
+            adapted = 0
+            self.statusBar().showMessage(f"Adaptation aux profils impossible : {error}")
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -266,6 +296,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Panneau « {self.panel.name} » — {len(self.panel.zones)} zones, "
             f"{len(self.panel.measurements)} mesures"
+            + (f" — {adapted} mesure(s) adaptée(s) aux profils récents" if adapted else "")
         )
 
     def save_panel(self) -> None:
@@ -308,7 +339,9 @@ class MainWindow(QMainWindow):
 
     def _load_photo_display(self, photo: Photo) -> None:
         path, state = file_integrity.resolve_ref(
-            photo.file, self.panel_dir or ".", [], self.panel.data_roots if self.panel else []
+            photo.file, self.panel_dir or ".",
+            file_integrity.resolve_search_dirs(self.panel, self.panel_dir or "."),
+            self.panel.data_roots if self.panel else [],
         )
         loaded = self.viewer.load_photo(path) if path is not None else False
         if loaded:
@@ -539,6 +572,79 @@ class MainWindow(QMainWindow):
         )
         self.spectrum_windows.append(window)
         window.show()
+
+    def open_image_viewer(
+        self, zone_id: str | None = None,
+        measurement_id: str | None = None, image_id: str | None = None,
+    ) -> None:
+        """Open the standalone zoom/pan viewer of a zone's or a
+        measurement's attached images (same conventions as the spectrum
+        viewer: not modal, WA_DeleteOnClose, anti-GC window list)."""
+        if self.panel is None:
+            return
+        if self.panel_dir is None:
+            QMessageBox.information(
+                self, "Panneau non enregistré",
+                "Enregistrez le panneau avant de consulter les images.",
+            )
+            return
+        if zone_id:
+            owner = self.panel.zone(zone_id)
+            if owner is None:
+                return
+            title = f"Images de la zone — {owner.name or zone_id}"
+        elif measurement_id:
+            owner = self.panel.measurement(measurement_id)
+            if owner is None:
+                return
+            title = (
+                f"Images de la mesure — {owner.type} · "
+                f"{owner.source_file.filename}"
+            )
+        else:
+            return
+        entries = self._image_entries(owner)
+        if not entries:
+            QMessageBox.information(
+                self, "Images attachées", "Aucune image attachée à consulter."
+            )
+            return
+        from artworkreport.gui.image_viewer import ImageViewerWindow
+
+        start_index = next(
+            (
+                index for index, entry in enumerate(entries)
+                if entry["id"] == image_id
+            ),
+            0,
+        )
+        window = ImageViewerWindow(title, entries, self, start_index)
+        window.destroyed.connect(lambda: self.image_windows.remove(window))
+        self.image_windows.append(window)
+        window.show()
+
+    def _image_entries(self, owner) -> list[dict]:
+        """Resolve every ImageRef of a zone/measurement against the panel
+        directory (SHA-256 checked) for the image viewer window."""
+        if owner is None or self.panel is None or self.panel_dir is None:
+            return []
+        search_dirs = file_integrity.resolve_search_dirs(self.panel, self.panel_dir)
+        entries = []
+        for image in getattr(owner, "images", []) or []:
+            path, state = file_integrity.resolve_ref(
+                image.file, self.panel_dir, search_dirs, self.panel.data_roots
+            )
+            entries.append(
+                {
+                    "id": image.id,
+                    "path": str(path) if path is not None else None,
+                    "label": image.label,
+                    "notes": image.notes,
+                    "filename": image.file.filename,
+                    "state": state,
+                }
+            )
+        return entries
 
     # ---------- zone tree & properties ----------
 
@@ -788,32 +894,41 @@ class MainWindow(QMainWindow):
         summary = []
         for key, entry in report.items():
             if entry["skipped"]:
-                summary.append(f"• {entry['label']} : passé (aucun dossier)")
+                # no directory filled for this type: not shown at all
                 continue
-            line = f"• {entry['label']} : {len(entry['imported'])} importée(s)"
-            if entry["already_imported"]:
-                line += f", {len(entry['already_imported'])} déjà présente(s)"
+            line = f"• {entry['label']} : {len(entry['imported'])} mesure(s) importée(s)"
+            if entry.get("images_imported"):
+                line += f", {len(entry['images_imported'])} image(s) attachée(s)"
+            summary.append(line)
             if entry["needs_manual"]:
-                line += f", {len(entry['needs_manual'])} à associer manuellement :"
-                summary.append(line)
+                summary.append(
+                    f"      ⚠ {len(entry['needs_manual'])} nom(s) en conflit :"
+                )
                 for item in entry["needs_manual"][:6]:
                     summary.append(f"      – {item['file']} ({item['reason']})")
                 if len(entry["needs_manual"]) > 6:
                     summary.append(f"      – … et {len(entry['needs_manual']) - 6} autres")
-            else:
-                summary.append(line)
             if entry["unrecognized"]:
                 summary.append(
-                    f"      ⚠ {len(entry['unrecognized'])} fichier(s) non reconnu(s) "
-                    f"par les profils : {', '.join(entry['unrecognized'][:3])}…"
+                    f"      ⚠ format non reconnu : "
+                    f"{', '.join(entry['unrecognized'][:3])}"
+                    + ("…" if len(entry["unrecognized"]) > 3 else "")
                 )
         QMessageBox.information(
             self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
         )
+        # Newly imported measurements must reach the analysis windows.
+        self.refresh_zone_tree()
+        self.schedule_analysis_refresh()
         self.zone_panel.refresh_measurements()
+        self.zone_panel.images_block.refresh_images()
+        self.measures_panel.images_block.refresh_images()
         self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
 
     def on_measurement_added(self, measurement_id: str) -> None:
+        self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
 
     def on_measurement_removed(self, measurement_id: str) -> None:
@@ -888,14 +1003,104 @@ class MainWindow(QMainWindow):
         if extra:
             search.append(extra)
         report = file_integrity.relocation_report(self.panel, self.panel_dir or ".", search)
+        # Remember the aux directory the user pointed out: every future
+        # file resolution (spectra, photos, images, data roots) searches
+        # there too, at this session and in the next ones.
+        if extra:
+            panel_service.remember_search_dir(self.panel, extra)
         self.zone_panel.refresh_measurements()
-        QMessageBox.information(
-            self, "Relocalisation",
-            f"Résolus : {len(report['resolved'])}\n"
-            f"À relocaliser : {len(report['needs_relocation'])}\n"
-            f"Modifiés (SHA-256 différent) : {len(report['changed'])}",
+        self.zone_panel.images_block.refresh_images()
+        self.measures_panel.images_block.refresh_images()
+        # Reload the photo/zones now that the files are found again: the
+        # recovered panel is immediately usable (zones drawn, points,
+        # analysis windows), not only listed.
+        main_photo = next(
+            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
+            self.panel.photos[0] if self.panel.photos else None,
         )
-        self.statusBar().showMessage(f"Relocalisation : {report}")
+        self.current_photo_id = main_photo.id if main_photo else None
+        if main_photo:
+            self._load_photo_display(main_photo)
+        self.refresh_zone_tree()
+        self.schedule_analysis_refresh()
+        # Persist the recovered paths right away: without saving, the next
+        # session would restart from the stale recorded locations and ask
+        # for a relocation again.
+        saved_note = ""
+        if self.panel_dir is not None:
+            try:
+                panel_repository.save(
+                    self.panel, self.panel_dir / f"{self.panel.name}.panel.json"
+                )
+                saved_note = "\n\nLes nouveaux emplacements ont été enregistrés."
+            except Exception as error:
+                saved_note = (
+                    "\n\n⚠ Enregistrement impossible : "
+                    f"{error}\nFaites Fichier → Enregistrer pour conserver "
+                    "les nouveaux emplacements."
+                )
+            self._update_title()
+        QMessageBox.information(
+            self, "Relocalisation", self._relocation_summary(report) + saved_note
+        )
+        self.statusBar().showMessage(
+            "Relocalisation : "
+            f"{len(report['resolved'])} fichiers résolus, "
+            f"{len(report['needs_relocation'])} introuvables, "
+            f"{len(report['changed'])} modifiés."
+        )
+
+    _MAX_REPORT_ITEMS = 8
+
+    @classmethod
+    def _report_lines(cls, details) -> list[str]:
+        """One explicit line per file, capped to keep the dialog readable."""
+        lines = []
+        for detail in details[: cls._MAX_REPORT_ITEMS]:
+            line = f"— {detail.get('description') or detail['owner']}"
+            if detail.get("path"):
+                line += f"\n        → {detail['path']}"
+            lines.append(line)
+        if len(details) > cls._MAX_REPORT_ITEMS:
+            lines.append(f"… et {len(details) - cls._MAX_REPORT_ITEMS} autre(s)")
+        return lines
+
+    @classmethod
+    def _relocation_summary(cls, report: dict) -> str:
+        """Explicit per-file report: what was found, where, and what can
+        still not be located."""
+        details = report.get("details", [])
+        moved = [d for d in details if d["state"] == "resolved" and d.get("relocated")]
+        inplace = [d for d in details if d["state"] == "resolved" and not d.get("relocated")]
+        missing = [d for d in details if d["state"] == "needs_relocation"]
+        changed = [d for d in details if d["state"] == "changed"]
+        parts = []
+        if moved:
+            parts.append(
+                f"✔ Déplacés et retrouvés ({len(moved)}) :\n"
+                + "\n".join(cls._report_lines(moved))
+            )
+        if inplace:
+            parts.append(
+                f"✔ Restés à leur place ({len(inplace)}) :\n"
+                + "\n".join(cls._report_lines(inplace))
+            )
+        if changed:
+            parts.append(
+                f"⚠ Modifiés depuis l'enrôlement ({len(changed)}) — non "
+                "ré-attachés, le contenu ne correspond plus à l'empreinte "
+                "SHA-256 :\n"
+                + "\n".join(cls._report_lines(changed))
+            )
+        if missing:
+            parts.append(
+                f"✖ Introuvables ({len(missing)}) — relancez la relocalisation "
+                "en indiquant le dossier de destination du déplacement :\n"
+                + "\n".join(cls._report_lines(missing))
+            )
+        if not parts:
+            return "Aucun fichier référencé dans ce panneau."
+        return "\n\n".join(parts)
 
 
 def main() -> int:

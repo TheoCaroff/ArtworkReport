@@ -16,10 +16,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from artworkreport.gui.image_block import AttachedImagesBlock
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import panel_service
 
@@ -29,6 +31,7 @@ class MeasurementPanel(QWidget):
     place_point = Signal(str)          # measurement id: start (re)placement
     measurement_removed = Signal(str)  # measurement id
     measurement_changed = Signal(str)  # measurement id after any edit
+    open_image = Signal(str)           # image id ("" = viewer at first image)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -50,6 +53,7 @@ class MeasurementPanel(QWidget):
         self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
         layout.addWidget(self.no_measurement_hint)
 
+        # Comment stays above the tabs: common to the point and the images
         self.measurement_note_label = QLabel("Commentaire de la mesure")
         layout.addWidget(self.measurement_note_label)
         self.measurement_notes_edit = QPlainTextEdit()
@@ -58,19 +62,17 @@ class MeasurementPanel(QWidget):
         layout.addWidget(self.measurement_notes_edit)
 
         self.measurement_name_label = QLabel("Nom du point (localisation de la mesure)")
-        layout.addWidget(self.measurement_name_label)
         self.measurement_name_edit = QLineEdit()
         self.measurement_name_edit.setPlaceholderText("Ex. OAS_1, Raman_2")
         self.measurement_name_edit.setEnabled(False)
-        layout.addWidget(self.measurement_name_edit)
 
-        # Raman laser excitation wavelength (editable per measurement)
+        # Raman laser excitation wavelength (visible for Raman only)
         self.excitation_label = QLabel("λ d'excitation (nm, Raman)")
-        layout.addWidget(self.excitation_label)
+        self.excitation_label.setVisible(False)
         self.excitation_edit = QLineEdit()
         self.excitation_edit.setPlaceholderText("532")
         self.excitation_edit.setEnabled(False)
-        layout.addWidget(self.excitation_edit)
+        self.excitation_edit.setVisible(False)  # shown for Raman only
 
         point_buttons = QHBoxLayout()
         self.place_point_button = QPushButton("Placer le point sur la photo…")
@@ -79,7 +81,6 @@ class MeasurementPanel(QWidget):
         self.remove_point_button.setEnabled(False)
         point_buttons.addWidget(self.place_point_button)
         point_buttons.addWidget(self.remove_point_button)
-        layout.addLayout(point_buttons)
         self.place_point_button.clicked.connect(self._emit_place_point)
         self.remove_point_button.clicked.connect(self.remove_selected_point)
 
@@ -87,25 +88,65 @@ class MeasurementPanel(QWidget):
             "Enregistrer la mesure (commentaire, nom du point, λ)"
         )
         self.measurement_note_button.setEnabled(False)
-        layout.addWidget(self.measurement_note_button)
         self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
 
-        self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
-        self.delete_measurement_button.setEnabled(False)
-        layout.addWidget(self.delete_measurement_button)
-        self.delete_measurement_button.clicked.connect(self.delete_selected_measurement)
+        # Deletion lives in the "Mesures de la zone" tab of the analysis
+        # window, under "Ajouter une mesure…"; the logic stays here.
 
-        layout.addStretch(1)
+        # Attached pictures of the measurement (e.g. the image captured by
+        # the instrument alongside the data file), referenced in place. The
+        # in-block title is redundant with the tab label: hidden here but
+        # kept for the confirmation message of the removal.
+        self.images_block = AttachedImagesBlock(
+            "Images de la mesure", "measurement", "Images à attacher à la mesure",
+            show_title=False,
+        )
+        self.images_block.open_image.connect(self.open_image)
+        self.images_block.status_message.connect(self.status_message)
+
+        # Two tabs sharing the remaining height: point & comments, images.
+        point_page = QWidget()
+        point_layout = QVBoxLayout(point_page)
+        point_layout.setContentsMargins(0, 0, 0, 0)
+        point_layout.addWidget(self.measurement_name_label)
+        point_layout.addWidget(self.measurement_name_edit)
+        point_layout.addWidget(self.excitation_label)
+        point_layout.addWidget(self.excitation_edit)
+        point_layout.addLayout(point_buttons)
+        point_layout.addStretch(1)
+        images_page = QWidget()
+        images_layout = QVBoxLayout(images_page)
+        images_layout.setContentsMargins(0, 0, 0, 0)
+        images_layout.addWidget(self.images_block)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(point_page, "Point d'analyse")
+        self.tabs.addTab(images_page, "Images de la mesure")
+        layout.addWidget(self.tabs, 1)
+
+        # Save stays at the very bottom, below both tabs: it commits what
+        # was edited above (comment, point, λ)
+        layout.addWidget(self.measurement_note_button)
+
         self._refresh_title()
+
+    def show_point_tab(self) -> None:
+        """Auto-activation: the selection propagated here must be visible
+        even when the user was browsing the images tab."""
+        self.tabs.setCurrentIndex(0)
+
+    def show_images_tab(self) -> None:
+        self.tabs.setCurrentIndex(1)
 
     def setup(self, panel, panel_dir, factory: ReaderFactory) -> None:
         self._panel = panel
         self._panel_dir = pathlib.Path(panel_dir)
         self._factory = factory
+        self.images_block.configure(panel, panel_dir)
 
     def set_zone(self, zone) -> None:
         self._zone = zone
         self.select_measurement(None)
+        self.images_block.set_owner(None)
 
     def select_measurement(self, measurement_id: str | None) -> None:
         """Show the options of the given measurement (or clear them)."""
@@ -124,10 +165,12 @@ class MeasurementPanel(QWidget):
         self.measurement_note_button.setEnabled(True)
         self.measurement_name_edit.setText(measurement.name)
         self.measurement_name_edit.setEnabled(True)
-        # λ d'excitation : Raman only (532 nm default, editable per measure)
+        # λ d'excitation : shown only for Raman measurements (532 nm
+        # default, editable per measure); hidden for every other type.
         is_raman = (measurement.type or "").casefold().startswith("raman")
+        self.excitation_label.setVisible(is_raman)
+        self.excitation_edit.setVisible(is_raman)
         self.excitation_edit.setEnabled(is_raman)
-        self.excitation_label.setEnabled(is_raman)
         self.excitation_edit.setText(
             str(getattr(measurement, "excitation_nm", 532.0) or 532.0)
             if is_raman else ""
@@ -139,7 +182,11 @@ class MeasurementPanel(QWidget):
             else "Placer le point sur la photo…"
         )
         self.remove_point_button.setEnabled(measurement.point is not None)
-        self.delete_measurement_button.setEnabled(True)
+        self.images_block.set_owner(measurement)
+        # auto-activation: propagate the selection visibly — bring the
+        # "Point d'analyse" tab forward whenever a measurement gets
+        # selected (point click, list click, menu action)
+        self.show_point_tab()
         self._refresh_title()
 
     def selected_measurement_id(self) -> str | None:
@@ -149,6 +196,9 @@ class MeasurementPanel(QWidget):
         return self._zone.id if self._zone is not None else None
 
     def _reset_measurement_fields(self) -> None:
+        self.images_block.set_owner(None)
+        self.excitation_label.setVisible(False)
+        self.excitation_edit.setVisible(False)
         self.no_measurement_hint.show()
         self.measurement_notes_edit.clear()
         self.measurement_notes_edit.setEnabled(False)
@@ -161,7 +211,6 @@ class MeasurementPanel(QWidget):
         self.place_point_button.setEnabled(False)
         self.place_point_button.setText("Placer le point sur la photo…")
         self.remove_point_button.setEnabled(False)
-        self.delete_measurement_button.setEnabled(False)
         self._refresh_title()
 
     def _refresh_title(self) -> None:

@@ -19,10 +19,12 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from artworkreport.gui.image_block import AttachedImagesBlock
 from artworkreport.services import panel_service
 
 STATE_LABEL = {
@@ -39,6 +41,8 @@ class ZonePanel(QWidget):
     measurement_selected = Signal(str)  # measurement id picked in the list
     measurement_added = Signal(str)     # measurement id after creation
     open_measurement = Signal(str)      # measurement id (double-click -> viewer)
+    open_image = Signal(str)            # image id ("" = viewer at first image)
+    delete_measurement_requested = Signal()  # delete the selected measurement
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,29 +94,71 @@ class ZonePanel(QWidget):
         measurements_row.addWidget(self.measurements_label)
         measurements_row.addStretch(1)
         measurements_row.addWidget(self.show_raw_checkbox)
-        layout.addLayout(measurements_row)
+
         self.measurements_list = QListWidget()
         # Long file names in the captions must wrap inside the fixed-width
         # window instead of stretching the dock; ResizeMode.Adjust keeps
         # the wrapping up to date while the dock is resized.
         self.measurements_list.setWordWrap(True)
         self.measurements_list.setResizeMode(QListView.ResizeMode.Adjust)
-        layout.addWidget(self.measurements_list, 1)
         self.add_measurement_button = QPushButton("Ajouter une mesure…")
         self.add_measurement_button.setEnabled(False)
-        layout.addWidget(self.add_measurement_button)
+        # Deletion of the measurement selected in the list above, grouped
+        # with the creation button; the confirmation dialog stays in the
+        # measures window (delete_selected_measurement).
+        self.delete_measurement_button = QPushButton("Supprimer la mesure sélectionnée…")
+        self.delete_measurement_button.setEnabled(False)
+
+        # Attached pictures of the zone (MEB, detail shots, …), referenced
+        # in place: never copied, SHA-256 checked, relocation-aware. The
+        # in-block title is redundant with the tab label: hidden here but
+        # kept for the confirmation message of the removal.
+        self.images_block = AttachedImagesBlock(
+            "Images de la zone", "zone", "Images à attacher à la zone",
+            show_title=False,
+        )
+        self.images_block.open_image.connect(self.open_image)
+        self.images_block.status_message.connect(self.status_message)
+
+        # Two tabs sharing the remaining height: measurements and images.
+        measurements_page = QWidget()
+        measurements_layout = QVBoxLayout(measurements_page)
+        measurements_layout.setContentsMargins(0, 0, 0, 0)
+        measurements_layout.addLayout(measurements_row)
+        measurements_layout.addWidget(self.measurements_list, 1)
+        measurements_layout.addWidget(self.add_measurement_button)
+        measurements_layout.addWidget(self.delete_measurement_button)
+        images_page = QWidget()
+        images_layout = QVBoxLayout(images_page)
+        images_layout.setContentsMargins(0, 0, 0, 0)
+        images_layout.addWidget(self.images_block)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(measurements_page, "Mesures de la zone")
+        self.tabs.addTab(images_page, "Images de la zone")
+        layout.addWidget(self.tabs, 1)
 
         self.apply_button.clicked.connect(self.apply_changes)
         self.add_measurement_button.clicked.connect(self.add_measurement)
+        self.delete_measurement_button.clicked.connect(
+            self.delete_measurement_requested.emit
+        )
         self.show_raw_checkbox.toggled.connect(self.refresh_measurements)
         self.measurements_list.itemSelectionChanged.connect(self.on_measurement_selected)
         self.measurements_list.itemDoubleClicked.connect(self._on_measurement_double_clicked)
+
         self.set_zone(None)
+
+    def show_measurements_tab(self) -> None:
+        self.tabs.setCurrentIndex(0)
+
+    def show_images_tab(self) -> None:
+        self.tabs.setCurrentIndex(1)
 
     def setup(self, panel, panel_dir=None, factory=None) -> None:
         self._panel = panel
         self._panel_dir = pathlib.Path(panel_dir) if panel_dir is not None else None
         self._factory = factory
+        self.images_block.configure(panel, panel_dir)
 
     def set_zone(self, zone) -> None:
         self._zone = zone
@@ -130,6 +176,8 @@ class ZonePanel(QWidget):
             self.show_raw_checkbox.setEnabled(False)
             self.add_measurement_button.setEnabled(False)
             self._selected_measurement_id = None
+            self._update_delete_button()
+            self.images_block.set_owner(None)
             return
         self.id_label.setText(zone.id)
         self.name_edit.setText(zone.name)
@@ -142,6 +190,7 @@ class ZonePanel(QWidget):
         self.add_measurement_button.setEnabled(True)
         self._selected_measurement_id = None
         self.refresh_measurements()
+        self.images_block.set_owner(zone)
 
     def apply_changes(self) -> None:
         if self._zone is None or self._panel is None:
@@ -200,6 +249,7 @@ class ZonePanel(QWidget):
                 self.measurements_list.addItem(item)
         self.measurements_list.blockSignals(False)
         self._selected_measurement_id = None
+        self._update_delete_button()
         if previous is not None and self.panel_measurement(previous) is not None:
             self.select_measurement(previous)
 
@@ -211,6 +261,7 @@ class ZonePanel(QWidget):
     def on_measurement_selected(self) -> None:
         rows = self.measurements_list.selectedItems()
         self._selected_measurement_id = rows[0].data(Qt.UserRole) if rows else None
+        self._update_delete_button()
         if self._selected_measurement_id:
             self.measurement_selected.emit(self._selected_measurement_id)
 
@@ -222,6 +273,7 @@ class ZonePanel(QWidget):
     def select_measurement(self, measurement_id: str) -> None:
         """Highlight a measurement row from its id (point click, tree click)."""
         self._selected_measurement_id = measurement_id
+        self._update_delete_button()
         for row in range(self.measurements_list.count()):
             item = self.measurements_list.item(row)
             if item.data(Qt.UserRole) == measurement_id:
@@ -232,6 +284,12 @@ class ZonePanel(QWidget):
 
     def selected_measurement_id(self) -> str | None:
         return self._selected_measurement_id
+
+    def _update_delete_button(self) -> None:
+        """Deletion needs a zone AND a measurement selected in the list."""
+        self.delete_measurement_button.setEnabled(
+            self._zone is not None and self._selected_measurement_id is not None
+        )
 
     def add_measurement(self) -> None:
         if self._zone is None or self._panel is None or self._factory is None:
