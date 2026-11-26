@@ -271,6 +271,13 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Ouverture impossible", str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
+        # Profile files may have changed since the last session: re-apply
+        # their declarations to the stored measurements (status, quantities).
+        try:
+            adapted = panel_service.refresh_measurement_profiles(self.panel, self.factory)
+        except Exception as error:
+            adapted = 0
+            self.statusBar().showMessage(f"Adaptation aux profils impossible : {error}")
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -285,6 +292,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Panneau « {self.panel.name} » — {len(self.panel.zones)} zones, "
             f"{len(self.panel.measurements)} mesures"
+            + (f" — {adapted} mesure(s) adaptée(s) aux profils récents" if adapted else "")
         )
 
     def save_panel(self) -> None:

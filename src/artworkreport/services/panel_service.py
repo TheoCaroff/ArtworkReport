@@ -207,6 +207,46 @@ def add_measurement(
     return measurement
 
 
+def refresh_measurement_profiles(panel: Panel, factory: ReaderFactory) -> int:
+    """Re-apply the current profile declarations to stored measurements.
+
+    Profile files may evolve (quantities, status, \u2026): the display always
+    re-reads the scientific files with the current profile, so the stored
+    snapshots (status, quantities) must follow too in order to keep the
+    JSON base coherent (raw/processed filtering, exported metadata).
+    Only the profile declarations are copied here: no file is ever read
+    or written by this function. Unknown profile keys are skipped (the
+    stored snapshot stays authoritative). Returns the number of
+    measurements actually updated.
+    """
+    updated = 0
+    for measurement in panel.measurements:
+        profile = factory.profiles.get(measurement.profile)
+        if profile is None:
+            continue
+        raw = profile.raw
+        changed = False
+        status = str(raw.get("status", measurement.status))
+        if status != measurement.status:
+            measurement.status = status
+            changed = True
+        quantities = {
+            key: dict(value)
+            for key, value in (raw.get("quantities") or {}).items()
+        }
+        if quantities and quantities != measurement.quantities:
+            measurement.quantities = quantities
+            changed = True
+        if changed:
+            updated += 1
+    if updated:
+        record(
+            panel,
+            f"{updated} measurement(s) adapted to the current profile declarations",
+        )
+    return updated
+
+
 def update_measurement(
     panel: Panel, measurement_id: str, name: str | None = None,
     x: float | None = None, y: float | None = None, notes: str | None = None,

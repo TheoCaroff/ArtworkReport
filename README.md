@@ -328,6 +328,17 @@ première ligne, tokens de nom de fichier et sonde de colonnes ; encodage,
 séparateur, décimales, entêtes, métadonnées, grandeurs/unités et
 représentation déclarés sans toucher au code.
 
+### Quand un profil change, les mesures suivent
+
+L'affichage relit toujours les fichiers avec le profil **courant** : toute
+modification d'un profil (grandeurs, unités, statut brut/traité…) est donc
+effectivement appliquée aux courbes affichées, même pour les mesures déjà
+enrôlées. À l'ouverture d'un panneau, les instantanés stockés dans la base
+JSON (`status`, `quantities`) sont également remis en accord avec les
+déclarations actuelles des profils (aucun fichier scientifique n'est lu ou
+modifié à cette occasion ; l'adaptation est tracée dans le journal du
+panneau et signalée par la barre de statut).
+
 ## Licences
 
 ArtworkReport est distribué sous licence **MIT** (voir [LICENSE](LICENSE)).
