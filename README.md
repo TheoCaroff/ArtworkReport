@@ -14,11 +14,10 @@ avec d'autres logiciels.
   identifiants permanents indépendants des noms, groupes et sous-groupes,
   commentaires libres.
 - **Mesures** : association automatique (correspondance noms de fichiers ↔
-  noms de zones, points numérotés comme `Vert_C2` rattachés à la zone `Vert_C`
-  faute de zone dédiée, et plusieurs « noms matching » déclarables par
-  mesure) avec
-  correction manuelle, import par lot, métadonnées, statut
-  (brut / traité / interprété) et relations brut → traité.
+  noms de zones et noms alternatifs de zones, points numérotés comme
+  `Vert_C2` rattachés à la zone `Vert_C` faute de zone dédiée) avec
+  correction manuelle, import par lot (par type d'instrument), métadonnées,
+  statut (brut / traité / interprété) et relations brut → traité.
 - **Fichiers intacts** : les fichiers scientifiques restent dans leurs
   répertoires d'origine, jamais déplacés ni modifiés ; référencement
   résilient (chemin relatif + fichier d'ancrage + SHA-256) et
@@ -50,14 +49,16 @@ src/artworkreport/
 ├── errors.py                   hiérarchie d'exceptions
 ├── model/
 │   ├── file_ref.py             référence résiliente (chemin relatif + anchor + SHA-256)
-│   └── panel.py                panel, photos, zones, mesures, data_roots, journal
+│   └── panel.py                panel, photos, zones, mesures, images, data_roots, journal
 ├── persistence/
 │   ├── panel_repository.py     lecture/écriture atomique + .bak, validation
-│   └── schemas/panel.schema.json
+│   └── schemas/panel.schema.json   (version 2 : images des zones et mesures)
 ├── services/
 │   ├── file_integrity.py       SHA-256, anchors .artworkreport-anchor-*, relocalisation
 │   ├── association.py          matching zones ↔ fichiers, dérivations brut→traité
-│   ├── batch_import.py         import par lot : scan, propositions, validation, dérivation
+│   ├── batch_import.py         import par lot et par type : scan, validation, dérivation
+│   ├── instrument_types.py     blocs de types instrumentaux (Raman brut, OAS brut…)
+│   ├── spectrum_data.py        séries de mesures → données de tracé (spectres)
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML
 ├── readers/
@@ -66,10 +67,21 @@ src/artworkreport/
 ├── profiles/                   profils embarqués :
 │   xrf_mca, xrf_processed (SHIFTED/RESAMPLED), raman_raw, raman_processed,
 │   optical_raw_tvis, optical_raw_tnir, optical_processed_joint
+├── plots/                      socle d'affichage partagé (Plotly)
+│   ├── payload.py              mesures → séries JSON pour le moteur JS
+│   ├── resources.py            plotly.js local + cache de la page HTML
+│   └── js/artworkreport_spectra.js   moteur d'affichage JS (partagé avec l'export)
 └── gui/                        interface PySide6 (extra [gui])
-    ├── photo_viewer.py         visionneuse zoom/pan, tracé de zones
-    ├── zone_panel.py           propriétés de zone et mesures associées
-    └── main_window.py          fenêtre principale (menus Fichier/Zone/Outils)
+    ├── main_window.py          fenêtre principale (menus Fichier/Zone/Outils/Affichage)
+    ├── photo_viewer.py         visionneuse zoom/pan, tracé et retouche de zones, points
+    ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
+    ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
+    ├── analysis_window.py      fenêtres d'analyse XRF/OAS/Raman (Plotly embarqué)
+    ├── spectrum_viewer.py      lecteur de spectre (fenêtre indépendante)
+    ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
+    ├── image_block.py          bloc « images » réutilisable (zones et mesures)
+    ├── import_types.py         assistant « Importer les données par type… »
+    └── dock_titlebar.py        barres de titre : verrouiller, indocable, détacher
 ```
 
 ## Garanties
@@ -126,19 +138,23 @@ pip install -e .[gui]
 artworkreport-gui          # ou : python -m artworkreport.gui.main_window
 ```
 
-Coquille v1 : création/ouverture/enregistrement d'un panneau, visionneuse
-photo avec zoom/pan, tracé de zones (polygone ou point, coordonnées en
-pixels d'image), arbre des groupes, propriétés et mesures par zone,
-assistant de relocalisation, champ commentaire par mesure, retouche des
-contours (poignées), masquage des zones, suppression d'une zone
+Coquille graphique : création/ouverture/enregistrement d'un panneau,
+visionneuse photo avec zoom/pan, tracé de zones (polygone ou point,
+coordonnées en pixels d'image), arbre des groupes (avec racine « Panneau »
+et coche globale), propriétés et mesures par zone, assistant de
+relocalisation, champ commentaire par mesure, retouche des contours
+(poignées), masquage des zones et des points, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
-masquer les fenêtres latérales (Panneau, Zone d'analyse, Mesure) et les
-arrimer toutes à la fenêtre. Cliquer une zone directement sur la photo la
-sélectionne (arbre + propriétés + surlignage). Chaque mesure peut recevoir
-**un point de localisation** (nom + position en pixels d'image) affiché en
-vert sur la photo et listé sous sa zone dans l'arbre ; un double-clic sur
-une mesure ouvre le **lecteur de spectre** (fenêtre indépendante, tracé
-effectué avec le même service de lecture que le futur export HTML).
+masquer les fenêtres ancrables (Panneau, Visuel du panneau, Zone d'analyse,
+Mesure) et les arrimer toutes à la fenêtre. Cliquer une zone directement
+sur la photo la sélectionne (arbre + propriétés + surlignage). Chaque
+mesure peut recevoir **un point de localisation** (nom + position en
+pixels d'image) affiché en vert sur la photo et listé sous sa zone dans
+l'arbre ; un double-clic sur une mesure ouvre le **lecteur de spectre**
+(fenêtre indépendante, tracé effectué avec le même service de lecture que
+le futur export HTML). Au lancement, la disposition par défaut donne
+1/6 de la largeur au Panneau, 4/6 à la photo et 1/6 à la colonne droite
+(Zone d'analyse + Mesure).
 
 Dans l'interface : Outils → « Importer les données par type… » pour
 déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
@@ -380,6 +396,49 @@ JSON (`status`, `quantities`) sont également remis en accord avec les
 déclarations actuelles des profils (aucun fichier scientifique n'est lu ou
 modifié à cette occasion ; l'adaptation est tracée dans le journal du
 panneau et signalée par la barre de statut).
+
+## À venir
+
+Pistes déjà discutées, dans l'ordre d'arrivée prévu :
+
+- **Export HTML interactif autonome** (finalité principale) : une page HTML
+  unique, consultable sans installation, sans serveur ni connexion Internet —
+  photo + zones cliquables, spectres Plotly, tableaux, téléchargement des
+  fichiers de données d'origine. Le socle est déjà en place : le moteur
+  `artworkreport_spectra.js` (mêmes transformations d'affichage que les
+  fenêtres d'analyse) et le `payload` du service `spectrum_data` ; l'export
+  s'appuiera sur le même couple, en déclarant `window.ArtworkReportHost`
+  pour réagir aux clics sur les courbes (surligner la zone sur la photo).
+- **Multi-panneau** : travailler sur plusieurs panneaux en même temps
+  (superposition de courbes venant d'œuvres différentes — côté application
+  uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier
+  pas en place : la racine « Panneau : nom » dans l'arbre des zones.
+- **Interface multilingue** (français et anglais pour commencer).
+- **Composition chimique** : profil de lecture à définir (format à fournir).
+- **CI GitHub** : actuellement en déclenchement manuel uniquement (plus de
+  crédits Actions) ; la matrice macOS et Python 3.12 est commentée dans
+  `.github/workflows/ci.yml` et sera réactivée sur demande.
+
+## Création du code
+
+Le code de ce dépôt a été écrit avec l'assistance d'un modèle de langage,
+**GLM 5.3 Flash** de Z.ai, servi via la plateforme Mistral AI (assistant de
+code Vibe), à partir des besoins, des données d'exemple et des corrections
+décrits par le propriétaire du dépôt.
+
+- **Licence du modèle** : GLM 5.3 Flash est un modèle tiers dont les poids
+  sont publiés sous licence **MIT** (Z.ai — Copyright (c) 2026 Z.AI Co., Ltd) ;
+  servi sans modification par Mistral AI, dont l'utilisation relève des
+  conditions de la plateforme (https://mistral.ai/terms).
+- **Coût** : développement réalisé pour un coût API équivalent d'environ
+  8,30 € (≈ 9,10 $).
+- **Rôle du propriétaire du dépôt** : chaque fonctionnalité est spécifiée,
+  testée et validée par le propriétaire du dépôt sur ses propres données
+  (essais de laboratoire réels) avant d'être fusionnée ; les jeux de tests
+  automatisés (`tests/`) valident la logique du code à chaque évolution.
+- Les fichiers scientifiques restent la propriété et la responsabilité de
+  leurs auteurs : le logiciel et son assistant n'y touchent jamais (lecture
+  seule, cf. Garanties).
 
 ## Licences
 
