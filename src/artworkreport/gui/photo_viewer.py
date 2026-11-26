@@ -54,6 +54,10 @@ class PhotoViewer(QGraphicsView):
         self._point_visible: dict[str, bool] = {}
         self._placing_measurement: str | None = None
         self._points_visible = True
+        # When True (standalone image viewer), any resize refits the photo
+        # so its size always follows the window; the main photo viewer of
+        # the main window keeps manual zoom through resizes.
+        self.auto_fit = False
 
     def load_photo(self, path: str | Path) -> bool:
         self.clear_overlays()
@@ -84,6 +88,17 @@ class PhotoViewer(QGraphicsView):
     def zoom_by(self, factor: float) -> None:
         self.scale(factor, factor)
         self._zoom *= factor
+
+    def rotate_90(self, clockwise: bool = True) -> None:
+        """Rotate the display by 90° (view transform only — non destructive:
+        the file and the stored image coordinates are untouched)."""
+        self.rotate(90 if clockwise else -90)
+        self.fit_in_view()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if getattr(self, "auto_fit", False) and self._pixmap_item is not None:
+            self.fit_in_view()
 
     def wheelEvent(self, event) -> None:
         factor = 1.25 if event.angleDelta().y() > 0 else 0.8

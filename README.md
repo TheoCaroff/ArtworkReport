@@ -290,8 +290,15 @@ exemple, une image capturée par l'appareil accompagne chaque mesure.
   fichier du disque.
 - **Visionneuse** : double-clic ou « Voir… » ouvre une fenêtre indépendante
   zoom/pan (molette = zoom, glisser = déplacer) avec navigation entre les
-  images (◀ Précédente / Suivante ▶), libellé, notes et état du fichier, et
+  images (◀ Précédente / Suivante ▶), rotation de l'affichage par pas de 90°
+  (« Rotation gauche/droite » — l'image suit la taille de la fenêtre, jamais
+  le fichier modifié), libellé, notes et état du fichier, et
   un bouton « Ouvrir le fichier original » (visualiseur du système).
+- **Import par type** : les images présentes dans les dossiers déclarés dans
+  « Importer les données par type… » sont attachées automatiquement à la zone
+  dont le nom (ou un nom alternatif) fait partie du nom de l'image ; déjà
+  attachées (SHA-256) non re-attachées, sans zone correspondante → à associer
+  manuellement.
 - **Relocalisation** : les images suivent la même mécanique que les données —
   fichier déplacé → « Outils → Relocaliser » le rattache par SHA-256 ; fichier
   modifié → signalé (⚠) sans être réattaché silencieusement.

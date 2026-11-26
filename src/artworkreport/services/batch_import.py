@@ -9,7 +9,7 @@ import pathlib
 
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services.association import match_zone, normalize, suggest_derivation
-from artworkreport.services.panel_service import add_measurement
+from artworkreport.services.panel_service import add_measurement, add_zone_image
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 SKIP_EXTENSIONS = {
@@ -259,9 +259,14 @@ def import_by_types(
     Imported measurements get ``type`` set to the type key. Files whose
     SHA-256 is already in the panel are not re-imported.
 
+    Picture files found in the declared directories are also attached:
+    when a zone name or alternate name matches part of the image name, the
+    image is attached to that zone (referenced in place, never copied).
+
     Returns a report::
 
         {type_key: {"imported": [...], "already_imported": [...],
+                    "images_imported": [...],
                     "needs_manual": [{"file", "reason"}], "unrecognized": [...],
                     "dir": [str, ...]|None, "skipped": bool}}
     """
@@ -279,6 +284,11 @@ def import_by_types(
     overrides = zone_overrides or {}
     declared = _declared_matching_names(panel)
     known_sha = {m.source_file.sha256 for m in panel.measurements}
+    known_image_sha = {
+        image.file.sha256
+        for zone in panel.zones
+        for image in getattr(zone, "images", []) or []
+    }
     report: dict[str, dict] = {}
 
     for key in sorted(type_dirs):
@@ -289,6 +299,7 @@ def import_by_types(
             "skipped": not roots,
             "imported": [],
             "already_imported": [],
+            "images_imported": [],
             "needs_manual": [],
             "unrecognized": [],
         }
@@ -311,6 +322,30 @@ def import_by_types(
 
         for path in paths:
             if _should_skip(path):
+                continue
+            # Picture files: attach to the zone whose name (or one of its
+            # alternate names) matches part of the image name.
+            if path.suffix.lower() in IMAGE_EXTENSIONS:
+                try:
+                    digest = file_integrity.sha256_of(path)
+                except OSError:  # pragma: no cover - unreadable file
+                    digest = None
+                if digest and digest in known_image_sha:
+                    entry["already_imported"].append(path.name)
+                    continue
+                zone, candidates = match_zone(path.name, panel.zones, declared)
+                if zone is None:
+                    reason = (
+                        "zone ambiguous" if candidates else "no matching zone"
+                    )
+                    entry["needs_manual"].append(
+                        {"file": path.name, "reason": reason}
+                    )
+                    continue
+                add_zone_image(panel, zone.id, path, panel_dir)
+                if digest:
+                    known_image_sha.add(digest)
+                entry["images_imported"].append(path.name)
                 continue
             profile = factory.classify(path)
             if profile is None:

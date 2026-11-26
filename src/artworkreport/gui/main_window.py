@@ -880,6 +880,8 @@ class MainWindow(QMainWindow):
             line = f"• {entry['label']} : {len(entry['imported'])} importée(s)"
             if entry["already_imported"]:
                 line += f", {len(entry['already_imported'])} déjà présente(s)"
+            if entry.get("images_imported"):
+                line += f", {len(entry['images_imported'])} image(s) attachée(s)"
             if entry["needs_manual"]:
                 line += f", {len(entry['needs_manual'])} à associer manuellement :"
                 summary.append(line)
@@ -898,6 +900,8 @@ class MainWindow(QMainWindow):
             self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
         )
         self.zone_panel.refresh_measurements()
+        self.zone_panel.images_block.refresh_images()
+        self.measures_panel.images_block.refresh_images()
         self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
 
     def on_measurement_added(self, measurement_id: str) -> None:

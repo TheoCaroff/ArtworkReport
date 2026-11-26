@@ -58,6 +58,8 @@ class ImageViewerWindow(QMainWindow):
 
         self._viewer = PhotoViewer(content)
         self._viewer.set_drawing_mode(None)
+        # the picture follows the window size (user can still wheel-zoom)
+        self._viewer.auto_fit = True
         layout.addWidget(self._viewer, 1)
 
         nav = QHBoxLayout()
@@ -65,10 +67,16 @@ class ImageViewerWindow(QMainWindow):
         prev.clicked.connect(lambda: self._go(-1))
         next = QPushButton("Suivante ▶")
         next.clicked.connect(lambda: self._go(+1))
+        rotate_left = QPushButton("⟲ Rotation gauche")
+        rotate_left.clicked.connect(lambda: self._rotate(False))
+        rotate_right = QPushButton("Rotation droite ⟳")
+        rotate_right.clicked.connect(lambda: self._rotate(True))
         open_external = QPushButton("Ouvrir le fichier original")
         open_external.clicked.connect(self._open_external)
         nav.addWidget(prev)
         nav.addWidget(next)
+        nav.addWidget(rotate_left)
+        nav.addWidget(rotate_right)
         nav.addStretch(1)
         nav.addWidget(open_external)
         layout.addLayout(nav)
@@ -83,6 +91,10 @@ class ImageViewerWindow(QMainWindow):
             return
         self._index = (self._index + delta) % len(self._entries)
         self._show_entry()
+
+    def _rotate(self, clockwise: bool) -> None:
+        """Rotate the displayed picture by 90° (display only, never the file)."""
+        self._viewer.rotate_90(clockwise)
 
     def _show_entry(self) -> None:
         if not self._entries:
@@ -109,6 +121,9 @@ class ImageViewerWindow(QMainWindow):
         self._caption.setText(caption)
         path = entry.get("path")
         if path and pathlib.Path(path).exists():
+            # each image starts upright at its fitted size: discard the
+            # rotation/zoom left by the previously shown one
+            self._viewer.resetTransform()
             if not self._viewer.load_photo(path):
                 # pixmap could not be decoded (rare exotic format)
                 self._caption.setText(

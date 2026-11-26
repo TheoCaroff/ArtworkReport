@@ -211,6 +211,61 @@ def test_resolve_zone_image_after_moving(project, tmp_path):
     assert path == moved_dir / "zoom.png"
 
 
+# ---------- image import by types ----------
+
+
+def test_import_by_types_attaches_zone_images(project, tmp_path):
+    from artworkreport.services.batch_import import import_by_types
+
+    panel, zone, _measurement = _panel_with_zone_and_measurement(project)
+    zone.alternate_names = ["BleuA2"]
+    import_dir = tmp_path / "photos_terrain"
+    import_dir.mkdir()
+    (import_dir / "site_CDV_Bleu_A_meb.tif").write_bytes(b"meb-of-zone-A")
+    (import_dir / "detail_bleua2.png").write_bytes(b"alternate-name-match")
+    (import_dir / "inconnue.png").write_bytes(b"no-zone-match")
+
+    report = import_by_types(
+        panel, project, ReaderFactory(), {"imagerie": [str(import_dir)]}
+    )
+    entry = report["imagerie"]
+    assert sorted(entry["images_imported"]) == [
+        "detail_bleua2.png", "site_CDV_Bleu_A_meb.tif"
+    ]
+    manual = {item["file"]: item["reason"] for item in entry["needs_manual"]}
+    assert set(manual) == {"inconnue.png"}
+    labels = [i.file.filename for i in zone.images]
+    assert "site_CDV_Bleu_A_meb.tif" in labels and "detail_bleua2.png" in labels
+    # referenced in place, never copied
+    assert (import_dir / "site_CDV_Bleu_A_meb.tif").exists()
+
+    # a second run does not attach anything again (SHA-256 dedupe)
+    report2 = import_by_types(
+        panel, project, ReaderFactory(), {"imagerie": [str(import_dir)]}
+    )
+    assert sorted(report2["imagerie"]["already_imported"]) == [
+        "detail_bleua2.png", "site_CDV_Bleu_A_meb.tif"
+    ]
+    assert report2["imagerie"]["images_imported"] == []
+    assert len(zone.images) == 2
+
+
+def test_import_by_types_keeps_data_files_unaffected(project, tmp_path):
+    from artworkreport.services.batch_import import import_by_types
+
+    panel, zone, _measurement = _panel_with_zone_and_measurement(project)
+    import_dir = tmp_path / "melange"
+    import_dir.mkdir()
+    (import_dir / "CDV_Bleu_A_meb.png").write_bytes(b"png")
+    report = import_by_types(
+        panel, project, ReaderFactory(), {"imagerie": [str(import_dir)]}
+    )
+    # data measurements untouched, only the picture attached
+    assert len(panel.measurements) == 1
+    assert [i.file.filename for i in zone.images] == ["CDV_Bleu_A_meb.png"]
+    assert report["imagerie"]["imported"] == []
+
+
 # ---------- model unit ----------
 
 
@@ -263,6 +318,29 @@ def test_attached_images_block_lists_and_signals(app, project):
     block.label_edit.setText("Zoom électronique")
     block.apply_label()
     assert zone.images[0].label == "Zoom électronique"
+
+
+def test_image_viewer_rotation_and_auto_fit(app, tmp_path):
+    from PySide6.QtGui import QImage
+
+    from artworkreport.gui.image_viewer import ImageViewerWindow
+
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image_path = tmp_path / "meb.png"
+    image.save(str(image_path))
+    window = ImageViewerWindow(
+        "Test", [{"id": "i-000000000001", "path": str(image_path),
+                  "label": "MEB", "notes": "", "filename": "meb.png",
+                  "state": "resolved"}]
+    )
+    assert window._viewer.auto_fit is True
+    assert not window._viewer.transform().isRotating()
+    window._rotate(True)
+    assert window._viewer.transform().isRotating()
+    window._go(+1)  # single entry: wraps back, rotation reset upright
+    assert not window._viewer.transform().isRotating()
+    window.close()
 
 
 def test_zone_panel_block_wiring(app, project):
