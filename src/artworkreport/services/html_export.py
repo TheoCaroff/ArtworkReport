@@ -203,6 +203,7 @@ th { background: #efe9dc; }
 
 _BOOTSTRAP_JS = """
 (function () {
+    try {
     var data = JSON.parse(
         document.getElementById("ar-data").textContent
     );
@@ -698,6 +699,9 @@ _BOOTSTRAP_JS = """
                 });
         });
     });
+    } catch (e) {
+        document.body.innerHTML += "<p style='color:red'>Erreur JS : " + e.message + "</p>";
+    }
 })();
 """
 
