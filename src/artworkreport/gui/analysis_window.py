@@ -216,6 +216,10 @@ class AnalysisWindowBase(QDockWidget):
     def _on_raw_toggled(self, checked: bool) -> None:
         self.raw_button.setText("Données brutes" if checked else "Données traitées")
         self.set_options(show_raw=bool(checked))
+        # Rebuild the payload too: the mode switch must reflect every
+        # measurement attached since the window was fed, in both senses
+        # (raw data added -> raw mode shows it, and back).
+        self.refresh_requested.emit(self.analysis_key)
 
     def _on_rainbow_toggled(self, checked: bool) -> None:
         self.set_options(rainbow=bool(checked))
@@ -315,8 +319,11 @@ class AnalysisWindowBase(QDockWidget):
             # The Chromium context is heavy: create the view after the
             # window is actually shown.
             QTimer.singleShot(0, self._ensure_view)
-        if self._payload is None or not self._has_data_payload():
-            self.refresh_requested.emit(self.analysis_key)
+        # Always re-request a payload when the window becomes visible:
+        # measurements may have been attached, imported or removed while
+        # the window was hidden (a stale payload would show nothing in
+        # the mode whose data arrived later).
+        self.refresh_requested.emit(self.analysis_key)
 
     def _ensure_view(self) -> None:
         if not WEBENGINE_AVAILABLE or self._view is not None:

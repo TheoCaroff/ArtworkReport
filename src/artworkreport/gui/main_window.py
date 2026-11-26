@@ -903,12 +903,18 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
         )
+        # Newly imported measurements must reach the analysis windows.
+        self.refresh_zone_tree()
+        self.schedule_analysis_refresh()
         self.zone_panel.refresh_measurements()
         self.zone_panel.images_block.refresh_images()
         self.measures_panel.images_block.refresh_images()
         self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
 
     def on_measurement_added(self, measurement_id: str) -> None:
+        self.refresh_zone_tree()
+        self.zone_panel.refresh_measurements()
+        self.schedule_analysis_refresh()
         self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
 
     def on_measurement_removed(self, measurement_id: str) -> None:
