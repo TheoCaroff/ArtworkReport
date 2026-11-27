@@ -9,7 +9,7 @@ développeur/assistant. Version courante : **1.0.0** (export HTML livré).
 ## Mission du projet
 
 ArtworkReport documente, archive et publie en science ouverte les analyses
-scientifiques de panneaux de vitrail (XRF, Raman, absorption optique OAS,
+scientifiques d'œuvres d'art (XRF, Raman, absorption optique OAS,
 composition chimique…). Il ne fait **aucun** traitement scientifique : il
 centralise, organise, visualise et publie des mesures déjà acquises et
 traitées ailleurs. Public visé : un chercheur en verre archéologique
@@ -96,14 +96,24 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (144 tests au moment de la v1.0). Les bibliothèques système (libGL,
-  libxkbcommon, libxcb…) sont extraites de `.deb` Debian mis en cache dans
-  `/tmp/qtlibs` — `/tmp` est volatile : ré-extraire en début de session
-  (`for d in /tmp/qtlibs/*.deb; do dpkg-deb -x "$d" /tmp/qtlibs/extracted/; done`).
-  Le crash/abort QtWebEngine en FIN de suite pytest (après le dernier test,
-  « Fatal Python error: Aborted » / segfault) est un artefact connu de
-  l'extinction Chromium en offscreen : vérifier les résultats fichier par
-  fichier dans ce cas. Aucun test ne doit instancier
+  (144 tests au moment de la v1.0). Technique pour les bibliothèques
+  système Qt (à refaire si `/tmp` a été vidé) :
+  1. télécharger les `.deb` Debian (amd64, trixie) nécessaires — libgl1,
+     libglib2.0-0t64, libxkbcommon0, libfontconfig1, libfreetype6,
+     libpng16-16t64, libjpeg62-turbo, libdbus-1-3, libegl1, libgbm1,
+     libdrm2, libglvnd0, libglx0, libice6, libsm6, libx11-6, libxcb1,
+     libnss3, libnspr4, libasound2t64, libatk1.0-0t64,
+     libatk-bridge2.0-0t64, libexpat1 — soit par
+     `apt-get download <paquet>` (fonctionne sans root), soit en direct
+     depuis `http://deb.debian.org/debian/pool/main/<1re lettre>/<paquet>/` ;
+  2. les extraire : `for d in /tmp/qtlibs/*.deb; do
+     dpkg-deb -x "$d" /tmp/qtlibs/extracted/; done` (pas besoin de root) ;
+  3. lancer pytest avec le `LD_LIBRARY_PATH` ci-dessus. QtWebEngine y est
+     disponible ; l'offscreen suffit pour les tests.
+  Le crash/abort QtWebEngine en FIN de suite pytest (après le dernier
+  test, « Fatal Python error: Aborted » / segfault) est un artefact connu
+  de l'extinction Chromium en offscreen : vérifier les résultats fichier
+  par fichier dans ce cas. Aucun test ne doit instancier
   `QWebEngineView`/`QWebEnginePage` directement (les vues sont créées
   paresseusement et les tests les simulent par `object()`/stubs).
 - **Profil de lecture** : la lecture est pilotée par YAML ; les lecteurs

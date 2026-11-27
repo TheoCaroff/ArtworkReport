@@ -2,7 +2,7 @@
 
 Logiciel Python multiplateforme (Windows, Linux, macOS) de documentation,
 archivage et publication en science ouverte des analyses scientifiques
-réalisées sur des vitraux (XRF, Raman, absorption optique, composition
+réalisées sur des œuvres d'art (XRF, Raman, absorption optique, composition
 chimique, etc.).
 
 Le logiciel ne fait aucun traitement scientifique : il centralise,
