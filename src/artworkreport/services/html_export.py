@@ -73,6 +73,7 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "owner_name": zone.name,
                 "label": image.label,
                 "notes": image.notes,
+                "filename": image.file.filename,
                 "src": _image_src(panel, image.file, panel_dir, mode),
             })
     for measurement in panel.measurements:
@@ -86,6 +87,7 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "zone_name": zone.name if zone else "",
                 "label": image.label,
                 "notes": image.notes,
+                "filename": image.file.filename,
                 "src": _image_src(panel, image.file, panel_dir, mode),
             })
     return items
@@ -840,7 +842,9 @@ def _images_html(items: list[dict]) -> str:
         parts.append(f"<h4>{kind} : {html.escape(owner_name)}</h4>")
         parts.append('<div class="ar-images">')
         for item in group:
-            caption = html.escape(item["label"] or item["filename"])
+            caption = html.escape(
+                item["label"] or item.get("filename") or "image"
+            )
             if item["src"]:
                 parts.append(
                     f'<figure><img src="{item["src"]}" '
