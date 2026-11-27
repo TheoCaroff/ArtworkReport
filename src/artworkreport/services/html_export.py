@@ -15,6 +15,7 @@ import html
 import json
 import mimetypes
 import pathlib
+import shutil
 
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
@@ -25,12 +26,18 @@ EXPORT_FORMAT = "artworkreport-html-export"
 EXPORT_VERSION = 1
 
 
-def build_export_document(panel: Panel, panel_dir, *, include_attachments: bool = True) -> str:
+def build_export_document(
+    panel: Panel, panel_dir, *, include_attachments: bool = True,
+    images_mode: str = "embedded",
+) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
     When ``include_attachments`` is true, every measurement source file
     is embedded as a base64 data URI; otherwise only its metadata is
-    listed in the attachments section.
+    listed in the attachments section. ``images_mode`` drives the zone
+    and measurement pictures: "embedded" (base64 in the page),
+    "separate" (files copied to a pieces/ folder next to the HTML) or
+    "none" (references listed only).
     """
     manifest = {
         "format": EXPORT_FORMAT,
@@ -45,9 +52,69 @@ def build_export_document(panel: Panel, panel_dir, *, include_attachments: bool 
         "panel": panel.to_dict(),
         "photos": _photos_data(panel, panel_dir, include_attachments),
         "attachments": _attachments_data(panel, panel_dir, include_attachments),
+        "images": _images_data(panel, panel_dir, images_mode),
         "spectra": _spectra_payloads(panel, panel_dir),
     }
     return _render_page(panel, manifest, data)
+
+
+def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
+    """Collect the pictures attached to zones and measurements.
+
+    Each item carries the owner (zone or measurement) so the page can
+    group the pictures per zone, then per measurement.
+    """
+    items = []
+    for zone in panel.zones:
+        for image in zone.images:
+            items.append({
+                "owner_type": "zone",
+                "owner_id": zone.id,
+                "owner_name": zone.name,
+                "label": image.label,
+                "notes": image.notes,
+                "src": _image_src(panel, image.file, panel_dir, mode),
+            })
+    for measurement in panel.measurements:
+        zone = panel.zone(measurement.zone_id)
+        for image in measurement.images:
+            items.append({
+                "owner_type": "measurement",
+                "owner_id": measurement.id,
+                "owner_name": measurement.name
+                    or measurement.source_file.filename,
+                "zone_name": zone.name if zone else "",
+                "label": image.label,
+                "notes": image.notes,
+                "src": _image_src(panel, image.file, panel_dir, mode),
+            })
+    return items
+
+
+def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
+    """Resolve one image reference to a displayable source.
+
+    "embedded" returns a base64 data URI; "separate" copies the file to
+    a pieces/ folder next to the future HTML and returns the relative
+    path; "none" returns None (reference listed, picture not exported).
+    """
+    resolved, state = file_integrity.resolve_ref(
+        ref, panel_dir,
+        file_integrity.resolve_search_dirs(panel, panel_dir),
+        panel.data_roots,
+    )
+    if state != file_integrity.FileRef.RESOLVED or resolved is None:
+        return None
+    if mode == "embedded":
+        return _data_uri(resolved, _photo_mime(resolved))
+    if mode == "separate":
+        pieces = pathlib.Path(panel_dir).parent / "pieces"
+        pieces.mkdir(exist_ok=True)
+        target = pieces / resolved.name
+        if not target.exists():
+            shutil.copyfile(resolved, target)
+        return f"pieces/{resolved.name}"
+    return None
 
 
 def write_html_export(panel: Panel, panel_dir, path) -> pathlib.Path:
@@ -193,6 +260,10 @@ img.ar-photo { width: 100%; max-width: 100%; }
 .ar-tree-subgroup { margin-left: 16px; padding-left: 8px;
                     border-left: 2px solid #ddd; }
 table { border-collapse: collapse; margin: 12px 0; }
+.ar-images { display: flex; flex-wrap: wrap; gap: 12px; }
+.ar-images figure { margin: 0; max-width: 240px; }
+.ar-images img { max-width: 100%; height: auto; display: block; }
+.ar-images figcaption { font-size: 0.85em; color: #555; padding-top: 4px; }
 .ar-zone-tip { position: absolute; display: none; background: #fffbe8;
                border: 1px solid #b8a860; padding: 8px 12px;
                z-index: 100; max-width: 280px; }
@@ -737,6 +808,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         '<section id="zones"><h2>Zones</h2>'
         '<div id="ar-zone-tree"></div></section>\n'
         f'<section id="mesures">{measures_html}</section>\n'
+        f'<section id="photos">{_images_html(data.get("images", []))}</section>\n'
         "</main>\n"
         "<script id=\"ar-manifest\" type=\"application/json\">"
         f"{_json_block(manifest)}</script>\n"
@@ -752,6 +824,38 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
 def _json_block(obj) -> str:
     dumped = json.dumps(obj, ensure_ascii=False, indent=1)
     return dumped.replace("</", "<\\/")
+
+
+def _images_html(items: list[dict]) -> str:
+    """Groupe les photos par proprietaire (zone puis mesure)."""
+    if not items:
+        return ""
+    by_owner = {}
+    for item in items:
+        key = (item["owner_type"], item["owner_name"])
+        by_owner.setdefault(key, []).append(item)
+    parts = ["<h3>Photos des zones et mesures</h3>"]
+    for (owner_type, owner_name), group in by_owner.items():
+        kind = "Zone" if owner_type == "zone" else "Mesure"
+        parts.append(f"<h4>{kind} : {html.escape(owner_name)}</h4>")
+        parts.append('<div class="ar-images">')
+        for item in group:
+            caption = html.escape(item["label"] or item["filename"])
+            if item["src"]:
+                parts.append(
+                    f'<figure><img src="{item["src"]}" '
+                    f'alt="{caption}">'
+                    f"<figcaption>{caption}"
+                    f"{(' — ' + html.escape(item['notes'])) if item['notes'] else ''}"
+                    "</figcaption></figure>"
+                )
+            else:
+                parts.append(
+                    f'<p>Image non résolue : {caption} '
+                    "(fichier introuvable).</p>"
+                )
+        parts.append("</div>")
+    return "\n".join(parts)
 
 
 def _photos_html(photos: list[dict]) -> str:
