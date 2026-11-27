@@ -39,6 +39,7 @@ from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import (
     batch_import,
     file_integrity,
+    html_export,
     instrument_types,
     panel_service,
 )
@@ -364,6 +365,23 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Enregistrement impossible", str(error))
             return
         self.statusBar().showMessage(f"Panneau enregistré : {target}")
+
+    def export_html_report(self):
+        if self.panel is None:
+            QMessageBox.information(
+                self, "Aucun panneau", "Créez ou ouvrez d'abord un panneau."
+            )
+            return
+        target, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter le rapport HTML",
+            f"{self.panel.name if self.panel else 'panneau'}.html",
+            "Rapport HTML (*.html)",
+        )
+        if not target:
+            return
+        html_export.write_html_export(self.panel, self.panel_dir, target)
+        self.statusBar().showMessage(f"Rapport HTML exporté : {target}")
         self._update_title()
 
     def add_photo(self) -> None:
