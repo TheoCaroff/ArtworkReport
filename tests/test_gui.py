@@ -82,6 +82,48 @@ def test_mainwindow_photo_and_zone_roundtrip(app, sample_project):
     assert reloaded.zones[0].coordinates["x"] == [10, 50, 30]
 
 
+def test_zone_comment_and_measure_fields_commit_live(app, sample_project):
+    """Bug fix: a zone comment typed in "Zone d'analyse" was only copied
+    to the model by the removed "Mettre à jour la zone" button, so it was
+    lost when saving the JSON. Every edit now commits live: the comment
+    and alternate names go through the debounce timer (flushed when the
+    selection switches), the measurement comment through its own timer.
+    The next JSON save captures all in-memory changes."""
+    from artworkreport.persistence import panel_repository
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Live")
+
+    # typing a zone comment starts the debounce timer
+    window.zone_panel.notes_edit.setPlainText("Verre cobalt, probablement xviie")
+    assert window.zone_panel._text_edits_timer.isActive()
+    # switching zone flushes the pending edit into the model
+    window.zone_panel.set_zone(None)
+    assert window.panel.zone(zone.id).notes == "Verre cobalt, probablement xviie"
+
+    # alternate names follow the same live path
+    window.zone_panel.set_zone(window.panel.zone(zone.id))
+    window.zone_panel.alternate_edit.setPlainText("Live_A2\nbleu fonce")
+    window.zone_panel._flush_pending_edits()
+    assert window.panel.zone(zone.id).alternate_names == ["Live_A2", "bleu fonce"]
+
+    # measurement comment commits live through its debounce timer
+    window.measures_panel.select_measurement(measurement.id)
+    window.measures_panel.measurement_notes_edit.setPlainText("Pic Fe a 6,4 keV")
+    assert window.measures_panel._notes_timer.isActive()
+    window.measures_panel.select_measurement(None)
+    assert window.panel.measurement(measurement.id).notes == "Pic Fe a 6,4 keV"
+
+    # and everything typed so far is captured by the JSON save (Ctrl+S)
+    target = panel_dir / "panel.json"
+    panel_repository.save(window.panel, target)
+    loaded = panel_repository.load(target)
+    assert loaded.zone(zone.id).notes == "Verre cobalt, probablement xviie"
+    assert loaded.measurement(measurement.id).notes == "Pic Fe a 6,4 keV"
+    window.close()
+
+
 def test_zone_panel_bound_fields(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
@@ -548,6 +590,21 @@ def test_delete_zone_removes_tree_and_measurements(app, sample_project):
     assert window.zone_tree.topLevelItem(0).childCount() == 0
 
 
+def test_file_menu_contains_save_with_ctrl_s(app):
+    """The save action existed but was never added to the Fichier menu:
+    Ctrl+S worked while the menu entry was missing. The menu must offer
+    the save option (standard Ctrl+S shortcut kept)."""
+    window = MainWindow()
+    texts = [action.text() for action in window.file_menu.actions()]
+    assert "Enregistrer le panneau" in texts
+    from PySide6.QtGui import QKeySequence
+    saves = [a for a in window.file_menu.actions()
+             if a.text() == "Enregistrer le panneau"]
+    assert saves[0].shortcut() == QKeySequence.StandardKey.Save  # Ctrl+S
+    assert saves[0].isEnabled()
+    window.close()
+
+
 def test_display_menu_docks_and_fix_all(app, sample_project):
     panel_dir, photo = sample_project
     window = MainWindow()
@@ -663,9 +720,12 @@ def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
     assert measures_panel.tabs.count() == 2
     assert measures_panel.tabs.tabText(0) == "Point d'analyse"
     assert measures_panel.tabs.tabText(1) == "Images de la mesure"
-    # the comment section sits above the tabs and the save button below
-    assert window.measures_panel.layout().indexOf(window.measures_panel.tabs) < \
-        window.measures_panel.layout().indexOf(window.measures_panel.measurement_note_button)
+    # the comment section sits above the tabs; no save button: edits apply
+    # live and are captured by the next JSON save
+    assert window.measures_panel.layout().indexOf(window.measures_panel.measurement_notes_edit) < \
+        window.measures_panel.layout().indexOf(window.measures_panel.tabs)
+    assert not hasattr(window.measures_panel, "measurement_note_button")
+    assert not hasattr(window.zone_panel, "apply_button")
 
     zone_panel.show_images_tab()
     assert zone_panel.tabs.currentIndex() == 1

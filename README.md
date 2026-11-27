@@ -313,8 +313,12 @@ report = batch_import.import_by_types(
   (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
   retirer le point ; activé automatiquement dès
   qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
-  « Images de la mesure » ; le bouton « Enregistrer la mesure » reste tout en
-  bas, sous les deux onglets, et valide d'un coup commentaire, point et λ.
+  « Images de la mesure ».
+- **Édition en direct, sans bouton de sauvegarde** : les champs des fenêtres
+  « Zone d'analyse » (nom, groupe, sous-groupe, commentaire, noms
+  alternatifs) et « Mesure » (commentaire, nom du point, λ d'excitation)
+  s'appliquent immédiatement au modèle ; tout est capté par l'enregistrement
+  JSON du panneau (Ctrl+S ou Fichier > Enregistrer le panneau).
 - **Point de localisation d'une mesure** : champ « Nom du point » (ex.
   `OAS_1`, `Raman_2`) + bouton « Placer le point sur la photo… » (ou menu
   Zone), puis un clic sur la photo pose le point (Échap annule). Les points

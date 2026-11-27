@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pathlib
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -65,6 +65,8 @@ class MeasurementPanel(QWidget):
         self.measurement_notes_edit.setMaximumHeight(70)
         self.measurement_notes_edit.setEnabled(False)
         layout.addWidget(self.measurement_notes_edit)
+        # No save button: comment, point name and λ commit live (see the
+        # signal wiring at the end of __init__).
 
         self.measurement_name_label = QLabel("Nom du point (localisation de la mesure)")
         self.measurement_name_edit = QLineEdit()
@@ -89,12 +91,6 @@ class MeasurementPanel(QWidget):
         self.place_point_button.clicked.connect(self._emit_place_point)
         self.remove_point_button.clicked.connect(self.remove_selected_point)
 
-        self.measurement_note_button = QPushButton("Enregistrer la mesure")
-        self.measurement_note_button.setToolTip(
-            "Enregistre le commentaire, le nom du point, λ d'excitation…"
-        )
-        self.measurement_note_button.setEnabled(False)
-        self.measurement_note_button.clicked.connect(self.apply_measurement_notes)
 
         # Deletion lives in the "Mesures de la zone" tab of the analysis
         # window, under "Ajouter une mesure…"; the logic stays here.
@@ -129,9 +125,17 @@ class MeasurementPanel(QWidget):
         self.tabs.addTab(images_page, "Images de la mesure")
         layout.addWidget(self.tabs, 1)
 
-        # Save stays at the very bottom, below both tabs: it commits what
-        # was edited above (comment, point, λ)
-        layout.addWidget(self.measurement_note_button)
+        # Live edits (no save button): line edits commit on focus loss /
+        # Enter, the multi-line comment commits through a short debounce
+        # timer; a pending edit is flushed before the selection switches.
+        self.measurement_name_edit.editingFinished.connect(self.apply_measurement_notes)
+        self.excitation_edit.editingFinished.connect(self.apply_measurement_notes)
+        self._notes_timer = QTimer(self)
+        self._notes_timer.setSingleShot(True)
+        self._notes_timer.setInterval(400)
+        self._notes_timer.timeout.connect(self.apply_measurement_notes)
+        self.measurement_notes_edit.textChanged.connect(self._schedule_notes)
+        self._loading = False
 
         self._refresh_title()
 
@@ -149,13 +153,32 @@ class MeasurementPanel(QWidget):
         self._factory = factory
         self.images_block.configure(panel, panel_dir)
 
+    def _schedule_notes(self) -> None:
+        if not self._loading:
+            self._notes_timer.start()
+
+    def _flush_pending_notes(self) -> None:
+        """Commit a pending comment edit before the selection switches."""
+        if self._notes_timer.isActive():
+            self._notes_timer.stop()
+            self.apply_measurement_notes()
+
     def set_zone(self, zone) -> None:
+        self._flush_pending_notes()
         self._zone = zone
         self.select_measurement(None)
         self.images_block.set_owner(None)
 
     def select_measurement(self, measurement_id: str | None) -> None:
         """Show the options of the given measurement (or clear them)."""
+        self._flush_pending_notes()
+        self._loading = True
+        try:
+            self._select_measurement_locked(measurement_id)
+        finally:
+            self._loading = False
+
+    def _select_measurement_locked(self, measurement_id: str | None) -> None:
         self._measurement_id = measurement_id
         measurement = (
             self._panel.measurement(measurement_id)
@@ -168,7 +191,6 @@ class MeasurementPanel(QWidget):
         self.no_measurement_hint.hide()
         self.measurement_notes_edit.setPlainText(measurement.notes)
         self.measurement_notes_edit.setEnabled(True)
-        self.measurement_note_button.setEnabled(True)
         self.measurement_name_edit.setText(measurement.name)
         self.measurement_name_edit.setEnabled(True)
         # λ d'excitation : shown only for Raman measurements (532 nm
@@ -208,7 +230,6 @@ class MeasurementPanel(QWidget):
         self.no_measurement_hint.show()
         self.measurement_notes_edit.clear()
         self.measurement_notes_edit.setEnabled(False)
-        self.measurement_note_button.setEnabled(False)
         self.measurement_name_edit.clear()
         self.measurement_name_edit.setEnabled(False)
         self.excitation_edit.clear()
@@ -248,7 +269,7 @@ class MeasurementPanel(QWidget):
                 )
                 return
         panel_service.update_measurement(self._panel, self._measurement_id, **kw)
-        self.status_message.emit("Mesure enregistrée (commentaire, nom du point, λ).")
+        self.status_message.emit("Mesure mise à jour (commentaire, nom du point, λ).")
         self.measurement_changed.emit(self._measurement_id)
 
     def delete_selected_measurement(self) -> None:
