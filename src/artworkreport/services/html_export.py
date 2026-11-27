@@ -229,6 +229,13 @@ def _family_of(measurement_type: str) -> str:
 
 _CSS = """
 body { font-family: system-ui, sans-serif; margin: 0; color: #1c2733; }
+html { scroll-behavior: smooth; }
+.ar-toc { position: sticky; top: 0; z-index: 10; display: flex; gap: 4px;
+          flex-wrap: wrap; background: #f4f0e8;
+          border-bottom: 1px solid #c9c2b4; padding: 8px 32px; }
+.ar-toc a { color: #1c2733; text-decoration: none; padding: 4px 12px;
+            border-radius: 4px; }
+.ar-toc a:hover { background: #e2dcc9; }
 .ar-section { margin: 16px 32px; }
 #visualisation { display: flex; gap: 16px; align-items: flex-start;
                  margin: 16px 32px; }
@@ -791,6 +798,17 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         entry["measurement_id"]: entry for entry in data["attachments"]
     }
     measures_html = _measures_html(panel, attachments_map)
+    toc_items = [
+        ("#visualisation", "Visualisation"),
+        ("#zones", "Zones"),
+        ("#mesures", "Mesures"),
+    ]
+    if data.get("images"):
+        toc_items.append(("#photos", "Photos des zones et mesures"))
+    toc_html = "".join(
+        f'<a href="{href}">{html.escape(label)}</a>'
+        for href, label in toc_items
+    )
     return (
         "<!DOCTYPE html>\n"
         "<html lang=\"fr\">\n"
@@ -801,6 +819,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         "</head>\n"
         "<body>\n"
         f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
+        f'<nav class="ar-toc">{toc_html}</nav>\n'
         '<div class="ar-zone-tip" id="ar-zone-tip"></div>\n'
         "<main>\n"
         "<section id=\"visualisation\">\n"
