@@ -27,10 +27,12 @@ avec d'autres logiciels.
   métadonnées, grandeurs et unités), sans modifier le code Python.
 - **Base JSON par panneau** : lisible par un humain, indépendante du
   logiciel, sauvegarde atomique.
-- **Export HTML interactif autonome** (finalité principale, en préparation) :
-  photo + zones cliquables, spectres Plotly intégrés, tableaux,
-  téléchargement des fichiers de données d'origine — consultable dans un
-  navigateur sans installation, sans serveur ni connexion Internet.
+- **Export HTML interactif autonome** (finalité principale, livré en v1.0) :
+  un fichier `.html` unique autoportant — photo + zones cliquables, spectres
+  Plotly intégrés, tableaux, photos des zones et mesures, téléchargement des
+  fichiers de données d'origine (fichiers isolés ou archives zip) —
+  consultable dans un navigateur sans installation, sans serveur ni connexion
+  Internet.
 
 ## Installation
 
@@ -152,7 +154,7 @@ mesure peut recevoir **un point de localisation** (nom + position en
 pixels d'image) affiché en vert sur la photo et listé sous sa zone dans
 l'arbre ; un double-clic sur une mesure ouvre le **lecteur de spectre**
 (fenêtre indépendante, tracé effectué avec le même service de lecture que
-le futur export HTML). Au lancement, la disposition par défaut donne
+l'export HTML). Au lancement, la disposition par défaut donne
 1/6 de la largeur au Panneau, 4/6 à la photo et 1/6 à la colonne droite
 (Zone d'analyse + Mesure).
 
@@ -160,6 +162,36 @@ Dans l'interface : Outils → « Importer les données par type… » pour
 déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
+
+Menu **Fichier → « Exporter le rapport HTML… »** : génère le rapport
+autonome décrit dans la section suivante.
+
+## Export HTML autonome
+
+Un **seul fichier `.html` autoportant**, à ouvrir dans n'importe quel
+navigateur, sans installation, sans serveur ni connexion Internet
+(plotly.js est embarqué). Il contient :
+
+- un **sommaire** fixe en haut de page (Visualisation, Zones, Mesures,
+  Photos des zones et mesures — ce dernier n'apparaît que si de telles
+  photos existent) ;
+- la **visualisation** : photo du panneau à gauche, spectres à droite
+  (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
+  d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
+- l'**arbre des zones** : cocher ou décocher filtre les courbes affichées ;
+  cliquer une zone sur la photo la met en évidence ;
+- les **mesures** regroupées par statut (traitées avant brutes), chaque
+  fichier source étant téléchargeable individuellement ou par lots :
+  boutons **« Télécharger par zone (zip) »** et **« Télécharger par type
+  (zip) »** (archives assemblées dans le navigateur, sans serveur) ;
+- les **photos des zones et mesures** et toutes les **pièces jointes**
+  (fichiers de données d'origine) embarquées en base64, référencées avec
+  le SHA-256 du fichier d'origine.
+
+Deux blocs JSON embarqués (`ar-manifest`, `ar-data`) décrivent l'export et
+le panneau complet : le fichier exporté reste une source de données
+structurée, indépendante du logiciel, exploitable pour un réimport
+ultérieur.
 
 ## Fenêtres d'analyse (XRF / OAS / Raman)
 
@@ -207,9 +239,9 @@ des comptages bruts, canal sans calibration).
 
 ## Socle d'affichage partagé (Plotly)
 
-La couche `artworkreport.plots` prépare les données des futures fenêtres
-d'analyse (`payload` construit sur le même service de lecture que le
-lecteur de spectre) et embarque un moteur d'affichage JavaScript partagé
+La couche `artworkreport.plots` prépare les données des fenêtres d'analyse
+et de l'export HTML (`payload` construit sur le même service de lecture que
+le lecteur de spectre) et embarque un moteur d'affichage JavaScript partagé
 (`artworkreport_spectra.js`, basé sur plotly.js — licence MIT — fourni en
 local par le paquet plotly, aucune connexion Internet). Le JavaScript
 effectue toutes les transformations d'affichage (unités nm/cm⁻¹/eV,
@@ -405,14 +437,10 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
-- **Export HTML interactif autonome** (finalité principale) : une page HTML
-  unique, consultable sans installation, sans serveur ni connexion Internet —
-  photo + zones cliquables, spectres Plotly, tableaux, téléchargement des
-  fichiers de données d'origine. Le socle est déjà en place : le moteur
-  `artworkreport_spectra.js` (mêmes transformations d'affichage que les
-  fenêtres d'analyse) et le `payload` du service `spectrum_data` ; l'export
-  s'appuiera sur le même couple, en déclarant `window.ArtworkReportHost`
-  pour réagir aux clics sur les courbes (surligner la zone sur la photo).
+- **Export HTML, suite** : boîte de dialogue d'export avec choix du mode
+des images des zones et mesures (embarqué / dossier `pieces/` séparé /
+références seules, avec estimation des tailles) et réimport du fichier
+exporté dans l'application.
 - **Multi-panneau** : travailler sur plusieurs panneaux en même temps
   (superposition de courbes venant d'œuvres différentes — côté application
   uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier

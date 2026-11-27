@@ -4,7 +4,7 @@ later layers and are not part of this package."""
 
 from artworkreport.errors import ProfileError, ReaderError, RepositoryError, SpecsafeError
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "SpecsafeError",

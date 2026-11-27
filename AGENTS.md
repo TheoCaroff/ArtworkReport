@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant.
+développeur/assistant. Version courante : **1.0.0** (export HTML livré).
 
 ## Mission du projet
 
@@ -40,12 +40,14 @@ model/        panel.py (panel, photos, zones, mesures, images, journal),
 persistence/  panel_repository.py + schemas/panel.schema.json
 services/     panel_service, file_integrity (relocalisation), association,
               batch_import (import par lot ET par type d'instrument),
-              instrument_types (blocs Raman brut/OAS brut/…), spectrum_data
+              instrument_types (blocs Raman brut/OAS brut/…), spectrum_data,
+              html_export (export HTML autonome : page unique autoportante,
+              manifeste ar-manifest + bloc ar-data, zips côté client)
 readers/      reader_factory + generic.py pilotés par profils YAML
               (readers/profiles embarqués : xrf_mca, xrf_processed,
               raman_raw, raman_processed, optical_raw_tvis/tnir, joint)
 plots/        payload.py (séries JSON) + js/artworkreport_spectra.js
-              (moteur d'affichage partagé GUI ↔ futur export HTML)
+              (moteur d'affichage partagé GUI ↔ export HTML)
 gui/          main_window, photo_viewer, zone_panel (« Zone d'analyse »),
               measures_panel (« Mesure »), analysis_window (XRF/OAS/Raman),
               spectrum_viewer, image_viewer, image_block, import_types,
@@ -74,7 +76,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   **Pas de navigation custom-scheme** (ça fait scintiller la page) et **pas de
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
-  ainsi que l'export HTML réagira aux clics.
+  ainsi que l'export HTML réagit aux clics sur les courbes.
 - **Ancrage/détachement Windows** : le re-parenting casse la fenêtre native de
   la vue WebEngine (chart noir « Compositor returned null texture ») → la vue
   est **reconstruite** à l'ancrage ; l'ancienne vue reste affichée jusqu'à ce
@@ -92,11 +94,18 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   Historique : les mélanges PySide6 6.9.2/6.12.0 cassaient Qt (DLL) —
   environnement reconstruit propre, PySide6-Essentials + WebEngine 6.12.0.
 - **Sandbox agent** : Qt tourne en offscreen —
-  `QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=/tmp/qtlibs/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (~135 tests). **Chromium/WebEngine n'y est pas** : aucun test ne doit
-  instancier `QWebEngineView`/`QWebEnginePage` (les vues sont créées paresseusement
-  et les tests les simulent par `object()`/stubs). Un test GUI ne passe pas
-  en sandbox ? Vérifier qu'il ne crée pas de vue WebEngine.
+  `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
+  LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
+  (144 tests au moment de la v1.0). Les bibliothèques système (libGL,
+  libxkbcommon, libxcb…) sont extraites de `.deb` Debian mis en cache dans
+  `/tmp/qtlibs` — `/tmp` est volatile : ré-extraire en début de session
+  (`for d in /tmp/qtlibs/*.deb; do dpkg-deb -x "$d" /tmp/qtlibs/extracted/; done`).
+  Le crash/abort QtWebEngine en FIN de suite pytest (après le dernier test,
+  « Fatal Python error: Aborted » / segfault) est un artefact connu de
+  l'extinction Chromium en offscreen : vérifier les résultats fichier par
+  fichier dans ce cas. Aucun test ne doit instancier
+  `QWebEngineView`/`QWebEnginePage` directement (les vues sont créées
+  paresseusement et les tests les simulent par `object()`/stubs).
 - **Profil de lecture** : la lecture est pilotée par YAML ; les lecteurs
   complexes (MCA) peuvent rester codés en main.
 
@@ -140,10 +149,14 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 
 ## Feuille de route (à la date de ce fichier)
 
-1. **Export HTML interactif autonome** (finalité principale, non commencé) :
-   page unique hors-ligne, photo + zones cliquables, spectres Plotly,
-   tableaux, données originales téléchargeables. S'appuyer sur le couple
-   (payload, `artworkreport_spectra.js`) + `window.ArtworkReportHost`.
+1. **Export HTML interactif autonome — livré en v1.0** : page unique
+   hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
+   partagé, tableaux, pièces jointes et photos en base64, zips par zone et
+   par type côté client, sommaire), service `services/html_export.py`,
+   menu Fichier → « Exporter le rapport HTML… ». Reste à venir sur ce
+   chantier : boîte de dialogue des modes d'export des images
+   (embarqué/séparé/aucun, estimation des tailles) et réimport du HTML
+   dans la GUI (blocs `ar-manifest`/`ar-data` déjà en place).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
    d'œuvres différentes (application uniquement). Racine « Panneau » dans
    l'arbre déjà en place.
