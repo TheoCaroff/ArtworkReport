@@ -1,0 +1,268 @@
+"""Minimal internationalisation support (French / English).
+
+The source language of the whole application is French: every string
+literal in the code is French and ``_()`` returns it unchanged when the
+active language is French. For English, the module looks the string up
+in the ``_TRANSLATIONS`` catalogue; an entry that is missing falls back
+to the French source string, so the application stays usable while the
+catalogue grows.
+
+The active language is persisted in a small JSON settings file
+(``settings.json`` in the user configuration directory) so the choice
+survives restarts. At first launch the language is detected from the
+operating system: French when the OS locale is French, English
+otherwise.
+"""
+
+from __future__ import annotations
+
+import json
+import locale
+import os
+import pathlib
+
+AVAILABLE_LANGUAGES = ("fr", "en")
+
+_SETTINGS_FILE = "settings.json"
+
+#: French source strings -> English translations. A string that is not
+#: in this catalogue is returned unchanged by ``_()``.
+_TRANSLATIONS: dict[str, str] = {
+    # GUI: menus and dialogs of the main window
+    "&Fichier": "&File",
+    "&Affichage": "&View",
+    "&Outils": "&Tools",
+    "Nouveau panneau…": "New panel…",
+    "Ouvrir un panneau…": "Open panel…",
+    "Enregistrer le panneau": "Save panel",
+    "Exporter le rapport HTML…": "Export HTML report…",
+    "Ajouter une photo du panneau…": "Add a panel picture…",
+    "Nouvelle zone (polygone)…": "New zone (polygon)…",
+    "Nouvelle zone (point)…": "New zone (point)…",
+    "Redimensionner la zone sélectionnée…": "Resize the selected zone…",
+    "Supprimer la zone sélectionnée…": "Delete the selected zone…",
+    "Placer le point de la mesure sélectionnée…":
+        "Place the selected measurement point…",
+    "Déplacer le point de la mesure sélectionnée…":
+        "Move the selected measurement point…",
+    "Retirer le point de la mesure sélectionnée":
+        "Remove the selected measurement point",
+    "Ouvrir la mesure sélectionnée (lecteur de spectre)":
+        "Open the selected measurement (spectrum viewer)",
+    "Arrimer tous les panneaux à la fenêtre":
+        "Dock all panels to the window",
+    "Panneaux arrimés à la fenêtre.":
+        "Panels docked to the window.",
+    "Nouveau panneau": "New panel",
+    "Nom du panneau :": "Panel name:",
+    "Dossier du projet (contiendra le .panel.json)":
+        "Project folder (will contain the .panel.json)",
+    "Ouvrir un panneau": "Open panel",
+    "Bases de panneau ArtworkReport (*.panel.json);;Tous les fichiers (*)":
+        "ArtworkReport panel bases (*.panel.json);;All files (*)",
+    "Rapport HTML (*.html)": "HTML report (*.html)",
+    "Ouverture impossible": "Cannot open",
+    "Enregistrement impossible": "Cannot save",
+    "Aucun panneau": "No panel",
+    "Créez ou ouvrez d'abord un panneau.":
+        "Create or open a panel first.",
+    "Photo requise": "Picture required",
+    "Ajoutez d'abord une photographie.": "Add a photograph first.",
+    "Photographie du panneau": "Panel photograph",
+    "Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)":
+        "Pictures (*.png *.jpg *.jpeg *.tif *.tiff);;All files (*)",
+    "Panneau": "Panel",
+    "Panneau, zones  ☑ = visible": "Panel, zones  ☑ = visible",
+    "Visuel du panneau": "Panel view",
+    "Zone d'analyse": "Analysis zone",
+    "Mesure": "Measurement",
+    "Analyse XRF": "XRF analysis",
+    "Analyse OAS": "OAS analysis",
+    "Analyse Raman": "Raman analysis",
+    "Identifiant": "ID",
+    "Nom": "Name",
+    "Groupe": "Group",
+    "Sous-groupe": "Subgroup",
+    "Commentaire": "Comment",
+    "Noms alternatifs (association automatique, une chaîne par ligne)":
+        "Alternate names (automatic association, one per line)",
+    "Mesures de la zone": "Zone measurements",
+    "Images de la zone": "Zone pictures",
+    "Images de la mesure": "Measurement pictures",
+    "Images à attacher à la zone":
+        "Pictures to attach to the zone",
+    "Images à attacher à la mesure":
+        "Pictures to attach to the measurement",
+    "Ajouter une mesure…": "Add a measurement…",
+    "Supprimer la mesure sélectionnée…":
+        "Delete the selected measurement…",
+    "Placer le point sur la photo…":
+        "Place the point on the picture…",
+    "Retirer le point": "Remove the point",
+    "Libellé (MEB, zoom, détail…)": "Label (SEM, zoom, detail…)",
+    "Appliquer le libellé": "Apply the label",
+    "Ajouter des images…": "Add pictures…",
+    "Ajouter un dossier…": "Add a folder…",
+    "Vider": "Clear",
+    "Importer": "Import",
+    "Annuler": "Cancel",
+    "Champ libre": "Free field",
+    "Nom du type de données :": "Data type name:",
+    "Dossiers (un par ligne, facultatif)":
+        "Folders (one per line, optional)",
+    "Dossiers des données instrumentales":
+        "Instrumental data folders",
+    "Aucune": "None",
+    "Aire totale": "Total area",
+    "Soustraire le minimum": "Subtract the minimum",
+    "Maximum = 1": "Maximum = 1",
+    "Normalisation :": "Normalization:",
+    "Légende": "Legend",
+    "Métadonnées :": "Metadata:",
+    "Fichier : {filename}": "File: {filename}",
+    "Axe X : {xlabel} ({xunit}) Axe Y : {ylabel} ({yunit})":
+        "X axis: {xlabel} ({xunit}) Y axis: {ylabel} ({yunit})",
+    "Mesure introuvable.": "Measurement not found.",
+    "Lecture impossible": "Cannot read",
+    "Le fichier n'a pas pu être lu.\n\nErreur : {error}\nFichier : {filename}":
+        "The file could not be read.\n\nError: {error}\nFile: {filename}",
+    "Utilisez « Revérifier les fichiers » ou la relocalisation.":
+        "Use “Recheck files” or the relocation.",
+    "Aucune série lisible": "No readable series",
+    "Aucune image attachée.": "No attached picture.",
+    "Retirer l'image": "Remove the picture",
+    "Image impossible à attacher": "Cannot attach the picture",
+    "Enregistrez le panneau avant d'y attacher des images.":
+        "Save the panel before attaching pictures.",
+    "Image détachée du panneau (fichier conservé sur place).":
+        "Picture detached from the panel (file kept in place).",
+    "Libellé de l'image enregistré.": "Picture label saved.",
+    "Retirer l'image": "Remove the picture",
+    "Dossier supplémentaire où chercher (optionnel)":
+        "Additional folder to search (optional)",
+    "Fichier de mesure": "Measurement file",
+    "Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)":
+        "Scientific data (*.mca *.txt *.csv *.dat *.TXT *.CSV);;All files (*)",
+    "Zone mise à jour ({zone_id}) — pensez à enregistrer.":
+        "Zone updated ({zone_id}) — remember to save.",
+    "Français": "French",
+    "English": "English",
+    "Langue": "Language",
+    "La nouvelle langue sera appliquée au prochain démarrage.":
+        "The new language will be applied when the application starts again.",
+    # Export HTML
+    "Longueur d'onde (nm)": "Wavelength (nm)",
+    "Nombre d'onde (cm⁻¹)": "Wavenumber (cm⁻¹)",
+    "Énergie (eV)": "Energy (eV)",
+    "Énergie (keV)": "Energy (keV)",
+    "Canal": "Channel",
+    "Natif": "Native",
+    "Absorbance": "Absorbance",
+    "Transmittance (%)": "Transmittance (%)",
+    "Données brutes": "Raw data",
+    "Erreur d'affichage : ": "Display error: ",
+    "Erreur JS : ": "JS error: ",
+    "(sans groupe)": "(no group)",
+    "(sans zone)": "(no zone)",
+    "Visualisation": "Charts",
+    "Zones": "Zones",
+    "Mesures": "Measurements",
+    "Photos des zones et mesures": "Zone and measurement pictures",
+    "Mesures traitées": "Processed measurements",
+    "Mesures brutes": "Raw measurements",
+    "Télécharger par zone (zip)": "Download by zone (zip)",
+    "Télécharger par type (zip)": "Download by type (zip)",
+    "Télécharger": "Download",
+    "Aucune série à afficher.": "No series to display.",
+    "Aucune mesure.": "No measurement.",
+    "Image non résolue : ": "Unresolved picture: ",
+    "Photo non résolue : ": "Unresolved picture: ",
+    "(fichier introuvable).": "(file not found).",
+    "(fichier introuvable — utilisez la relocalisation).":
+        "(file not found — use the relocation tool).",
+    "brut": "raw",
+    "traité": "processed",
+    "interprété": "interpreted",
+    "Autres": "Other",
+}
+
+_CURRENT = "fr"
+
+
+def settings_path() -> pathlib.Path:
+    """Path of the user settings file storing the language choice."""
+    base = os.environ.get("APPDATA")
+    if base:
+        return pathlib.Path(base) / "ArtworkReport" / _SETTINGS_FILE
+    config = os.environ.get("XDG_CONFIG_HOME")
+    if not config:
+        config = str(pathlib.Path.home() / ".config")
+    return pathlib.Path(config) / "ArtworkReport" / _SETTINGS_FILE
+
+
+def detect_language() -> str:
+    """Detect the language from the OS locale: French or English."""
+    for variable in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        code = (os.environ.get(variable) or "")[:2].lower()
+        if code == "fr":
+            return "fr"
+        if code == "en":
+            return "en"
+    try:
+        name = (locale.getdefaultlocale()[0] or "").lower()
+    except (ValueError, TypeError):
+        name = ""
+    return "fr" if name.startswith("fr") else "en"
+
+
+def current_language() -> str:
+    """Return the active language code (``fr`` or ``en``)."""
+    return _CURRENT
+
+
+def set_language(lang: str, *, persist: bool = True) -> None:
+    """Set the active language and optionally remember the choice."""
+    global _CURRENT
+    if lang not in AVAILABLE_LANGUAGES:
+        raise ValueError(f"Langue inconnue : {lang!r}")
+    _CURRENT = lang
+    if persist:
+        path = settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = {}
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                data = {}
+        data["language"] = lang
+        path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+
+
+def _(text: str) -> str:
+    """Translate a French source string into the active language."""
+    if _CURRENT == "fr":
+        return text
+    return _TRANSLATIONS.get(text, text)
+
+
+def load_saved_language() -> str | None:
+    """Return the language saved by a previous session, when valid."""
+    try:
+        data = json.loads(settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lang = data.get("language")
+    return lang if lang in AVAILABLE_LANGUAGES else None
+
+
+def apply_startup_language() -> None:
+    """Apply the saved language choice, or detect it at first launch."""
+    saved = load_saved_language()
+    set_language(saved if saved else detect_language(), persist=False)
+
+
+if load_saved_language() is None and detect_language() != "fr":
+    _CURRENT = "en"

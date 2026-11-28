@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.gui.photo_viewer import PhotoViewer
+from artworkreport.i18n import _
 
 
 class ImageViewerWindow(QMainWindow):
@@ -98,7 +99,7 @@ class ImageViewerWindow(QMainWindow):
 
     def _show_entry(self) -> None:
         if not self._entries:
-            self._caption.setText("Aucune image attachée.")
+            self._caption.setText(_('Aucune image attachée.'))
             return
         entry = self._entries[self._index]
         label = entry.get("label") or ""

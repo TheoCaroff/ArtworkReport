@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.services import instrument_types, panel_service
+from artworkreport.i18n import _
 
 OAS_RAW_PREFIX = "oas_raw"
 
@@ -45,14 +46,14 @@ class _TypeRow(QWidget):
         layout.addWidget(name_label)
         self.dir_edit = QPlainTextEdit()
         self.dir_edit.setPlaceholderText(
-            "Dossiers (un par ligne, facultatif)"
+            _('Dossiers (un par ligne, facultatif)')
         )
         self.dir_edit.setMaximumHeight(56)
         layout.addWidget(self.dir_edit, 1)
-        self.browse_button = QPushButton("Ajouter un dossier…")
+        self.browse_button = QPushButton(_('Ajouter un dossier…'))
         layout.addWidget(self.browse_button)
         self.browse_button.clicked.connect(self.browse)
-        self.clear_button = QPushButton("Vider")
+        self.clear_button = QPushButton(_('Vider'))
         layout.addWidget(self.clear_button)
         self.clear_button.clicked.connect(self.clear_directories)
         if not available:
@@ -102,7 +103,7 @@ class ImportTypesDialog(QDialog):
         super().__init__(parent)
         self.panel = panel
         self.panel_dir = panel_dir
-        self.setWindowTitle("Dossiers des données instrumentales")
+        self.setWindowTitle(_('Dossiers des données instrumentales'))
 
         outer = QVBoxLayout(self)
         outer.addWidget(QLabel(
@@ -130,8 +131,8 @@ class ImportTypesDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel
         )
-        buttons.button(QDialogButtonBox.Ok).setText("Importer")
-        buttons.button(QDialogButtonBox.Cancel).setText("Annuler")
+        buttons.button(QDialogButtonBox.Ok).setText(_('Importer'))
+        buttons.button(QDialogButtonBox.Cancel).setText(_('Annuler'))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
@@ -163,7 +164,7 @@ class ImportTypesDialog(QDialog):
 
     def add_free_row(self, default_label: str = "") -> None:
         label, ok = QInputDialog.getText(
-            self, "Champ libre", "Nom du type de données :",
+            self, _('Champ libre'), _('Nom du type de données :'),
             text=default_label,
         )
         if not ok or not label.strip():

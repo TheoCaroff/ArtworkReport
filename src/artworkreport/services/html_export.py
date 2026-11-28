@@ -17,6 +17,7 @@ import mimetypes
 import pathlib
 import shutil
 
+from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
@@ -281,8 +282,20 @@ th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
 th { background: #efe9dc; }
 """
 
+_JS_LABEL_KEYS = (
+    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
+    "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
+    "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
+    "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
+    "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
+    "Légende", "Arc-en-ciel",
+)
+
 _BOOTSTRAP_JS = """
 (function () {
+    function L(fr) {
+        return (window.AR_LABELS && window.AR_LABELS[fr]) || fr;
+    }
     try {
     var data = JSON.parse(
         document.getElementById("ar-data").textContent
@@ -293,12 +306,12 @@ _BOOTSTRAP_JS = """
     var zones = (data.panel && data.panel.zones) || [];
     var built = {};
     var AXES_LABELS = {
-        "nm": "Longueur d'onde (nm)", "cm^-1": "Nombre d'onde (cm\u207b\u00b9)",
-        "eV": "\u00c9nergie (eV)", "keV": "\u00c9nergie (keV)",
-        "canal": "Canal", "native": "Natif",
+        "nm": L("Longueur d'onde (nm)"), "cm^-1": L("Nombre d'onde (cm\u207b\u00b9)"),
+        "eV": L("Énergie (eV)"), "keV": L("Énergie (keV)"),
+        "canal": L("Canal"), "native": L("Natif"),
     };
     var Y_LABELS = {
-        "absorbance": "Absorbance", "transmittance": "Transmittance (%)",
+        "absorbance": L("Absorbance"), "transmittance": L("Transmittance (%)"),
     };
 
     function axesOf(payload) {
@@ -344,9 +357,9 @@ _BOOTSTRAP_JS = """
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
         [
-            ["Aucune", "none"], ["Aire totale", "area"],
-            ["Soustraire le minimum", "min"],
-            ["Maximum = 1", "max"], ["Min soustrait, max = 1", "min_max"],
+            [L("Aucune"), "none"], [L("Aire totale"), "area"],
+            [L("Soustraire le minimum"), "min"],
+            [L("Maximum = 1"), "max"], [L("Min soustrait, max = 1"), "min_max"],
         ].forEach(function (pair) {
             var opt = document.createElement("option");
             opt.value = pair[0] === pair[1] ? pair[0] : pair[1];
@@ -361,7 +374,7 @@ _BOOTSTRAP_JS = """
         rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
         bar.appendChild(rainbow);
         var raw = document.createElement("label");
-        raw.innerHTML = '<input type="checkbox" data-opt="raw"> Donn\u00e9es brutes';
+        raw.innerHTML = '<input type="checkbox" data-opt="raw"> "+ L("Données brutes") + '';
         bar.appendChild(raw);
         bar.addEventListener("change", refreshChart.bind(null, name));
     }
@@ -375,7 +388,7 @@ _BOOTSTRAP_JS = """
         try {
             ArtworkReportSpectra.render(el, payload, options);
         } catch (err) {
-            el.textContent = "Erreur d'affichage : " + err;
+            el.textContent = L("Erreur d'affichage : ") + err;
         }
     }
 
@@ -532,7 +545,7 @@ _BOOTSTRAP_JS = """
         var groups = {};
         attachments.forEach(function (a) {
             if (!a.data_uri) return;
-            var folder = groupBy === "zone" ? (a.zone || "(sans zone)")
+            var folder = groupBy === "zone" ? (a.zone || L("(sans zone)"))
                                             : (a.folder || "Autres");
             if (!groups[folder]) groups[folder] = [];
             groups[folder].push(a);
@@ -591,7 +604,7 @@ _BOOTSTRAP_JS = """
         // groups -> subgroups -> zones
         var byGroup = {};
         zones.forEach(function (zone) {
-            var g = zone.color_group || "(sans groupe)";
+            var g = zone.color_group || L("(sans groupe)");
             if (!byGroup[g]) byGroup[g] = [];
             byGroup[g].push(zone);
         });
@@ -780,7 +793,7 @@ _BOOTSTRAP_JS = """
         });
     });
     } catch (e) {
-        document.body.innerHTML += "<p style='color:red'>Erreur JS : " + e.message + "</p>";
+        document.body.innerHTML += "<p style='color:red'>" + L("Erreur JS : ") + e.message + "</p>";
     }
 })();
 """
@@ -788,7 +801,7 @@ _BOOTSTRAP_JS = """
 
 def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     """Assemble the final HTML page (static parts + embedded JSON)."""
-    title = html.escape(panel.name or "Panneau")
+    title = html.escape(panel.name or _('Panneau'))
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )
@@ -799,19 +812,19 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     }
     measures_html = _measures_html(panel, attachments_map)
     toc_items = [
-        ("#visualisation", "Visualisation"),
-        ("#zones", "Zones"),
-        ("#mesures", "Mesures"),
+        ("#visualisation", _("Visualisation")),
+        ("#zones", _("Zones")),
+        ("#mesures", _("Mesures")),
     ]
     if data.get("images"):
-        toc_items.append(("#photos", "Photos des zones et mesures"))
+        toc_items.append(("#photos", _("Photos des zones et mesures")))
     toc_html = "".join(
         f'<a href="{href}">{html.escape(label)}</a>'
         for href, label in toc_items
     )
     return (
         "<!DOCTYPE html>\n"
-        "<html lang=\"fr\">\n"
+        f'<html lang="{current_language()}">\n'
         "<head>\n"
         "<meta charset=\"utf-8\">\n"
         f"<title>{title} — ArtworkReport</title>\n"
@@ -837,6 +850,9 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         f"{_json_block(data)}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
+        "<script>window.AR_LABELS = "
+        f'{_json_block({key: _(key) for key in _JS_LABEL_KEYS})}'
+        "</script>\n"
         f"<script>{_BOOTSTRAP_JS}</script>\n"
         "</body>\n</html>\n"
     )
@@ -857,7 +873,7 @@ def _images_html(items: list[dict]) -> str:
         by_owner.setdefault(key, []).append(item)
     parts = ["<h3>Photos des zones et mesures</h3>"]
     for (owner_type, owner_name), group in by_owner.items():
-        kind = "Zone" if owner_type == "zone" else "Mesure"
+        kind = "Zone" if owner_type == "zone" else _('Mesure')
         parts.append(f"<h4>{kind} : {html.escape(owner_name)}</h4>")
         parts.append('<div class="ar-images">')
         for item in group:
@@ -920,7 +936,7 @@ def _spectra_html(spectra: dict) -> str:
             f'<div class="ar-chart" id="chart-{key}"></div></div>'
         )
     if not tabs:
-        return "<p>Aucune série à afficher.</p>"
+        return _("<p>Aucune série à afficher.</p>")
     return (
         '<div class="ar-tabs">' + "\n".join(tabs) + "</div>\n"
         + "\n".join(panels)
@@ -928,20 +944,20 @@ def _spectra_html(spectra: dict) -> str:
 
 
 _STATUS_GROUPS = (
-    ("Mesures traitées", ("processed", "interpreted")),
-    ("Mesures brutes", ("raw",)),
+    (_("Mesures traitées"), ("processed", "interpreted")),
+    (_("Mesures brutes"), ("raw",)),
 )
 
 
 def _measures_html(panel: Panel, attachments: dict) -> str:
     parts = [
-        "<h2>Mesures</h2>",
+        _("<h2>Mesures</h2>"),
         '<div class="ar-dl-row">'
         '<button id="ar-dl-zone" type="button">'
-        "Télécharger par zone (zip)</button> "
-        '<button id="ar-dl-type" type="button">'
-        "Télécharger par type (zip)</button>"
-        "</div>",
+        + _("Télécharger par zone (zip)</button> ")
+        + '<button id="ar-dl-type" type="button">'
+        + _("Télécharger par type (zip)</button>")
+        + "</div>",
     ]
     for section_title, statuses in _STATUS_GROUPS:
         parts.append(f"<h3>{section_title}</h3>")
@@ -966,12 +982,14 @@ def _status_group_html(panel: Panel, statuses, attachments: dict) -> str:
             f'<h4>{html.escape(zone.name)}</h4>\n'
             f'<p class="ar-zone-comment">'
             f"{html.escape(zone.notes or '')}</p>\n"
-            "<table><tr><th>Mesure</th><th>Type</th><th>Commentaire</th>"
-            "<th>Fichier source</th><th>Télécharger</th></tr>\n"
-            f"{rows}\n</table>"
+            + _("<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>\n").format(
+                _("Mesure"), _("Type"), _("Commentaire"),
+                _("Fichier source"), _(_("Télécharger"))
+            )
+            + f"{rows}\n</table>"
         )
     if not blocks:
-        return "<p>Aucune mesure.</p>"
+        return _("<p>Aucune mesure.</p>")
     return "\n".join(blocks)
 
 

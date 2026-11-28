@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
+from artworkreport.i18n import _
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -50,7 +51,7 @@ class SpectrumCanvas(QWidget):
         painter.fillRect(self.rect(), QColor(255, 255, 255))
         if not self._x or not self._y:
             painter.setPen(QPen(QColor(110, 110, 110)))
-            painter.drawText(self.rect(), Qt.AlignCenter, "Aucune série lisible")
+            painter.drawText(self.rect(), Qt.AlignCenter, _('Aucune série lisible'))
             painter.end()
             return
         count = min(len(self._x), len(self._y))
@@ -153,7 +154,7 @@ class SpectrumViewerWindow(QMainWindow):
         self._measurement_id = measurement_id
         measurement = panel.measurement(measurement_id)
         if measurement is None:
-            series = {"ok": False, "error": "Mesure introuvable."}
+            series = {"ok": False, "error": _('Mesure introuvable.')}
         else:
             series = spectrum_data.measurement_series(
                 panel, measurement, panel_dir, factory
@@ -197,7 +198,7 @@ class SpectrumViewerWindow(QMainWindow):
         if not series.get("ok"):
             state = series.get("state", "")
             self.error_label.setText(
-                "⚠ " + str(series.get("error", "Lecture impossible"))
+                "⚠ " + str(series.get("error", _('Lecture impossible')))
                 + (f" [{state}]" if state else "")
             )
         if series.get("warnings"):
@@ -211,7 +212,7 @@ class SpectrumViewerWindow(QMainWindow):
             return (
                 "Le fichier n'a pas pu être lu.\n\n"
                 f"Erreur : {series.get('error', '?')}\n"
-                "Utilisez « Revérifier les fichiers » ou la relocalisation."
+                + _('Utilisez « Revérifier les fichiers » ou la relocalisation.')
             )
         lines = [
             f"Fichier : {series.get('filename', '')}",
@@ -223,7 +224,7 @@ class SpectrumViewerWindow(QMainWindow):
         metadata = series.get("metadata") or {}
         if metadata:
             lines.append("")
-            lines.append("Métadonnées :")
+            lines.append(_('Métadonnées :'))
             lines.extend(
                 f"  {key}: {value}" for key, value in sorted(metadata.items())
                 if not str(key).startswith("reader_")

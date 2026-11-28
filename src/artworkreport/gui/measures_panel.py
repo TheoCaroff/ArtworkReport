@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from artworkreport.gui.image_block import AttachedImagesBlock
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import panel_service
+from artworkreport.i18n import _
 
 
 class MeasurementPanel(QWidget):
@@ -82,8 +83,8 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.setVisible(False)  # shown for Raman only
 
         point_buttons = QHBoxLayout()
-        self.place_point_button = QPushButton("Placer le point sur la photo…")
-        self.remove_point_button = QPushButton("Retirer le point")
+        self.place_point_button = QPushButton(_('Placer le point sur la photo…'))
+        self.remove_point_button = QPushButton(_('Retirer le point'))
         self.place_point_button.setEnabled(False)
         self.remove_point_button.setEnabled(False)
         point_buttons.addWidget(self.place_point_button)
@@ -100,7 +101,7 @@ class MeasurementPanel(QWidget):
         # in-block title is redundant with the tab label: hidden here but
         # kept for the confirmation message of the removal.
         self.images_block = AttachedImagesBlock(
-            "Images de la mesure", "measurement", "Images à attacher à la mesure",
+            _('Images de la mesure'), "measurement", _('Images à attacher à la mesure'),
             show_title=False,
         )
         self.images_block.open_image.connect(self.open_image)
@@ -122,7 +123,7 @@ class MeasurementPanel(QWidget):
         images_layout.addWidget(self.images_block)
         self.tabs = QTabWidget()
         self.tabs.addTab(point_page, "Point d'analyse")
-        self.tabs.addTab(images_page, "Images de la mesure")
+        self.tabs.addTab(images_page, _('Images de la mesure'))
         layout.addWidget(self.tabs, 1)
 
         # Live edits (no save button): line edits commit on focus loss /
@@ -207,7 +208,7 @@ class MeasurementPanel(QWidget):
         self.place_point_button.setText(
             "Déplacer le point sur la photo…"
             if measurement.point is not None
-            else "Placer le point sur la photo…"
+            else _('Placer le point sur la photo…')
         )
         self.remove_point_button.setEnabled(measurement.point is not None)
         self.images_block.set_owner(measurement)
@@ -236,7 +237,7 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.setEnabled(False)
         self.excitation_label.setEnabled(False)
         self.place_point_button.setEnabled(False)
-        self.place_point_button.setText("Placer le point sur la photo…")
+        self.place_point_button.setText(_('Placer le point sur la photo…'))
         self.remove_point_button.setEnabled(False)
         self._refresh_title()
 
@@ -313,6 +314,6 @@ class MeasurementPanel(QWidget):
             return
         panel_service.clear_measurement_point(self._panel, self._measurement_id)
         self.remove_point_button.setEnabled(False)
-        self.place_point_button.setText("Placer le point sur la photo…")
+        self.place_point_button.setText(_('Placer le point sur la photo…'))
         self.status_message.emit("Point de la mesure retiré.")
         self.measurement_removed.emit(self._measurement_id)  # refresh overlays

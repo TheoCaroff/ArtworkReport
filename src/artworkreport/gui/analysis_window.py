@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.plots import resources
+from artworkreport.i18n import _
 
 # QtWebEngine ships in PySide6-WebEngine (part of the gui extra; it left
 # PySide6-Addons when PySide6 6.12 was released). Its
@@ -49,10 +50,10 @@ except (ImportError, ModuleNotFoundError):  # pragma: no cover
     WEBENGINE_AVAILABLE = False
 
 NORMALIZE_MODES = [
-    ("Aucune", "none"),
-    ("Aire totale", "area"),
-    ("Soustraire le minimum", "min"),
-    ("Maximum = 1", "max"),
+    (_('Aucune'), "none"),
+    (_('Aire totale'), "area"),
+    (_('Soustraire le minimum'), "min"),
+    (_('Maximum = 1'), "max"),
     ("Min soustrait, max = 1", "min_max"),
 ]
 
@@ -190,14 +191,14 @@ class AnalysisWindowBase(QDockWidget):
 
         # Normalisation (common): mode + optional bounds on the x axis.
         norm_row = QHBoxLayout()
-        norm_row.addWidget(QLabel("Normalisation :"))
+        norm_row.addWidget(QLabel(_('Normalisation :')))
         self.normalize_combo = QComboBox()
         for text, _mode in NORMALIZE_MODES:
             self.normalize_combo.addItem(text)
         self.normalize_combo.currentIndexChanged.connect(self._on_normalize_changed)
         norm_row.addWidget(self.normalize_combo)
         # Legend visibility, common to every analysis window.
-        self.legend_checkbox = QCheckBox("Légende")
+        self.legend_checkbox = QCheckBox(_('Légende'))
         self.legend_checkbox.setChecked(True)
         self.legend_checkbox.setToolTip("Afficher/masquer la légende Plotly.")
         self.legend_checkbox.toggled.connect(
@@ -651,7 +652,7 @@ class OasAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__("Analyse OAS", parent)
+        super().__init__(_('Analyse OAS'), parent)
         self.analysis_key = "oas"
 
     def _build_specific_controls(self, layout) -> None:
@@ -708,7 +709,7 @@ class RamanAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__("Analyse Raman", parent)
+        super().__init__(_('Analyse Raman'), parent)
         self.analysis_key = "raman"
 
     def _build_specific_controls(self, layout) -> None:
@@ -742,7 +743,7 @@ class XrfAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__("Analyse XRF", parent)
+        super().__init__(_('Analyse XRF'), parent)
         self.analysis_key = "xrf"
 
     def _build_specific_controls(self, layout) -> None:

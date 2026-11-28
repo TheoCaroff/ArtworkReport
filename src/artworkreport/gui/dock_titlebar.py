@@ -12,6 +12,7 @@ consumption freezes a floating window as well.
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
+from artworkreport.i18n import _
     QHBoxLayout,
     QLabel,
     QDockWidget,
