@@ -363,7 +363,7 @@ class PhotoViewer(QGraphicsView):
             handle.setPos(point.x() - _HANDLE_RADIUS, point.y() - _HANDLE_RADIUS)
             handle.setBrush(QColor(255, 60, 60))
             handle.setPen(QPen(QColor(255, 255, 255), 0))
-            handle.setToolTip(f"Sommet {len(self._handles) + 1}")
+            handle.setToolTip(_("Sommet {n}").format(n=len(self._handles) + 1))
             handle.setZValue(20)
             scene.addItem(handle)
             self._handles.append(handle)

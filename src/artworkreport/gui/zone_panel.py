@@ -279,10 +279,15 @@ class ZonePanel(QWidget):
                     f"{measurement.source_file.filename}\n"
                 )
                 if measurement.name:
-                    caption += f"point : {measurement.name}"
-                    caption += " (placé)" if measurement.point is not None else " (non placé)"
+                    caption += _("point : {name}").format(name=measurement.name)
+                    caption += (
+                        _(" (placé)") if measurement.point is not None
+                        else _(" (non placé)")
+                    )
                     caption += "\n"
-                caption += f"{label} — profil {measurement.profile}"
+                caption += _("{label} — profil {profile}").format(
+                    label=label, profile=measurement.profile
+                )
                 item = QListWidgetItem(caption)
                 item.setData(Qt.UserRole, measurement.id)
                 if state not in ("resolved", ""):

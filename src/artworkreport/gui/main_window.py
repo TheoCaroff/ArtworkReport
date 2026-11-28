@@ -998,7 +998,9 @@ class MainWindow(QMainWindow):
         self.refresh_overlays()
         self.viewer.highlight_zone(zone_id)
         self.statusBar().showMessage(
-            f"Contour de « {zone.name} » mis à jour — pensez à enregistrer."
+            _("Contour de « {name} » mis à jour — pensez à enregistrer.").format(
+                name=zone.name
+            )
         )
 
     def resize_selected_zone(self) -> None:
@@ -1060,13 +1062,19 @@ class MainWindow(QMainWindow):
             if entry["skipped"]:
                 # no directory filled for this type: not shown at all
                 continue
-            line = f"• {entry['label']} : {len(entry['imported'])} mesure(s) importée(s)"
+            line = _("• {label} : {n} mesure(s) importée(s)").format(
+                label=entry['label'], n=len(entry['imported'])
+            )
             if entry.get("images_imported"):
-                line += f", {len(entry['images_imported'])} image(s) attachée(s)"
+                line += _(", {n} image(s) attachée(s)").format(
+                    n=len(entry['images_imported'])
+                )
             summary.append(line)
             if entry["needs_manual"]:
                 summary.append(
-                    f"      ⚠ {len(entry['needs_manual'])} nom(s) en conflit :"
+                    _("      ⚠ {n} nom(s) en conflit :").format(
+                        n=len(entry['needs_manual'])
+                    )
                 )
                 for item in entry["needs_manual"][:6]:
                     summary.append(f"      – {item['file']} ({item['reason']})")
@@ -1142,9 +1150,11 @@ class MainWindow(QMainWindow):
             return
         count = sum(1 for m in self.panel.measurements if m.zone_id == zone_id)
         answer = QMessageBox.question(
-            self, "Supprimer la zone",
-            f"Supprimer « {zone.name} » ({zone_id})\n"
-            f"et ses {count} mesure(s) associée(s) ?",
+            self, _("Supprimer la zone"),
+            _("Supprimer « {name} » ({zone_id})\n"
+              "et ses {count} mesure(s) associée(s) ?").format(
+                name=zone.name, zone_id=zone_id, count=count
+            ),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if answer != QMessageBox.Yes:
@@ -1205,22 +1215,26 @@ class MainWindow(QMainWindow):
                 panel_repository.save(
                     self.panel, self.panel_dir / f"{self.panel.name}.panel.json"
                 )
-                saved_note = "\n\nLes nouveaux emplacements ont été enregistrés."
-            except Exception as error:
-                saved_note = (
-                    "\n\n⚠ Enregistrement impossible : "
-                    f"{error}\nFaites Fichier → Enregistrer pour conserver "
-                    "les nouveaux emplacements."
+                saved_note = _(
+                    "\n\nLes nouveaux emplacements ont été enregistrés."
                 )
+            except Exception as error:
+                saved_note = _(
+                    "\n\n⚠ Enregistrement impossible : {error}\n"
+                    "Faites Fichier → Enregistrer pour conserver "
+                    "les nouveaux emplacements."
+                ).format(error=error)
             self._update_title()
         QMessageBox.information(
             self, "Relocalisation", self._relocation_summary(report) + saved_note
         )
         self.statusBar().showMessage(
-            "Relocalisation : "
-            f"{len(report['resolved'])} fichiers résolus, "
-            f"{len(report['needs_relocation'])} introuvables, "
-            f"{len(report['changed'])} modifiés."
+            _("Relocalisation : {resolved} fichiers résolus, "
+              "{missing} introuvables, {changed} modifiés.").format(
+                resolved=len(report['resolved']),
+                missing=len(report['needs_relocation']),
+                changed=len(report['changed']),
+            )
         )
 
     _MAX_REPORT_ITEMS = 8
@@ -1235,7 +1249,11 @@ class MainWindow(QMainWindow):
                 line += f"\n        → {detail['path']}"
             lines.append(line)
         if len(details) > cls._MAX_REPORT_ITEMS:
-            lines.append(f"… et {len(details) - cls._MAX_REPORT_ITEMS} autre(s)")
+            lines.append(
+                _("… et {n} autre(s)").format(
+                    n=len(details) - cls._MAX_REPORT_ITEMS
+                )
+            )
         return lines
 
     @classmethod
@@ -1250,25 +1268,26 @@ class MainWindow(QMainWindow):
         parts = []
         if moved:
             parts.append(
-                f"✔ Déplacés et retrouvés ({len(moved)}) :\n"
+                _("✔ Déplacés et retrouvés ({n}) :\n").format(n=len(moved))
                 + "\n".join(cls._report_lines(moved))
             )
         if inplace:
             parts.append(
-                f"✔ Restés à leur place ({len(inplace)}) :\n"
+                _("✔ Restés à leur place ({n}) :\n").format(n=len(inplace))
                 + "\n".join(cls._report_lines(inplace))
             )
         if changed:
             parts.append(
-                f"⚠ Modifiés depuis l'enrôlement ({len(changed)}) — non "
-                "ré-attachés, le contenu ne correspond plus à l'empreinte "
-                "SHA-256 :\n"
+                _("⚠ Modifiés depuis l'enrôlement ({n}) — non "
+                  "ré-attachés, le contenu ne correspond plus à l'empreinte "
+                  "SHA-256 :\n").format(n=len(changed))
                 + "\n".join(cls._report_lines(changed))
             )
         if missing:
             parts.append(
-                f"✖ Introuvables ({len(missing)}) — relancez la relocalisation "
-                "en indiquant le dossier de destination du déplacement :\n"
+                _("✖ Introuvables ({n}) — relancez la relocalisation "
+                  "en indiquant le dossier de destination du déplacement :\n"
+                  ).format(n=len(missing))
                 + "\n".join(cls._report_lines(missing))
             )
         if not parts:

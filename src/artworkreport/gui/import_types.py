@@ -40,7 +40,11 @@ class _TypeRow(QWidget):
         self.available = available
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        caption = label if available else f"{label} — (à venir, ignoré)"
+        caption = (
+            label
+            if available
+            else _("{label} — (à venir, ignoré)").format(label=label)
+        )
         name_label = QLabel(caption)
         name_label.setMinimumWidth(220)
         layout.addWidget(name_label)

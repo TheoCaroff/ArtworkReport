@@ -217,8 +217,8 @@ class AttachedImagesBlock(QWidget):
             except Exception as error:
                 QMessageBox.warning(self, _('Image impossible à attacher'), str(error))
         self.status_message.emit(
-            f"{len(paths)} image(s) attachée(s) (fichier(s) conservé(s) sur place)."
-            " Pensez à enregistrer le panneau."
+            _("{n} image(s) attachée(s) (fichier(s) conservé(s) sur place).")
+            + _(" Pensez à enregistrer le panneau.").format(n=len(paths))
         )
         # Never rebuild a list synchronously inside a click handler.
         QTimer.singleShot(0, self.refresh_images)
@@ -230,9 +230,11 @@ class AttachedImagesBlock(QWidget):
             return
         answer = QMessageBox.question(
             self, _("Retirer l'image"),
-            f"Détacher « {image.file.filename} » de "
-            f"{self.title_label.text().casefold()} ?\n"
-            "Le fichier d'origine n'est jamais supprimé du disque.",
+            _("Détacher « {filename} » de {owner} ?\n"
+              "Le fichier d'origine n'est jamais supprimé du disque.").format(
+                filename=image.file.filename,
+                owner=self.title_label.text().casefold(),
+            ),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if answer != QMessageBox.Yes:

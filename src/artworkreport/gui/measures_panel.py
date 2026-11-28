@@ -280,10 +280,12 @@ class MeasurementPanel(QWidget):
         if measurement is None:
             return
         answer = QMessageBox.question(
-            self, "Supprimer la mesure",
-            f"Supprimer la mesure « {measurement.type} · "
-            f"{measurement.source_file.filename} » ?\n"
-            "Le fichier d'origine n'est pas supprimé du disque.",
+            self, _("Supprimer la mesure"),
+            _("Supprimer la mesure « {type} · {filename} » ?\n"
+              "Le fichier d'origine n'est pas supprimé du disque.").format(
+                type=measurement.type,
+                filename=measurement.source_file.filename,
+            ),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if answer != QMessageBox.Yes:
