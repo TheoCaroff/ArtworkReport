@@ -10,6 +10,12 @@ import pytest
 
 _qt_session_exit_status = None
 
+# The GUI tests assert French labels: force the language for the whole
+# session, whatever the locale of the machine running the tests.
+from artworkreport.i18n import set_language as _set_language
+
+_set_language("fr", persist=False)
+
 
 def pytest_sessionfinish(session, exitstatus):
     # Remember the status: the early exit happens later, in

@@ -12,7 +12,6 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
-from artworkreport.i18n import _
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsPathItem,
@@ -21,6 +20,8 @@ from artworkreport.i18n import _
     QGraphicsSimpleTextItem,
     QGraphicsView,
 )
+
+from artworkreport.i18n import _
 
 _POINT_RADIUS = 5.0
 _HANDLE_RADIUS = 6.0
