@@ -163,6 +163,33 @@ _TRANSLATIONS: dict[str, str] = {
         "Measurement deleted ({measurement_id}). Remember to save the panel.",
     " Pensez à enregistrer le panneau.":
         " Remember to save the panel.",
+    'Zone supprimée ({zone_id}) avec ses mesures ({removed}).': 'Zone deleted ({zone_id}) along with its measurements ({removed}).',
+    '✔ Déplacés et retrouvés ({n}):\n': '✔ Moved and found again ({n}):\n',
+    '✔ Restés à leur place ({n}):\n': '✔ Still in place ({n}):\n',
+    "⚠ Modifiés depuis l'enrôlement ({n}) — non ré-attachés, le contenu ne correspond plus à l'empreinte SHA-256 :\n": '⚠ Changed since registration ({n}) — not re-attached, the content no longer matches the SHA-256 fingerprint:\n',
+    '✖ Introuvables ({n}) — relancez la relocalisation en indiquant le dossier de destination du déplacement :\n': '✖ Not found ({n}) — run the relocation again, pointing to the destination folder of the move:\n',
+    '<p>Aucune série à afficher.</p>': '<p>No series to display.</p>',
+    '<h2>Mesures</h2>': '<h2>Measurements</h2>',
+    'Télécharger par zone (zip)</button> ': 'Download by zone (zip)</button> ',
+    'Télécharger par type (zip)</button>': 'Download by type (zip)</button>',
+    'Type': 'Type',
+    'Fichier source': 'Source file',
+    "Zone supprimée ({zone_id}) avec ses mesures ({removed}).":
+        "Zone deleted ({zone_id}) along with its measurements ({removed}).",
+    "✔ Déplacés et retrouvés ({n}):\n":
+        "✔ Moved and found again ({n}):\n",
+    "✔ Restés à leur place ({n}):\n":
+        "✔ Still in place ({n}):\n",
+    "⚠ Modifiés depuis l'enrôlement ({n}) — non ré-attachés, le contenu ne correspond plus à l'empreinte SHA-256 :\n":
+        "⚠ Changed since registration ({n}) — not re-attached, the content no longer matches the SHA-256 fingerprint:\n",
+    "✖ Introuvables ({n}) — relancez la relocalisation en indiquant le dossier de destination du déplacement :\n":
+        "✖ Not found ({n}) — run the relocation again, pointing to the destination folder of the move:\n",
+    "<p>Aucune série à afficher.</p>": "<p>No series to display.</p>",
+    "<h2>Mesures</h2>": "<h2>Measurements</h2>",
+    "Télécharger par zone (zip)</button> ": "Download by zone (zip)</button> ",
+    "Télécharger par type (zip)</button>": "Download by type (zip)</button>",
+    "Type": "Type",
+    "Fichier source": "Source file",
     '\n\nLes nouveaux emplacements ont été enregistrés.': '\n\nThe new locations have been saved.',
     '\n\n⚠ Enregistrement impossible : {error}\nFaites Fichier → Enregistrer pour conserver les nouveaux emplacements.': '\n\n⚠ Cannot save: {error}\nUse File → Save to keep the new locations.',
     '      ⚠ {n} nom(s) en conflit :': '      ⚠ {n} conflicting name(s):',
