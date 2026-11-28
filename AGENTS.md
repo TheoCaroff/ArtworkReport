@@ -170,7 +170,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
    d'œuvres différentes (application uniquement). Racine « Panneau » dans
    l'arbre déjà en place.
-3. **Multilingue** (fr/en) : chaînes de l'UI à extraire.
+3. **Multilingue** (fr/en) : livré — langue source = français, catalogue
+   anglais dans `src/artworkreport/i18n.py` (`_()` + `_TRANSLATIONS`),
+   détection de la locale de l'OS au démarrage, choix manuel persistant dans
+   Affichage → Langue. **Règle pour toute modification future : envelopper
+   chaque nouvelle chaîne d'UI dans `_()` et ajouter sa traduction anglaise
+   au catalogue ; ne jamais construire de texte d'UI par concaténation de
+   fragments traduits (utiliser des templates `_("{x}").format(...)`).
 4. **Composition chimique** : attendre le format de fichier de l'utilisateur.
 5. Réactiver CI (macOS/3.12) sur demande.
 

@@ -357,7 +357,9 @@ class MainWindow(QMainWindow):
             adapted = panel_service.refresh_measurement_profiles(self.panel, self.factory)
         except Exception as error:
             adapted = 0
-            self.statusBar().showMessage(f"Adaptation aux profils impossible : {error}")
+            self.statusBar().showMessage(
+                _("Adaptation aux profils impossible : {error}").format(error=error)
+            )
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -372,7 +374,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Panneau « {self.panel.name} » — {len(self.panel.zones)} zones, "
             f"{len(self.panel.measurements)} mesures"
-            + (f" — {adapted} mesure(s) adaptée(s) aux profils récents" if adapted else "")
+            + (_(" — {n} mesure(s) adaptée(s) aux profils récents").format(n=adapted) if adapted else "")
         )
 
     def save_panel(self) -> None:
@@ -391,7 +393,9 @@ class MainWindow(QMainWindow):
         except Exception as error:
             QMessageBox.critical(self, _('Enregistrement impossible'), str(error))
             return
-        self.statusBar().showMessage(f"Panneau enregistré : {target}")
+        self.statusBar().showMessage(
+            _("Panneau enregistré : {target}").format(target=target)
+        )
 
     def export_html_report(self):
         if self.panel is None:
@@ -408,7 +412,9 @@ class MainWindow(QMainWindow):
         if not target:
             return
         html_export.write_html_export(self.panel, self.panel_dir, target)
-        self.statusBar().showMessage(f"Rapport HTML exporté : {target}")
+        self.statusBar().showMessage(
+            _("Rapport HTML exporté : {target}").format(target=target)
+        )
         self._update_title()
 
     def add_photo(self) -> None:
@@ -426,7 +432,11 @@ class MainWindow(QMainWindow):
             panel_service.set_main_photo(self.panel, photo.id)
         self.current_photo_id = photo.id
         self._load_photo_display(photo)
-        self.statusBar().showMessage(f"Photo référencée : {photo.file.filename}")
+        self.statusBar().showMessage(
+            _("Photo référencée : {filename}").format(
+                filename=photo.file.filename
+            )
+        )
 
     # ---------- photo & drawing ----------
 
@@ -469,7 +479,11 @@ class MainWindow(QMainWindow):
         )
         self.refresh_overlays()
         self.refresh_zone_tree()
-        self.statusBar().showMessage(f"Zone « {zone.name} » créée ({zone.id})")
+        self.statusBar().showMessage(
+            _("Zone « {name} » créée ({id})").format(
+                name=zone.name, id=zone.id
+            )
+        )
 
     # ---------- overlays (zones + measurement points) ----------
 
@@ -537,7 +551,7 @@ class MainWindow(QMainWindow):
         self.measures_panel.select_measurement(measurement_id)
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
-            f"Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer."
+            _("Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer.").format(x=x, y=y)
         )
 
     def on_measurement_point_clicked(self, measurement_id: str) -> None:
@@ -967,7 +981,9 @@ class MainWindow(QMainWindow):
     def on_zone_updated(self, zone_id: str) -> None:
         self.refresh_zone_tree()
         self.refresh_overlays()
-        self.statusBar().showMessage(f"Zone mise à jour ({zone_id}) — pensez à enregistrer.")
+        self.statusBar().showMessage(
+            _("Zone mise à jour ({zone_id}) — pensez à enregistrer.").format(zone_id=zone_id)
+        )
 
     def on_zone_resized(self, zone_id: str, points) -> None:
         if self.panel is None:
@@ -1077,14 +1093,17 @@ class MainWindow(QMainWindow):
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.schedule_analysis_refresh()
-        self.statusBar().showMessage(f"Mesure ajoutée ({measurement_id})")
+        self.statusBar().showMessage(
+            _("Mesure ajoutée ({measurement_id})").format(measurement_id=measurement_id)
+        )
 
     def on_measurement_removed(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
-            f"Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau."
+            _("Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau.").format(
+                measurement_id=measurement_id)
         )
 
     def on_measurement_changed(self, measurement_id: str) -> None:
@@ -1142,8 +1161,9 @@ class MainWindow(QMainWindow):
         self.refresh_overlays()
         self.viewer.highlight_zone(None)
         self.statusBar().showMessage(
-            f"Zone supprimée ({zone_id}) avec ses mesures ({removed})."
-            " Pensez à enregistrer le panneau."
+            _("Zone supprimée ({zone_id}) avec ses mesures ({removed}).").format(
+                zone_id=zone_id, removed=removed)
+            + _(" Pensez à enregistrer le panneau.")
         )
 
     def relocate_all(self) -> None:

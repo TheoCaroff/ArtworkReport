@@ -145,6 +145,24 @@ _TRANSLATIONS: dict[str, str] = {
         "Scientific data (*.mca *.txt *.csv *.dat *.TXT *.CSV);;All files (*)",
     "Zone mise à jour ({zone_id}) — pensez à enregistrer.":
         "Zone updated ({zone_id}) — remember to save.",
+    "Zone « {name} » créée ({id})":
+        "Zone « {name} » created ({id})",
+    "Panneau enregistré : {target}":
+        "Panel saved: {target}",
+    "Rapport HTML exporté : {target}":
+        "HTML report exported: {target}",
+    "Photo référencée : {filename}":
+        "Picture referenced: {filename}",
+    "Adaptation aux profils impossible : {error}":
+        "Cannot adapt to profiles: {error}",
+    "Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer.":
+        "Measurement point placed ({x:.0f}, {y:.0f}) — remember to save.",
+    "Mesure ajoutée ({measurement_id})":
+        "Measurement added ({measurement_id})",
+    "Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau.":
+        "Measurement deleted ({measurement_id}). Remember to save the panel.",
+    " Pensez à enregistrer le panneau.":
+        " Remember to save the panel.",
     "Français": "French",
     "English": "English",
     "Langue": "Language",

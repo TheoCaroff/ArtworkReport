@@ -445,7 +445,14 @@ exporté dans l'application.
   (superposition de courbes venant d'œuvres différentes — côté application
   uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier
   pas en place : la racine « Panneau : nom » dans l'arbre des zones.
-- **Interface multilingue** (français et anglais pour commencer).
+- **Interface multilingue** (livré) : le français est la langue source
+  (chaînes littérales du code) et l'anglais est fourni par le catalogue
+  `_TRANSLATIONS` du module `artworkreport/i18n.py`. La langue est détectée
+  au démarrage (locale de l'OS : français si locale fr, anglais sinon) et le
+  choix manuel se fait dans Affichage → Langue (persistant). **Toute
+  nouvelle chaîne d'interface doit être enveloppée dans `_()`** et, si elle
+  est dynamique (f-string), convertie en template : `_("texte {x}").format(...)`,
+  puis ajoutée au catalogue anglais de `i18n.py`.
 - **Composition chimique** : profil de lecture à définir (format à fournir).
 - **CI GitHub** : actuellement en déclenchement manuel uniquement (plus de
   crédits Actions) ; la matrice macOS et Python 3.12 est commentée dans
