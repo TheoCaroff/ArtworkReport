@@ -32,6 +32,9 @@ def test_unknown_string_falls_back_to_itself():
 
 
 def test_detect_language_reads_the_environment(monkeypatch):
+    # neutralise la locale OS de la machine : le test doit uniquement
+    # refléter les variables d'environnement
+    monkeypatch.setattr(i18n.locale, "getdefaultlocale", lambda: (None, None))
     for var in ("LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("LANG", "fr_FR.UTF-8")
