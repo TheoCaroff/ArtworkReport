@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from artworkreport.i18n import _
 from artworkreport import i18n
 
 
@@ -31,6 +32,8 @@ def test_unknown_string_falls_back_to_itself():
 
 
 def test_detect_language_reads_the_environment(monkeypatch):
+    for var in ("LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("LANG", "fr_FR.UTF-8")
     assert i18n.detect_language() == "fr"
     monkeypatch.setenv("LANG", "en_GB.UTF-8")
