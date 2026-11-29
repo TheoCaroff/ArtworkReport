@@ -192,6 +192,9 @@ _TRANSLATIONS: dict[str, str] = {
     "Télécharger par type (zip)</button>": "Download by type (zip)</button>",
     "Type": "Type",
     "Fichier source": "Source file",
+    "Spectres XRF": "XRF spectra",
+    "Spectres Raman": "Raman spectra",
+    "Spectres optiques (OAS)": "Optical absorption spectra (OAS)",
     'Panneau « {name} » — {nzones} zones, {nmeasures} mesures': 'Panel « {name} » — {nzones} zones, {nmeasures} measurements',
     'Photo introuvable ({filename}) — utilisez Outils → Relocaliser': 'Picture not found ({filename}) — use Tools → Relocate',
     'Images de la zone — {name}': 'Zone pictures — {name}',
@@ -450,5 +453,4 @@ def apply_startup_language() -> None:
     set_language(saved if saved else detect_language(), persist=False)
 
 
-if load_saved_language() is None and detect_language() != "fr":
-    _CURRENT = "en"
+apply_startup_language()

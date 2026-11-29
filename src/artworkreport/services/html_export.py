@@ -928,7 +928,7 @@ def _spectra_html(spectra: dict) -> str:
             continue
         tabs.append(
             f'<button class="ar-tab" data-tab="{key}" type="button">'
-            f"{html.escape(chart_title)}</button>"
+            f"{html.escape(_(chart_title))}</button>"
         )
         panels.append(
             f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
@@ -944,8 +944,8 @@ def _spectra_html(spectra: dict) -> str:
 
 
 _STATUS_GROUPS = (
-    (_(_("Mesures traitées")), ("processed", "interpreted")),
-    (_(_("Mesures brutes")), ("raw",)),
+    ("Mesures traitées", ("processed", "interpreted")),
+    ("Mesures brutes", ("raw",)),
 )
 
 
@@ -960,7 +960,7 @@ def _measures_html(panel: Panel, attachments: dict) -> str:
         + "</div>",
     ]
     for section_title, statuses in _STATUS_GROUPS:
-        parts.append(f"<h3>{section_title}</h3>")
+        parts.append(f"<h3>{_(section_title)}</h3>")
         parts.append(_status_group_html(panel, statuses, attachments))
     return "\n".join(parts)
 

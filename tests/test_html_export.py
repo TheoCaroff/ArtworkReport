@@ -88,3 +88,56 @@ def test_write_html_export_writes_a_complete_document(tmp_path):
     content = target.read_text(encoding="utf-8")
     assert content.startswith("<!DOCTYPE html>")
     assert 'id="ar-data"' in content
+
+
+def _make_xrf_panel(tmp_path: pathlib.Path) -> Panel:
+    panel = Panel(name="i18n")
+    zone = Zone(id="", name="Rouge A", color_group="Rouge")
+    panel.zones.append(zone)
+    source = tmp_path / "Ba25_A-xrf.mca"
+    source.write_text("# fake\n" + "\n".join(str(i) for i in range(10)) + "\n",
+                      encoding="utf-8")
+    panel.measurements.append(
+        Measurement(
+            id="",
+            zone_id=zone.id,
+            type="xrf",
+            status="raw",
+            name="XRF_1",
+            source_file=make_file_ref(source, tmp_path),
+        )
+    )
+    return panel
+
+
+def test_tab_titles_are_translated(tmp_path, monkeypatch):
+    from artworkreport import i18n
+
+    panel = _make_xrf_panel(tmp_path)
+    monkeypatch.setattr(i18n, "settings_path", lambda: tmp_path / "settings.json")
+
+    i18n.set_language("fr", persist=False)
+    doc_fr = build_export_document(panel, tmp_path)
+    assert "Spectres XRF" in doc_fr
+
+    i18n.set_language("en", persist=False)
+    doc_en = build_export_document(panel, tmp_path)
+    assert "XRF spectra" in doc_en
+    assert "Spectres XRF" not in doc_en
+
+
+def test_status_group_titles_are_translated(tmp_path, monkeypatch):
+    from artworkreport import i18n
+
+    panel = _make_xrf_panel(tmp_path)
+    monkeypatch.setattr(i18n, "settings_path", lambda: tmp_path / "settings.json")
+
+    i18n.set_language("en", persist=False)
+    doc_en = build_export_document(panel, tmp_path)
+    assert "Raw measurements" in doc_en
+    assert "Processed measurements" in doc_en
+
+    i18n.set_language("fr", persist=False)
+    doc_fr = build_export_document(panel, tmp_path)
+    assert "Mesures brutes" in doc_fr
+    assert "Mesures traitées" in doc_fr
