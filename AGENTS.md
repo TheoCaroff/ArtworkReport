@@ -89,10 +89,10 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 
 ## Conventions GUI (points durs acquis à ne pas casser)
 
-- **Fenêtres ancrables** : Panneau (arbre), Visuel du panneau (photo),
+- **Fenêtres ancrables** : Liste objet (arbre), Visuel du panneau (photo),
   Zone d'analyse, Mesure, + fenêtres d'analyse XRF/OAS/Raman (flottantes par
   défaut, cachées au démarrage, débrayables du menu Affichage).
-- **Disposition par défaut** : 1/6 de la largeur pour le Panneau, 4/6 pour la
+- **Disposition par défaut** : 1/6 de la largeur pour la Liste objet, 4/6 pour la
   photo, 1/6 pour la colonne droite (Zone d'analyse + Mesure, 7:4 vertical).
   Attention : les `QLabel` de titres et les longs textes ne doivent **jamais**
   dicter une largeur minimale (`QSizePolicy.Ignored`, wordWrap) — c'était une

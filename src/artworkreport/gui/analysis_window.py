@@ -671,25 +671,24 @@ class OasAnalysisWindow(AnalysisWindowBase):
         )
 
         x_row = QHBoxLayout()
-        x_row.addWidget(QLabel("Axe X :"))
+        x_row.addWidget(QLabel(_("Axe X :")))
         nm = QPushButton("nm")
         cm = QPushButton("cm⁻¹")
         ev = QPushButton("eV")
         for button in (nm, cm, ev):
             x_row.addWidget(button)
         x_row.addStretch(1)
+        # Rainbow of absorbed colours, on the same row as the x-axis
+        # units (checked by default in the OAS window).
+        self.rainbow_checkbox = QCheckBox(_("Couleurs absorbées (arc-en-ciel)"))
+        self.rainbow_checkbox.setChecked(True)
+        self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
+        x_row.addWidget(self.rainbow_checkbox)
         layout.addLayout(x_row)
         nm.clicked.connect(lambda: self._on_x_mode_chosen("nm"))
         cm.clicked.connect(lambda: self._on_x_mode_chosen("cm^-1"))
         ev.clicked.connect(lambda: self._on_x_mode_chosen("eV"))
         self._add_mode_buttons("x_mode", {"nm": nm, "cm^-1": cm, "eV": ev})
-
-        # Rainbow of absorbed colours, pinned to the top of the figure
-        # (checked by default in the OAS window).
-        self.rainbow_checkbox = QCheckBox(_("Couleurs absorbées (arc-en-ciel)"))
-        self.rainbow_checkbox.setChecked(True)
-        self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
-        layout.addWidget(self.rainbow_checkbox)
 
 
 class RamanAnalysisWindow(AnalysisWindowBase):
@@ -714,7 +713,7 @@ class RamanAnalysisWindow(AnalysisWindowBase):
 
     def _build_specific_controls(self, layout) -> None:
         x_row = QHBoxLayout()
-        x_row.addWidget(QLabel("Axe X :"))
+        x_row.addWidget(QLabel(_("Axe X :")))
         cm = QPushButton("cm⁻¹")
         nm = QPushButton("nm")
         x_row.addWidget(cm)
@@ -748,7 +747,7 @@ class XrfAnalysisWindow(AnalysisWindowBase):
 
     def _build_specific_controls(self, layout) -> None:
         x_row = QHBoxLayout()
-        x_row.addWidget(QLabel("Axe X :"))
+        x_row.addWidget(QLabel(_("Axe X :")))
         kev = QPushButton("keV")
         canal = QPushButton(_("Canal"))
         x_row.addWidget(kev)

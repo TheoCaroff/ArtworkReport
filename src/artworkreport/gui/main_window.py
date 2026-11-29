@@ -84,7 +84,7 @@ class MainWindow(QMainWindow):
         self._updating_tree = False
         self._default_dock_sizes_applied = False
 
-        self.panel_dock = QDockWidget(_(_('Panneau')), self)
+        self.panel_dock = QDockWidget(_(_('Liste objet')), self)
         self.panel_dock.setObjectName("panelDock")
         self.panel_dock.setWidget(self.zone_tree)
         # Panneau  |  photo  |  Zone d'analyse + Mesure : the photo itself is a

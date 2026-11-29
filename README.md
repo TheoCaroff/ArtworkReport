@@ -67,7 +67,7 @@ et coche globale), propriétés et mesures par zone, assistant de
 relocalisation, champ commentaire par mesure, retouche des contours
 (poignées), masquage des zones et des points, suppression d'une zone
 (menu Zone, confirmée, avec ses mesures) et menu Affichage pour afficher/
-masquer les fenêtres ancrables (Panneau, Visuel du panneau, Zone d'analyse,
+masquer les fenêtres ancrables (Liste objet, Visuel du panneau, Zone d'analyse,
 Mesure) et les arrimer toutes à la fenêtre. Cliquer une zone directement
 sur la photo la sélectionne (arbre + propriétés + surlignage). Chaque
 mesure peut recevoir **un point de localisation** (nom + position en
@@ -75,7 +75,7 @@ pixels d'image) affiché en vert sur la photo et listé sous sa zone dans
 l'arbre ; un double-clic sur une mesure ouvre le **lecteur de spectre**
 (fenêtre indépendante, tracé effectué avec le même service de lecture que
 l'export HTML). Au lancement, la disposition par défaut donne
-1/6 de la largeur au Panneau, 4/6 à la photo et 1/6 à la colonne droite
+1/6 de la largeur à la Liste objet, 4/6 à la photo et 1/6 à la colonne droite
 (Zone d'analyse + Mesure).
 
 Dans l'interface : Outils → « Importer les données par type… » pour
@@ -224,7 +224,7 @@ ignoré).
   Le groupe et la racine passent en état intermédiaire si une seule zone est
   masquée.
 - **Fenêtres ancrables : verrouillage et indocable** : chaque fenêtre ancrable
-  (Panneau, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
+  (Liste objet, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
   a une barre de titre spécifique avec, à côté des boutons standards, deux
   nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
   actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
@@ -237,7 +237,7 @@ ignoré).
 - **Fenêtre ancrable « Visuel du panneau »** : la photo n'est plus un
   widget central mais une fenêtre ancrable comme les autres (cachée depuis
   le menu Affichage si besoin, réaffichable, arrimable par glissement).
-  Disposition par défaut identique à l'ancienne : Panneau à gauche, photo au
+  Disposition par défaut identique à l'ancienne : Liste objet à gauche, photo au
   centre, Zone d'analyse / Mesure à droite. L'imbrication des docks est
   activée : plusieurs fenêtres peuvent être posées côte à côte ; déposées
   l'une sur l'autre, elles se regroupent en onglets (comportement habituel

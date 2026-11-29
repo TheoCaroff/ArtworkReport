@@ -73,6 +73,7 @@ _TRANSLATIONS: dict[str, str] = {
     "Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)":
         "Pictures (*.png *.jpg *.jpeg *.tif *.tiff);;All files (*)",
     "Panneau": "Panel",
+    "Liste objet": "Object list",
     "Panneau, zones  ☑ = visible": "Panel, zones  ☑ = visible",
     "Visuel du panneau": "Panel view",
     "Zone d'analyse": "Analysis zone",
@@ -281,6 +282,7 @@ _TRANSLATIONS: dict[str, str] = {
     'Afficher/masquer la légende Plotly.': 'Show/hide the Plotly legend.',
     'Bornes de normalisation invalides : elles sont ignorées.': 'Invalid normalization bounds: they are ignored.',
     'Ordonnée :': 'Y axis:',
+    'Axe X :': 'X axis:',
     'Couleurs absorbées (arc-en-ciel)': 'Absorbed colors (rainbow)',
     'Coché : données brutes ; décoché : données traitées ou interprétées.': 'Checked: raw data; unchecked: processed or interpreted data.',
     "λ d'excitation définie par mesure (fenêtre Mesure, 532 nm par défaut)": 'Excitation wavelength set per measurement (Measurement window, 532 nm by default)',
