@@ -335,7 +335,7 @@ class MainWindow(QMainWindow):
         self.add_photo()
 
     def open_panel(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
+        path, _filter = QFileDialog.getOpenFileName(
             self, _('Ouvrir un panneau'), str(pathlib.Path.home()),
             _('Bases de panneau ArtworkReport (*.panel.json);;Tous les fichiers (*)'),
         )
@@ -403,7 +403,7 @@ class MainWindow(QMainWindow):
                 self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau.")
             )
             return
-        target, _ = QFileDialog.getSaveFileName(
+        target, _filter = QFileDialog.getSaveFileName(
             self,
             "Exporter le rapport HTML",
             f"{self.panel.name if self.panel else 'panneau'}.html",
@@ -421,7 +421,7 @@ class MainWindow(QMainWindow):
         if self.panel is None:
             QMessageBox.information(self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau."))
             return
-        path, _ = QFileDialog.getOpenFileName(
+        path, _filter = QFileDialog.getOpenFileName(
             self, _('Photographie du panneau'), str(pathlib.Path.home()),
             _('Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)'),
         )

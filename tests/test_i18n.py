@@ -61,3 +61,51 @@ def test_saved_language_roundtrip(tmp_path, monkeypatch):
 def test_unknown_language_is_rejected():
     with pytest.raises(ValueError):
         i18n.set_language("de")
+
+
+def test_no_function_assigns_to_underscore_and_calls_it():
+    """`_` est la fonction de traduction : une fonction qui lui assigne une
+    valeur jetable (`path, _ = ...`) la masque localement et provoque un
+    UnboundLocalError dès qu'elle appelle `_()` avant l'assignation."""
+    import ast
+    import glob
+
+    conflicts = []
+    for path in sorted(glob.glob("src/artworkreport/**/*.py", recursive=True)):
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            assigns = [
+                n for n in ast.walk(node)
+                if isinstance(n, (ast.Assign, ast.AugAssign, ast.For,
+                                  ast.With, ast.NamedExpr))
+            ]
+            hit = False
+            for n in assigns:
+                if isinstance(n, ast.Assign):
+                    targets = n.targets
+                elif isinstance(n, ast.AugAssign):
+                    targets = [n.target]
+                elif isinstance(n, ast.For):
+                    targets = [n.target]
+                elif isinstance(n, ast.With):
+                    targets = [i.optional_vars for i in n.items
+                               if i.optional_vars]
+                else:
+                    targets = [n.target]
+                for t in targets:
+                    if any(isinstance(s, ast.Name) and s.id == "_"
+                           for s in ast.walk(t)):
+                        hit = True
+            calls = any(
+                isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                and n.func.id == "_"
+                for n in ast.walk(node)
+            )
+            if hit and calls:
+                conflicts.append(f"{path}:{node.lineno} def {node.name}")
+    assert not conflicts, (
+        "Fonctions assignant à `_` tout en appelant la traduction `_()` "
+        "(renommer la variable jetable) : " + ", ".join(conflicts)
+    )

@@ -205,7 +205,7 @@ class AttachedImagesBlock(QWidget):
                 _("Enregistrez le panneau avant d'y attacher des images.")
             )
             return
-        paths, _ = QFileDialog.getOpenFileNames(
+        paths, _filter = QFileDialog.getOpenFileNames(
             self, self._add_dialog_title, str(self._panel_dir), IMAGE_FILTER
         )
         if not paths:

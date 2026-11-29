@@ -340,7 +340,7 @@ class ZonePanel(QWidget):
     def add_measurement(self) -> None:
         if self._zone is None or self._panel is None or self._factory is None:
             return
-        path, _ = QFileDialog.getOpenFileName(
+        path, _filter = QFileDialog.getOpenFileName(
             self, _('Fichier de mesure'), str(self._panel_dir),
             _('Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)'),
         )
