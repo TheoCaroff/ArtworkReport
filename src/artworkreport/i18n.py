@@ -119,6 +119,7 @@ _TRANSLATIONS: dict[str, str] = {
     "Maximum = 1": "Maximum = 1",
     "Normalisation :": "Normalization:",
     "Légende": "Legend",
+    "Arc-en-ciel": "Rainbow",
     "Métadonnées :": "Metadata:",
     "Fichier : {filename}": "File: {filename}",
     "Axe X : {xlabel} ({xunit}) Axe Y : {ylabel} ({yunit})":

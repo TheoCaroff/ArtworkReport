@@ -283,12 +283,12 @@ th { background: #efe9dc; }
 """
 
 _JS_LABEL_KEYS = (
-    _("Longueur d'onde (nm)"), _("Nombre d'onde (cm⁻¹)"), _("Énergie (eV)"),
-    _("Énergie (keV)"), _("Canal"), _("Natif"), _("Absorbance"), _("Transmittance (%)"),
-    _("Données brutes"), _("Erreur d'affichage : "), _("Erreur JS : "),
-    _("(sans groupe)"), _("(sans zone)"), _("Aucune"), _("Aire totale"),
-    _("Soustraire le minimum"), _("Maximum = 1"), "Min soustrait, max = 1",
-    _("Légende"), "Arc-en-ciel",
+    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
+    "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
+    "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
+    "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
+    "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
+    "Légende", "Arc-en-ciel",
 )
 
 _BOOTSTRAP_JS = """
@@ -368,13 +368,13 @@ _BOOTSTRAP_JS = """
         });
         bar.appendChild(norm);
         var legend = document.createElement("label");
-        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> L\u00e9gende';
+        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> ' + L("Légende");
         bar.appendChild(legend);
         var rainbow = document.createElement("label");
-        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
+        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> ' + L("Arc-en-ciel");
         bar.appendChild(rainbow);
         var raw = document.createElement("label");
-        raw.innerHTML = '<input type="checkbox" data-opt="raw"> "+ L("Données brutes") + '';
+        raw.innerHTML = '<input type="checkbox" data-opt="raw"> ' + L("Données brutes");
         bar.appendChild(raw);
         bar.addEventListener("change", refreshChart.bind(null, name));
     }
