@@ -1070,3 +1070,46 @@ def test_export_html_dialog_modes_and_estimate(app, tmp_path):
         "images_mode": "none",
     }
     window.close()
+
+
+def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
+    """Export through the real GUI method with the dialog options."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QFileDialog
+
+    from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(
+        window.panel, panel_dir / "photo.png", panel_dir
+    )
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+
+    dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
+    dialog.radio_none.setChecked(True)
+    dialog.attachments_box.setChecked(False)
+    # exec() opens a modal loop: simulate the user clicking OK.
+    dialog.exec = lambda: QDialog.DialogCode.Accepted
+    monkeypatch.setattr(
+        "artworkreport.gui.main_window.ExportHtmlDialog",
+        lambda *a, **k: dialog,
+    )
+    monkeypatch.setattr(
+        "artworkreport.gui.main_window.QFileDialog.getSaveFileName",
+        staticmethod(lambda *a, **k: (str(tmp_path / "out.html"), "")),
+    )
+
+    window.export_html_report()
+
+    content = (tmp_path / "out.html").read_text(encoding="utf-8")
+    assert '<img src="data:image/png;base64' not in content
+    assert "data:application/octet-stream;base64" not in content
+    window.close()

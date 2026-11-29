@@ -150,13 +150,23 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
     return None
 
 
-def write_html_export(panel: Panel, panel_dir, path, *, factory=None) -> pathlib.Path:
-    """Build the export document and write it atomically to ``path``."""
+def write_html_export(
+    panel: Panel, panel_dir, path, *, include_attachments: bool = True,
+    images_mode: str = "embedded", factory=None,
+) -> pathlib.Path:
+    """Build the export document (with the dialog options) and write it
+    atomically to ``path``."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(
-        build_export_document(panel, panel_dir, factory=factory), encoding="utf-8"
+        build_export_document(
+            panel, panel_dir,
+            include_attachments=include_attachments,
+            images_mode=images_mode,
+            factory=factory,
+        ),
+        encoding="utf-8",
     )
     tmp.replace(path)
     return path

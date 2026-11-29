@@ -333,3 +333,21 @@ def test_export_none_mode_lists_references_only(tmp_path):
     assert '<img src="data:image/png;base64' not in content
     assert "zone_detail.png" in content
     assert (tmp_path / "pieces").exists() is False
+
+
+def test_write_html_export_forwards_the_dialog_options(tmp_path):
+    """Regression: the GUI passes the dialog options to write_html_export."""
+    project = tmp_path / "projet"
+    project.mkdir()
+    panel = _make_panel(project)
+    export = tmp_path / "Ba25.html"
+    result = write_html_export(
+        panel, project, export,
+        include_attachments=False, images_mode="none",
+    )
+    assert result == export
+    content = export.read_text(encoding="utf-8")
+    assert '<img src="data:image/png;base64' not in content
+    assert "data:application/octet-stream;base64" not in content
+    assert "zone_detail.png" in content
+
