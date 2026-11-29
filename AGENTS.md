@@ -177,6 +177,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    chaque nouvelle chaîne d'UI dans `_()` et ajouter sa traduction anglaise
    au catalogue ; ne jamais construire de texte d'UI par concaténation de
    fragments traduits (utiliser des templates `_("{x}").format(...)`).
+   Pièges déjà rencontrés sur ce chantier (voir aussi « Savoir-faire
+   acquis ») : la variable jetable `_` masque la fonction de traduction
+   (test de garde dans `tests/test_i18n.py`), et le tuple
+   `_JS_LABEL_KEYS` de `html_export.py` doit rester en littéraux
+   français bruts — ce sont les clés de recherche du JavaScript ; seul
+   le dictionnaire `window.AR_LABELS` (comprehension `{key: _(key)}`
+   au rendu) porte les traductions.
 4. **Composition chimique** : attendre le format de fichier de l'utilisateur.
 5. Réactiver CI (macOS/3.12) sur demande.
 
@@ -193,3 +200,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   lance avec `set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
 - L'arbre des zones n'affiche que les points **créés** par l'utilisateur ;
   masquer une zone masque ses points ; la case de la racine pilotée tout.
+- **i18n — deux pièges costs que l'i18n a révélés** :
+  1. `path, _ = QFileDialog...` dans une fonction qui appelle aussi la
+     traduction `_()` : l'assignation fait de `_` une variable locale
+     (UnboundLocalError à l'appel). Les variables jetables s'appellent
+     `_filter`, jamais `_` (test AST de garde : `test_i18n.py`).
+  2. Les clés de recherche JS (`_JS_LABEL_KEYS` dans `html_export.py`, et
+     les appels `L("...")` du bootstrap) restent en **littéraux français
+     bruts** : jamais enveloppés par `_()`, sinon `window.AR_LABELS` perd
+     ses clés et les labels des axes/cases à cocher ne se traduisent plus.
+  Vérifier un export après toute modification : générer le document dans
+  les deux langues, `node --check` sur le script bootstrap, et contrôler
+  les `<h2>` et le sommaire.
