@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.0.0** (export HTML livré).
+développeur/assistant. Version courante : **1.1.0** (bilinguisme fr/en et session — dernier objet, dispositions — livrés).
 
 ## Mission du projet
 
@@ -14,7 +14,7 @@ composition chimique…). Il ne fait **aucun** traitement scientifique : il
 centralise, organise, visualise et publie des mesures déjà acquises et
 traitées ailleurs. Public visé : un chercheur en verre archéologique
 (l'utilisateur principal travaille en français ; le code et les tests sont en
-anglais, l'interface utilisateur en français pour l'instant).
+anglais, interface bilingue fr/en livrée en v1.1).
 
 ## Règles non négociables
 
@@ -72,7 +72,7 @@ src/artworkreport/
 │   ├── resources.py            plotly.js local + cache de la page HTML
 │   └── js/artworkreport_spectra.js   moteur d'affichage JS (partagé avec l'export)
 └── gui/                        interface PySide6 (extra [gui])
-    ├── main_window.py          fenêtre principale (menus Fichier/Zone/Outils/Affichage)
+    ├── main_window.py          fenêtre principale (menus Fichier, Zone, Outils, Affichage — sous-menu Langue)
     ├── photo_viewer.py         visionneuse zoom/pan, tracé et retouche de zones, points
     ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
     ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
@@ -107,6 +107,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
   ainsi que l'export HTML réagit aux clics sur les courbes.
+- **Session (v1.1)** : à la fermeture (`closeEvent`), `window_session` mémorise dans `session.json` le dernier objet ouvert, la disposition Qt (`saveState`), les fenêtres d'analyse visibles et leur placement par fenêtre (`floating`/`area`/`geometry`). Au démarrage : rouverture silencieuse du dernier objet (fenêtre vide sans erreur si introuvable), puis restauration de la disposition ; l'action « Rétablir la disposition par défaut » du menu Affichage remet la disposition d'usine.
 - **Rouverture des fenêtres d'analyse au démarrage** (`window_session.py` :
   `analysis_window_info` / `remember_analysis_window_info` mémorisent par
   fenêtre `floating`, `area` et `geometry`). Ordre imposé dans
@@ -135,7 +136,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (144 tests au moment de la v1.0). Technique pour les bibliothèques
+  (160 tests + 1 skip à la v1.1). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
   1. télécharger les `.deb` Debian (amd64, trixie) nécessaires — libgl1,
      libglib2.0-0t64, libxkbcommon0, libfontconfig1, libfreetype6,
@@ -161,6 +162,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 ## Tests
 
 - `python -m pytest tests -q` — tout doit passer avant tout push.
+- `conftest.py` force la langue `fr` pour toute la session (libellés testés en français) et le fixture autouse `_isolate_user_settings` redirige `settings.json` et `session.json` vers `tmp_path` : aucun test ne doit lire ni écrire les réglages réels de l'utilisateur.
 - Les tests GUI utilisent `QT_QPA_PLATFORM=offscreen`, un module-scope
   `app`, et le fixture `dispose_qt_windows` (évite les segfaults PySide6 au
   teardown — ne pas le retirer).
@@ -178,7 +180,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   explicite**. `timeout-minutes: 2` sur le step de test a été édité par
   l'utilisateur sur GitHub : ne pas l'écraser.
 - **L'utilisateur fusionne lui-même ses PRs.** Créer des PRs draft sur une
-  branche `vibe/<slug>-91ea3a` à partir du main à jour, ne jamais pousser sur
+  branche `vibe/<slug>-<suffixe court>` à partir du main à jour (ex. `vibe/i18n-fr-en-096bbc`), ne jamais pousser sur
   main, ne jamais supprimer de branche. Un commit peut afficher
   `error: failed to write commit object` (signature) : vérifier avec
   `git log` — le commit passe quand même.
