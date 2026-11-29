@@ -43,21 +43,21 @@ class _TypeRow(QWidget):
         caption = (
             label
             if available
-            else _("{label} — (à venir, ignoré)").format(label=label)
+            else _(_("{label} — (à venir, ignoré)")).format(label=label)
         )
         name_label = QLabel(caption)
         name_label.setMinimumWidth(220)
         layout.addWidget(name_label)
         self.dir_edit = QPlainTextEdit()
         self.dir_edit.setPlaceholderText(
-            _('Dossiers (un par ligne, facultatif)')
+            _(_('Dossiers (un par ligne, facultatif)'))
         )
         self.dir_edit.setMaximumHeight(56)
         layout.addWidget(self.dir_edit, 1)
-        self.browse_button = QPushButton(_('Ajouter un dossier…'))
+        self.browse_button = QPushButton(_(_('Ajouter un dossier…')))
         layout.addWidget(self.browse_button)
         self.browse_button.clicked.connect(self.browse)
-        self.clear_button = QPushButton(_('Vider'))
+        self.clear_button = QPushButton(_(_('Vider')))
         layout.addWidget(self.clear_button)
         self.clear_button.clicked.connect(self.clear_directories)
         if not available:
@@ -107,7 +107,7 @@ class ImportTypesDialog(QDialog):
         super().__init__(parent)
         self.panel = panel
         self.panel_dir = panel_dir
-        self.setWindowTitle(_('Dossiers des données instrumentales'))
+        self.setWindowTitle(_(_('Dossiers des données instrumentales')))
 
         outer = QVBoxLayout(self)
         outer.addWidget(QLabel(
@@ -128,15 +128,15 @@ class ImportTypesDialog(QDialog):
 
         self.rows: list[_TypeRow] = []
         self._add_catalogue_rows()
-        add_button = QPushButton("Ajouter un champ libre…")
+        add_button = QPushButton(_("Ajouter un champ libre…"))
         add_button.clicked.connect(self.add_free_row)
         outer.addWidget(add_button)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel
         )
-        buttons.button(QDialogButtonBox.Ok).setText(_('Importer'))
-        buttons.button(QDialogButtonBox.Cancel).setText(_('Annuler'))
+        buttons.button(QDialogButtonBox.Ok).setText(_(_('Importer')))
+        buttons.button(QDialogButtonBox.Cancel).setText(_(_('Annuler')))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
@@ -168,7 +168,7 @@ class ImportTypesDialog(QDialog):
 
     def add_free_row(self, default_label: str = "") -> None:
         label, ok = QInputDialog.getText(
-            self, _('Champ libre'), _('Nom du type de données :'),
+            self, _(_('Champ libre')), _(_('Nom du type de données :')),
             text=default_label,
         )
         if not ok or not label.strip():

@@ -34,10 +34,10 @@ from artworkreport.services import panel_service
 from artworkreport.i18n import _
 
 STATE_LABEL = {
-    "resolved": "fichier trouvé",
-    "needs_relocation": "fichier déplacé — à relocaliser",
-    "missing": "fichier manquant",
-    "changed": "⚠ fichier modifié depuis l'enrôlement",
+    "resolved": _("fichier trouvé"),
+    "needs_relocation": _("fichier déplacé — à relocaliser"),
+    "missing": _("fichier manquant"),
+    "changed": _("⚠ fichier modifié depuis l'enrôlement"),
 }
 
 IMAGE_FILTER = (
@@ -86,16 +86,16 @@ class AttachedImagesBlock(QWidget):
 
         label_row = QHBoxLayout()
         self.label_edit = QLineEdit()
-        self.label_edit.setPlaceholderText(_('Libellé (MEB, zoom, détail…)'))
-        self.apply_label_button = QPushButton(_('Appliquer le libellé'))
+        self.label_edit.setPlaceholderText(_(_('Libellé (MEB, zoom, détail…)')))
+        self.apply_label_button = QPushButton(_(_('Appliquer le libellé')))
         self.apply_label_button.setEnabled(False)
         label_row.addWidget(self.label_edit, 1)
         label_row.addWidget(self.apply_label_button)
         layout.addLayout(label_row)
 
         buttons = QHBoxLayout()
-        self.add_button = QPushButton(_('Ajouter des images…'))
-        self.remove_button = QPushButton("Retirer")
+        self.add_button = QPushButton(_(_('Ajouter des images…')))
+        self.remove_button = QPushButton(_("Retirer"))
         self.view_button = QPushButton("Voir…")
         for button in (self.remove_button, self.view_button):
             button.setEnabled(False)
@@ -202,7 +202,7 @@ class AttachedImagesBlock(QWidget):
             return
         if self._panel_dir is None:
             self.status_message.emit(
-                _("Enregistrez le panneau avant d'y attacher des images.")
+                _(_("Enregistrez le panneau avant d'y attacher des images."))
             )
             return
         paths, _filter = QFileDialog.getOpenFileNames(
@@ -215,10 +215,10 @@ class AttachedImagesBlock(QWidget):
             try:
                 self._service_add(path, label)
             except Exception as error:
-                QMessageBox.warning(self, _('Image impossible à attacher'), str(error))
+                QMessageBox.warning(self, _(_('Image impossible à attacher')), str(error))
         self.status_message.emit(
-            _("{n} image(s) attachée(s) (fichier(s) conservé(s) sur place).")
-            + _(" Pensez à enregistrer le panneau.").format(n=len(paths))
+            _(_("{n} image(s) attachée(s) (fichier(s) conservé(s) sur place)."))
+            + _(_(" Pensez à enregistrer le panneau.")).format(n=len(paths))
         )
         # Never rebuild a list synchronously inside a click handler.
         QTimer.singleShot(0, self.refresh_images)
@@ -229,7 +229,7 @@ class AttachedImagesBlock(QWidget):
         if image_id is None or image is None or self._panel is None or self._owner is None:
             return
         answer = QMessageBox.question(
-            self, _("Retirer l'image"),
+            self, _(_("Retirer l'image")),
             _("Détacher « {filename} » de {owner} ?\n"
               "Le fichier d'origine n'est jamais supprimé du disque.").format(
                 filename=image.file.filename,
@@ -241,8 +241,8 @@ class AttachedImagesBlock(QWidget):
             return
         self._service_remove(image_id)
         self.status_message.emit(
-            _("Image détachée du panneau (fichier conservé sur place).")
-            + " Pensez à enregistrer le panneau."
+            _(_("Image détachée du panneau (fichier conservé sur place)."))
+            + _(" Pensez à enregistrer le panneau.")
         )
         QTimer.singleShot(0, self.refresh_images)
 
@@ -251,7 +251,7 @@ class AttachedImagesBlock(QWidget):
         if image_id is None or self._panel is None or self._owner is None:
             return
         self._service_update(image_id, label=self.label_edit.text())
-        self.status_message.emit(_("Libellé de l'image enregistré."))
+        self.status_message.emit(_(_("Libellé de l'image enregistré.")))
         QTimer.singleShot(0, self.refresh_images)
 
     def open_selected_or_first(self) -> None:

@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.viewer)
 
         self.zone_tree = QTreeWidget()
-        self.zone_tree.setHeaderLabel(_('Panneau, zones  ☑ = visible'))
+        self.zone_tree.setHeaderLabel(_(_('Panneau, zones  ☑ = visible')))
         from PySide6.QtWidgets import QAbstractItemView
 
         self.zone_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -83,7 +83,7 @@ class MainWindow(QMainWindow):
         self._updating_tree = False
         self._default_dock_sizes_applied = False
 
-        self.panel_dock = QDockWidget(_('Panneau'), self)
+        self.panel_dock = QDockWidget(_(_('Panneau')), self)
         self.panel_dock.setObjectName("panelDock")
         self.panel_dock.setWidget(self.zone_tree)
         # Panneau  |  photo  |  Zone d'analyse + Mesure : the photo itself is a
@@ -92,7 +92,7 @@ class MainWindow(QMainWindow):
         self.setDockNestingEnabled(True)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.panel_dock)
 
-        self.viewer_dock = QDockWidget(_('Visuel du panneau'), self)
+        self.viewer_dock = QDockWidget(_(_('Visuel du panneau')), self)
         self.viewer_dock.setObjectName("viewerDock")
         self.viewer_dock.setWidget(central)
         self.splitDockWidget(
@@ -108,7 +108,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.status_message.connect(
             lambda text: self.statusBar().showMessage(text)
         )
-        self.properties_dock = QDockWidget(_("Zone d'analyse"), self)
+        self.properties_dock = QDockWidget(_(_("Zone d'analyse")), self)
         self.properties_dock.setObjectName("propertiesDock")
         self.properties_dock.setWidget(self.zone_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.properties_dock)
@@ -144,7 +144,7 @@ class MainWindow(QMainWindow):
                 image_id=image_id,
             )
         )
-        self.measures_dock = QDockWidget(_('Mesure'), self)
+        self.measures_dock = QDockWidget(_(_('Mesure')), self)
         self.measures_dock.setObjectName("measuresDock")
         self.measures_dock.setWidget(self.measures_panel)
         self.addDockWidget(Qt.RightDockWidgetArea, self.measures_dock)
@@ -170,27 +170,27 @@ class MainWindow(QMainWindow):
         self._update_title()
 
     def _build_menus(self) -> None:
-        self.file_menu = self.menuBar().addMenu(_('&Fichier'))
-        act_new = QAction(_('Nouveau panneau…'), self)
+        self.file_menu = self.menuBar().addMenu(_(_('&Fichier')))
+        act_new = QAction(_(_('Nouveau panneau…')), self)
         act_new.triggered.connect(self.new_panel)
         self.file_menu.addAction(act_new)
-        act_open = QAction(_('Ouvrir un panneau…'), self)
+        act_open = QAction(_(_('Ouvrir un panneau…')), self)
         act_open.setShortcut(QKeySequence.StandardKey.Open)
         act_open.triggered.connect(self.open_panel)
         self.file_menu.addAction(act_open)
-        act_save = QAction(_('Enregistrer le panneau'), self)
+        act_save = QAction(_(_('Enregistrer le panneau')), self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
         act_save.triggered.connect(self.save_panel)
         self.file_menu.addAction(act_save)
-        act_export_html = QAction(_('Exporter le rapport HTML…'), self)
+        act_export_html = QAction(_(_('Exporter le rapport HTML…')), self)
         act_export_html.triggered.connect(self.export_html_report)
         self.file_menu.addAction(act_export_html)
         self.file_menu.addSeparator()
-        act_photo = QAction(_('Ajouter une photo du panneau…'), self)
+        act_photo = QAction(_(_('Ajouter une photo du panneau…')), self)
         act_photo.triggered.connect(self.add_photo)
         self.file_menu.addAction(act_photo)
 
-        self.view_menu = self.menuBar().addMenu("Affic&hage")
+        self.view_menu = self.menuBar().addMenu(_('Affic&hage'))
         for dock in (
             self.viewer_dock,
             self.panel_dock,
@@ -204,9 +204,9 @@ class MainWindow(QMainWindow):
         # Floating analysis windows (XRF / OAS / Raman), created on demand.
         self._analysis_actions = {}
         for key, title in (
-            ("xrf", _('Analyse XRF')),
-            ("oas", _('Analyse OAS')),
-            ("raman", _('Analyse Raman')),
+            ("xrf", _(_('Analyse XRF'))),
+            ("oas", _(_('Analyse OAS'))),
+            ("raman", _(_('Analyse Raman'))),
         ):
             action = QAction(title, self)
             action.setCheckable(True)
@@ -217,12 +217,12 @@ class MainWindow(QMainWindow):
             self._analysis_actions[key] = action
             self.view_menu.addAction(action)
         self.view_menu.addSeparator()
-        act_pin_docks = QAction(_('Arrimer tous les panneaux à la fenêtre'), self)
+        act_pin_docks = QAction(_(_('Arrimer tous les panneaux à la fenêtre')), self)
         act_pin_docks.triggered.connect(self._fix_docks)
         self.view_menu.addAction(act_pin_docks)
         self.view_menu.addSeparator()
-        self.language_menu = self.view_menu.addMenu(_("Langue"))
-        for lang, label in (("fr", "Français"), ("en", "English")):
+        self.language_menu = self.view_menu.addMenu(_(_("Langue")))
+        for lang, label in (("fr", _("Français")), ("en", _("English"))):
             action = QAction(label, self)
             action.setCheckable(True)
             action.setChecked(current_language() == lang)
@@ -232,48 +232,48 @@ class MainWindow(QMainWindow):
             self.language_menu.addAction(action)
 
         self.zone_menu = self.menuBar().addMenu("&Zone")
-        act_poly = QAction(_('Nouvelle zone (polygone)…'), self)
+        act_poly = QAction(_(_('Nouvelle zone (polygone)…')), self)
         act_poly.triggered.connect(lambda: self.start_drawing("polygon"))
         self.zone_menu.addAction(act_poly)
-        act_point = QAction(_('Nouvelle zone (point)…'), self)
+        act_point = QAction(_(_('Nouvelle zone (point)…')), self)
         act_point.triggered.connect(lambda: self.start_drawing("point"))
         self.zone_menu.addAction(act_point)
         self.zone_menu.addSeparator()
-        act_resize = QAction(_('Redimensionner la zone sélectionnée…'), self)
+        act_resize = QAction(_(_('Redimensionner la zone sélectionnée…')), self)
         act_resize.triggered.connect(self.resize_selected_zone)
         self.zone_menu.addAction(act_resize)
-        act_delete = QAction(_('Supprimer la zone sélectionnée…'), self)
+        act_delete = QAction(_(_('Supprimer la zone sélectionnée…')), self)
         act_delete.triggered.connect(self.delete_selected_zone)
         self.zone_menu.addAction(act_delete)
         self.zone_menu.addSeparator()
-        act_place_point = QAction(_('Placer le point de la mesure sélectionnée…'), self)
+        act_place_point = QAction(_(_('Placer le point de la mesure sélectionnée…')), self)
         act_place_point.triggered.connect(
             lambda: self.start_point_placement(self.measures_panel.selected_measurement_id())
         )
         self.zone_menu.addAction(act_place_point)
-        act_move_point = QAction(_('Déplacer le point de la mesure sélectionnée…'), self)
+        act_move_point = QAction(_(_('Déplacer le point de la mesure sélectionnée…')), self)
         act_move_point.triggered.connect(
             lambda: self.start_point_placement(self.measures_panel.selected_measurement_id())
         )
         self.zone_menu.addAction(act_move_point)
-        act_remove_point = QAction(_('Retirer le point de la mesure sélectionnée'), self)
+        act_remove_point = QAction(_(_('Retirer le point de la mesure sélectionnée')), self)
         act_remove_point.triggered.connect(self.clear_selected_measurement_point)
         self.zone_menu.addAction(act_remove_point)
         self.zone_menu.addSeparator()
-        act_spectrum = QAction(_('Ouvrir la mesure sélectionnée (lecteur de spectre)'), self)
+        act_spectrum = QAction(_(_('Ouvrir la mesure sélectionnée (lecteur de spectre)')), self)
         act_spectrum.triggered.connect(
             lambda: self.open_measurement_viewer(self.measures_panel.selected_measurement_id())
         )
         self.zone_menu.addAction(act_spectrum)
 
-        self.tools_menu = self.menuBar().addMenu(_('&Outils'))
-        act_reloc = QAction("Relocaliser les fichiers (rapport)", self)
+        self.tools_menu = self.menuBar().addMenu(_(_('&Outils')))
+        act_reloc = QAction(_("Relocaliser les fichiers (rapport)"), self)
         act_reloc.triggered.connect(self.relocate_all)
         self.tools_menu.addAction(act_reloc)
-        act_types = QAction("Importer les données par type…", self)
+        act_types = QAction(_("Importer les données par type…"), self)
         act_types.triggered.connect(self.import_by_types_action)
         self.tools_menu.addAction(act_types)
-        act_fit = QAction("Ajuster la vue", self)
+        act_fit = QAction(_("Ajuster la vue"), self)
         act_fit.triggered.connect(self.viewer.fit_in_view)
         self.tools_menu.addAction(act_fit)
 
@@ -284,12 +284,12 @@ class MainWindow(QMainWindow):
             set_language(lang)
             QMessageBox.information(
                 self,
-                _("Langue"),
-                _("La nouvelle langue sera appliquée au prochain démarrage."),
+                _(_("Langue")),
+                _(_("La nouvelle langue sera appliquée au prochain démarrage.")),
             )
 
     def _update_title(self) -> None:
-        name = self.panel.name if self.panel else "sans panneau"
+        name = self.panel.name if self.panel else _("sans panneau")
         self.setWindowTitle(f"ArtworkReport — {name}")
 
     def showEvent(self, event) -> None:
@@ -316,11 +316,11 @@ class MainWindow(QMainWindow):
     # ---------- panel lifecycle ----------
 
     def new_panel(self) -> None:
-        name, ok = QInputDialog.getText(self, _('Nouveau panneau'), _('Nom du panneau :'))
+        name, ok = QInputDialog.getText(self, _(_('Nouveau panneau')), _(_('Nom du panneau :')))
         if not ok or not name.strip():
             return
         directory = QFileDialog.getExistingDirectory(
-            self, _('Dossier du projet (contiendra le .panel.json)')
+            self, _(_('Dossier du projet (contiendra le .panel.json)'))
         )
         if not directory:
             return
@@ -331,20 +331,20 @@ class MainWindow(QMainWindow):
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self._update_title()
-        self.statusBar().showMessage("Panneau créé — ajoutez une photo pour commencer.")
+        self.statusBar().showMessage(_("Panneau créé — ajoutez une photo pour commencer."))
         self.add_photo()
 
     def open_panel(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, _('Ouvrir un panneau'), str(pathlib.Path.home()),
-            _('Bases de panneau ArtworkReport (*.panel.json);;Tous les fichiers (*)'),
+            self, _(_('Ouvrir un panneau')), str(pathlib.Path.home()),
+            _(_('Bases de panneau ArtworkReport (*.panel.json);;Tous les fichiers (*)')),
         )
         if not path:
             return
         try:
             self.panel = panel_repository.load(path)
         except Exception as error:
-            QMessageBox.critical(self, _('Ouverture impossible'), str(error))
+            QMessageBox.critical(self, _(_('Ouverture impossible')), str(error))
             return
         self.panel_dir = pathlib.Path(path).parent
         # Fresh state for this session: the per-directory filename indexes
@@ -358,7 +358,7 @@ class MainWindow(QMainWindow):
         except Exception as error:
             adapted = 0
             self.statusBar().showMessage(
-                _("Adaptation aux profils impossible : {error}").format(error=error)
+                _(_("Adaptation aux profils impossible : {error}")).format(error=error)
             )
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
@@ -372,16 +372,19 @@ class MainWindow(QMainWindow):
         if main_photo:
             self._load_photo_display(main_photo)
         self.statusBar().showMessage(
-            f"Panneau « {self.panel.name} » — {len(self.panel.zones)} zones, "
-            f"{len(self.panel.measurements)} mesures"
-            + (_(" — {n} mesure(s) adaptée(s) aux profils récents").format(n=adapted) if adapted else "")
+            _(_("Panneau « {name} » — {nzones} zones, {nmeasures} mesures")).format(
+                name=self.panel.name,
+                nzones=len(self.panel.zones),
+                nmeasures=len(self.panel.measurements),
+            )
+            + (_(_(" — {n} mesure(s) adaptée(s) aux profils récents")).format(n=adapted) if adapted else "")
         )
 
     def save_panel(self) -> None:
         if self.panel is None:
             return
         if self.panel_dir is None:
-            directory = QFileDialog.getExistingDirectory(self, "Dossier du projet")
+            directory = QFileDialog.getExistingDirectory(self, _("Dossier du projet"))
             if not directory:
                 return
             self.panel_dir = pathlib.Path(directory)
@@ -391,39 +394,39 @@ class MainWindow(QMainWindow):
         try:
             panel_repository.save(self.panel, target)
         except Exception as error:
-            QMessageBox.critical(self, _('Enregistrement impossible'), str(error))
+            QMessageBox.critical(self, _(_('Enregistrement impossible')), str(error))
             return
         self.statusBar().showMessage(
-            _("Panneau enregistré : {target}").format(target=target)
+            _(_("Panneau enregistré : {target}")).format(target=target)
         )
 
     def export_html_report(self):
         if self.panel is None:
             QMessageBox.information(
-                self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau.")
+                self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau."))
             )
             return
         target, _filter = QFileDialog.getSaveFileName(
             self,
             "Exporter le rapport HTML",
             f"{self.panel.name if self.panel else 'panneau'}.html",
-            _('Rapport HTML (*.html)'),
+            _(_('Rapport HTML (*.html)')),
         )
         if not target:
             return
         html_export.write_html_export(self.panel, self.panel_dir, target)
         self.statusBar().showMessage(
-            _("Rapport HTML exporté : {target}").format(target=target)
+            _(_("Rapport HTML exporté : {target}")).format(target=target)
         )
         self._update_title()
 
     def add_photo(self) -> None:
         if self.panel is None:
-            QMessageBox.information(self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau."))
+            QMessageBox.information(self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau.")))
             return
         path, _filter = QFileDialog.getOpenFileName(
-            self, _('Photographie du panneau'), str(pathlib.Path.home()),
-            _('Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)'),
+            self, _(_('Photographie du panneau')), str(pathlib.Path.home()),
+            _(_('Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)')),
         )
         if not path:
             return
@@ -433,7 +436,7 @@ class MainWindow(QMainWindow):
         self.current_photo_id = photo.id
         self._load_photo_display(photo)
         self.statusBar().showMessage(
-            _("Photo référencée : {filename}").format(
+            _(_("Photo référencée : {filename}")).format(
                 filename=photo.file.filename
             )
         )
@@ -451,24 +454,26 @@ class MainWindow(QMainWindow):
             self.refresh_overlays()
         else:
             self.statusBar().showMessage(
-                f"Photo introuvable ({photo.file.filename}) — utilisez Outils → Relocaliser"
+                _(_("Photo introuvable ({filename}) — utilisez Outils → Relocaliser")).format(
+                    filename=photo.file.filename
+                )
             )
 
     def start_drawing(self, shape: str) -> None:
         if self.panel is None or self.current_photo_id is None:
-            QMessageBox.information(self, _('Photo requise'), _("Ajoutez d'abord une photographie."))
+            QMessageBox.information(self, _(_('Photo requise')), _(_("Ajoutez d'abord une photographie.")))
             return
         self.viewer.set_drawing_mode(shape)
         self.statusBar().showMessage(
-            "Cliquez pour placer les sommets ; double-clic (ou Entrée) pour terminer."
+            _("Cliquez pour placer les sommets ; double-clic (ou Entrée) pour terminer.")
             if shape == "polygon"
-            else "Cliquez pour placer le point."
+            else _("Cliquez pour placer le point.")
         )
 
     def on_zone_drawn(self, shape: str, points) -> None:
-        name, ok = QInputDialog.getText(self, "Nouvelle zone", "Nom de la zone :")
+        name, ok = QInputDialog.getText(self, _("Nouvelle zone"), _("Nom de la zone :"))
         if not ok or not name.strip():
-            self.statusBar().showMessage("Zone annulée.")
+            self.statusBar().showMessage(_("Zone annulée."))
             return
         zone = panel_service.add_zone(
             self.panel,
@@ -480,7 +485,7 @@ class MainWindow(QMainWindow):
         self.refresh_overlays()
         self.refresh_zone_tree()
         self.statusBar().showMessage(
-            _("Zone « {name} » créée ({id})").format(
+            _(_("Zone « {name} » créée ({id})")).format(
                 name=zone.name, id=zone.id
             )
         )
@@ -514,12 +519,12 @@ class MainWindow(QMainWindow):
     def start_point_placement(self, measurement_id: str | None) -> None:
         if not measurement_id:
             QMessageBox.information(
-                self, "Aucune mesure",
-                "Sélectionnez d'abord une mesure dans la fenêtre Zone d'analyse.",
+                self, _("Aucune mesure"),
+                _("Sélectionnez d'abord une mesure dans la fenêtre Zone d'analyse."),
             )
             return
         if self.panel is None or self.current_photo_id is None:
-            QMessageBox.information(self, _('Photo requise'), _("Ajoutez d'abord une photographie."))
+            QMessageBox.information(self, _(_('Photo requise')), _(_("Ajoutez d'abord une photographie.")))
             return
         self.viewer.set_placing_mode(measurement_id)
         self.statusBar().showMessage(
@@ -537,7 +542,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.measures_panel.select_measurement(measurement_id)
         self.schedule_analysis_refresh()
-        self.statusBar().showMessage("Point de la mesure retiré — pensez à enregistrer.")
+        self.statusBar().showMessage(_("Point de la mesure retiré — pensez à enregistrer."))
 
     def on_measurement_point_placed(self, measurement_id: str, x: float, y: float) -> None:
         if self.panel is None:
@@ -551,7 +556,7 @@ class MainWindow(QMainWindow):
         self.measures_panel.select_measurement(measurement_id)
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
-            _("Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer.").format(x=x, y=y)
+            _(_("Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer.")).format(x=x, y=y)
         )
 
     def on_measurement_point_clicked(self, measurement_id: str) -> None:
@@ -667,8 +672,8 @@ class MainWindow(QMainWindow):
             return
         if self.panel_dir is None:
             QMessageBox.information(
-                self, "Panneau non enregistré",
-                "Enregistrez le panneau avant de consulter les spectres.",
+                self, _("Panneau non enregistré"),
+                _("Enregistrez le panneau avant de consulter les spectres."),
             )
             return
         from artworkreport.gui.spectrum_viewer import SpectrumViewerWindow
@@ -693,29 +698,30 @@ class MainWindow(QMainWindow):
             return
         if self.panel_dir is None:
             QMessageBox.information(
-                self, "Panneau non enregistré",
-                "Enregistrez le panneau avant de consulter les images.",
+                self, _("Panneau non enregistré"),
+                _("Enregistrez le panneau avant de consulter les images."),
             )
             return
         if zone_id:
             owner = self.panel.zone(zone_id)
             if owner is None:
                 return
-            title = f"Images de la zone — {owner.name or zone_id}"
+            title = _(_("Images de la zone — {name}")).format(
+                name=owner.name or zone_id
+            )
         elif measurement_id:
             owner = self.panel.measurement(measurement_id)
             if owner is None:
                 return
-            title = (
-                f"Images de la mesure — {owner.type} · "
-                f"{owner.source_file.filename}"
+            title = _(_("Images de la mesure — {type} · {filename}")).format(
+                type=owner.type, filename=owner.source_file.filename
             )
         else:
             return
         entries = self._image_entries(owner)
         if not entries:
             QMessageBox.information(
-                self, "Images attachées", "Aucune image attachée à consulter."
+                self, _("Images attachées"), _("Aucune image attachée à consulter.")
             )
             return
         from artworkreport.gui.image_viewer import ImageViewerWindow
@@ -768,14 +774,18 @@ class MainWindow(QMainWindow):
         )
         # Panel root: one checkbox to show/hide every zone of the panel. A step
         # towards multi-panel handling, where a branch per panel is expected.
-        root = QTreeWidgetItem([f"Panneau : {self.panel.name}"])
+        root = QTreeWidgetItem(
+            [_(_("Panneau : {name}")).format(name=self.panel.name)]
+        )
         root.setData(0, Qt.UserRole, ("panel", self.panel.id))
         root.setFlags(Qt.ItemIsEnabled | checkable)
         root.setCheckState(0, Qt.Checked)
         self.zone_tree.addTopLevelItem(root)
         groups: dict[str, dict[str, list]] = {}
         for zone in self.panel.zones:
-            groups.setdefault(zone.color_group or "(sans groupe)", {}).setdefault(
+            groups.setdefault(
+                zone.color_group or _(_("(sans groupe)")), {}
+            ).setdefault(
                 zone.color_subgroup or "", []
             ).append(zone)
         for group, subgroups in sorted(groups.items()):
@@ -982,7 +992,7 @@ class MainWindow(QMainWindow):
         self.refresh_zone_tree()
         self.refresh_overlays()
         self.statusBar().showMessage(
-            _("Zone mise à jour ({zone_id}) — pensez à enregistrer.").format(zone_id=zone_id)
+            _(_("Zone mise à jour ({zone_id}) — pensez à enregistrer.")).format(zone_id=zone_id)
         )
 
     def on_zone_resized(self, zone_id: str, points) -> None:
@@ -998,20 +1008,20 @@ class MainWindow(QMainWindow):
         self.refresh_overlays()
         self.viewer.highlight_zone(zone_id)
         self.statusBar().showMessage(
-            _("Contour de « {name} » mis à jour — pensez à enregistrer.").format(
+            _(_("Contour de « {name} » mis à jour — pensez à enregistrer.")).format(
                 name=zone.name
             )
         )
 
     def resize_selected_zone(self) -> None:
         if self.panel is None or self.current_photo_id is None:
-            QMessageBox.information(self, _('Photo requise'), _("Ajoutez d'abord une photographie."))
+            QMessageBox.information(self, _(_('Photo requise')), _(_("Ajoutez d'abord une photographie.")))
             return
         item = self.zone_tree.currentItem()
         zone_id = item.data(0, Qt.UserRole) if item is not None else None
         if not isinstance(zone_id, str) or not zone_id:
             QMessageBox.information(
-                self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
+                self, _("Aucune zone"), _("Sélectionnez d'abord une zone dans l'arbre.")
             )
             return
         zone = self.panel.zone(zone_id)
@@ -1022,12 +1032,12 @@ class MainWindow(QMainWindow):
         self.viewer.highlight_zone(zone_id)
         self.viewer.enter_edit_mode(zone_id)
         self.statusBar().showMessage(
-            "Déplacez les poignées pour ajuster le contour ; Échap pour sortir."
+            _("Déplacez les poignées pour ajuster le contour ; Échap pour sortir.")
         )
 
     def import_by_types_action(self) -> None:
         if self.panel is None:
-            QMessageBox.information(self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau."))
+            QMessageBox.information(self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau.")))
             return
         dialog = ImportTypesDialog(self.panel, self.panel_dir or ".", self)
         if not dialog.exec():
@@ -1052,7 +1062,9 @@ class MainWindow(QMainWindow):
                     )
                 except Exception as error:
                     QMessageBox.warning(
-                        self, f"Dossier invalide ({key})", str(error)
+                        self,
+                        _(_("Dossier invalide ({key})")).format(key=key),
+                        str(error),
                     )
         report = batch_import.import_by_types(
             self.panel, self.panel_dir or ".", self.factory, type_dirs
@@ -1062,17 +1074,17 @@ class MainWindow(QMainWindow):
             if entry["skipped"]:
                 # no directory filled for this type: not shown at all
                 continue
-            line = _("• {label} : {n} mesure(s) importée(s)").format(
+            line = _(_("• {label} : {n} mesure(s) importée(s)")).format(
                 label=entry['label'], n=len(entry['imported'])
             )
             if entry.get("images_imported"):
-                line += _(", {n} image(s) attachée(s)").format(
+                line += _(_(", {n} image(s) attachée(s)")).format(
                     n=len(entry['images_imported'])
                 )
             summary.append(line)
             if entry["needs_manual"]:
                 summary.append(
-                    _("      ⚠ {n} nom(s) en conflit :").format(
+                    _(_("      ⚠ {n} nom(s) en conflit :")).format(
                         n=len(entry['needs_manual'])
                     )
                 )
@@ -1087,7 +1099,7 @@ class MainWindow(QMainWindow):
                     + ("…" if len(entry["unrecognized"]) > 3 else "")
                 )
         QMessageBox.information(
-            self, "Import par type de donnée", "\n".join(summary) or "Rien à faire."
+            self, _("Import par type de donnée"), "\n".join(summary) or _("Rien à faire.")
         )
         # Newly imported measurements must reach the analysis windows.
         self.refresh_zone_tree()
@@ -1095,14 +1107,14 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.images_block.refresh_images()
         self.measures_panel.images_block.refresh_images()
-        self.statusBar().showMessage("Import par type terminé — pensez à enregistrer le panneau.")
+        self.statusBar().showMessage(_("Import par type terminé — pensez à enregistrer le panneau."))
 
     def on_measurement_added(self, measurement_id: str) -> None:
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
-            _("Mesure ajoutée ({measurement_id})").format(measurement_id=measurement_id)
+            _(_("Mesure ajoutée ({measurement_id})")).format(measurement_id=measurement_id)
         )
 
     def on_measurement_removed(self, measurement_id: str) -> None:
@@ -1110,7 +1122,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
-            _("Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau.").format(
+            _(_("Mesure supprimée ({measurement_id}). Pensez à enregistrer le panneau.")).format(
                 measurement_id=measurement_id)
         )
 
@@ -1132,17 +1144,17 @@ class MainWindow(QMainWindow):
             if not dock.toggleViewAction().isChecked():
                 dock.toggleViewAction().setChecked(True)
             dock.show()
-        self.statusBar().showMessage(_('Panneaux arrimés à la fenêtre.'))
+        self.statusBar().showMessage(_(_('Panneaux arrimés à la fenêtre.')))
 
     def delete_selected_zone(self) -> None:
         if self.panel is None:
-            QMessageBox.information(self, _('Aucun panneau'), _("Créez ou ouvrez d'abord un panneau."))
+            QMessageBox.information(self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau.")))
             return
         item = self.zone_tree.currentItem()
         zone_id = item.data(0, Qt.UserRole) if item is not None else None
         if not isinstance(zone_id, str) or not zone_id:
             QMessageBox.information(
-                self, "Aucune zone", "Sélectionnez d'abord une zone dans l'arbre."
+                self, _("Aucune zone"), _("Sélectionnez d'abord une zone dans l'arbre.")
             )
             return
         zone = self.panel.zone(zone_id)
@@ -1150,7 +1162,7 @@ class MainWindow(QMainWindow):
             return
         count = sum(1 for m in self.panel.measurements if m.zone_id == zone_id)
         answer = QMessageBox.question(
-            self, _("Supprimer la zone"),
+            self, _(_("Supprimer la zone")),
             _("Supprimer « {name} » ({zone_id})\n"
               "et ses {count} mesure(s) associée(s) ?").format(
                 name=zone.name, zone_id=zone_id, count=count
@@ -1171,9 +1183,9 @@ class MainWindow(QMainWindow):
         self.refresh_overlays()
         self.viewer.highlight_zone(None)
         self.statusBar().showMessage(
-            _("Zone supprimée ({zone_id}) avec ses mesures ({removed}).").format(
+            _(_("Zone supprimée ({zone_id}) avec ses mesures ({removed}).")).format(
                 zone_id=zone_id, removed=removed)
-            + _(" Pensez à enregistrer le panneau.")
+            + _(_(" Pensez à enregistrer le panneau."))
         )
 
     def relocate_all(self) -> None:
@@ -1181,7 +1193,7 @@ class MainWindow(QMainWindow):
             return
         search = [str(self.panel_dir)] if self.panel_dir else []
         extra = QFileDialog.getExistingDirectory(
-            self, _('Dossier supplémentaire où chercher (optionnel)')
+            self, _(_('Dossier supplémentaire où chercher (optionnel)'))
         )
         if extra:
             search.append(extra)
@@ -1216,7 +1228,7 @@ class MainWindow(QMainWindow):
                     self.panel, self.panel_dir / f"{self.panel.name}.panel.json"
                 )
                 saved_note = _(
-                    "\n\nLes nouveaux emplacements ont été enregistrés."
+                    _("\n\nLes nouveaux emplacements ont été enregistrés.")
                 )
             except Exception as error:
                 saved_note = _(
@@ -1250,7 +1262,7 @@ class MainWindow(QMainWindow):
             lines.append(line)
         if len(details) > cls._MAX_REPORT_ITEMS:
             lines.append(
-                _("… et {n} autre(s)").format(
+                _(_("… et {n} autre(s)")).format(
                     n=len(details) - cls._MAX_REPORT_ITEMS
                 )
             )
@@ -1268,12 +1280,12 @@ class MainWindow(QMainWindow):
         parts = []
         if moved:
             parts.append(
-                _("✔ Déplacés et retrouvés ({n}) :\n").format(n=len(moved))
+                _(_("✔ Déplacés et retrouvés ({n}) :\n")).format(n=len(moved))
                 + "\n".join(cls._report_lines(moved))
             )
         if inplace:
             parts.append(
-                _("✔ Restés à leur place ({n}) :\n").format(n=len(inplace))
+                _(_("✔ Restés à leur place ({n}) :\n")).format(n=len(inplace))
                 + "\n".join(cls._report_lines(inplace))
             )
         if changed:
@@ -1291,7 +1303,7 @@ class MainWindow(QMainWindow):
                 + "\n".join(cls._report_lines(missing))
             )
         if not parts:
-            return "Aucun fichier référencé dans ce panneau."
+            return _("Aucun fichier référencé dans ce panneau.")
         return "\n\n".join(parts)
 
 

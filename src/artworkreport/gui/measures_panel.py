@@ -47,7 +47,7 @@ class MeasurementPanel(QWidget):
         # right column (one sixth of the window width) -- long texts must
         # not dictate the column width.
         self.setMinimumWidth(160)
-        self.title = QLabel("Mesure sélectionnée")
+        self.title = QLabel(_("Mesure sélectionnée"))
         # Long file names ("Mesure sélectionnée — type · fichier.txt") must
         # wrap over several lines instead of widening the floating window:
         # the label never dictates the window width (Ignored) and the text
@@ -55,12 +55,12 @@ class MeasurementPanel(QWidget):
         self.title.setWordWrap(True)
         self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         layout.addWidget(self.title)
-        self.no_measurement_hint = QLabel("— aucune mesure sélectionnée —")
+        self.no_measurement_hint = QLabel(_("— aucune mesure sélectionnée —"))
         self.no_measurement_hint.setWordWrap(True)
         layout.addWidget(self.no_measurement_hint)
 
         # Comment stays above the tabs: common to the point and the images
-        self.measurement_note_label = QLabel("Commentaire de la mesure")
+        self.measurement_note_label = QLabel(_("Commentaire de la mesure"))
         layout.addWidget(self.measurement_note_label)
         self.measurement_notes_edit = QPlainTextEdit()
         self.measurement_notes_edit.setMaximumHeight(70)
@@ -69,7 +69,7 @@ class MeasurementPanel(QWidget):
         # No save button: comment, point name and λ commit live (see the
         # signal wiring at the end of __init__).
 
-        self.measurement_name_label = QLabel("Nom du point (localisation de la mesure)")
+        self.measurement_name_label = QLabel(_("Nom du point (localisation de la mesure)"))
         self.measurement_name_edit = QLineEdit()
         self.measurement_name_edit.setPlaceholderText("Ex. OAS_1, Raman_2")
         self.measurement_name_edit.setEnabled(False)
@@ -83,8 +83,8 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.setVisible(False)  # shown for Raman only
 
         point_buttons = QHBoxLayout()
-        self.place_point_button = QPushButton(_('Placer le point sur la photo…'))
-        self.remove_point_button = QPushButton(_('Retirer le point'))
+        self.place_point_button = QPushButton(_(_('Placer le point sur la photo…')))
+        self.remove_point_button = QPushButton(_(_('Retirer le point')))
         self.place_point_button.setEnabled(False)
         self.remove_point_button.setEnabled(False)
         point_buttons.addWidget(self.place_point_button)
@@ -101,7 +101,7 @@ class MeasurementPanel(QWidget):
         # in-block title is redundant with the tab label: hidden here but
         # kept for the confirmation message of the removal.
         self.images_block = AttachedImagesBlock(
-            _('Images de la mesure'), "measurement", _('Images à attacher à la mesure'),
+            _(_('Images de la mesure')), "measurement", _(_('Images à attacher à la mesure')),
             show_title=False,
         )
         self.images_block.open_image.connect(self.open_image)
@@ -122,8 +122,8 @@ class MeasurementPanel(QWidget):
         images_layout.setContentsMargins(0, 0, 0, 0)
         images_layout.addWidget(self.images_block)
         self.tabs = QTabWidget()
-        self.tabs.addTab(point_page, "Point d'analyse")
-        self.tabs.addTab(images_page, _('Images de la mesure'))
+        self.tabs.addTab(point_page, _("Point d'analyse"))
+        self.tabs.addTab(images_page, _(_('Images de la mesure')))
         layout.addWidget(self.tabs, 1)
 
         # Live edits (no save button): line edits commit on focus loss /
@@ -206,9 +206,9 @@ class MeasurementPanel(QWidget):
         )
         self.place_point_button.setEnabled(True)
         self.place_point_button.setText(
-            "Déplacer le point sur la photo…"
+            _("Déplacer le point sur la photo…")
             if measurement.point is not None
-            else _('Placer le point sur la photo…')
+            else _(_('Placer le point sur la photo…'))
         )
         self.remove_point_button.setEnabled(measurement.point is not None)
         self.images_block.set_owner(measurement)
@@ -237,12 +237,12 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.setEnabled(False)
         self.excitation_label.setEnabled(False)
         self.place_point_button.setEnabled(False)
-        self.place_point_button.setText(_('Placer le point sur la photo…'))
+        self.place_point_button.setText(_(_('Placer le point sur la photo…')))
         self.remove_point_button.setEnabled(False)
         self._refresh_title()
 
     def _refresh_title(self) -> None:
-        label = "Mesure sélectionnée"
+        label = _("Mesure sélectionnée")
         if self._measurement_id and self._panel is not None:
             measurement = self._panel.measurement(self._measurement_id)
             if measurement is not None:
@@ -266,11 +266,11 @@ class MeasurementPanel(QWidget):
                 )
             except ValueError:
                 self.status_message.emit(
-                    "λ d'excitation invalide (nombre attendu, ex. 532) : non enregistrée."
+                    _("λ d'excitation invalide (nombre attendu, ex. 532) : non enregistrée.")
                 )
                 return
         panel_service.update_measurement(self._panel, self._measurement_id, **kw)
-        self.status_message.emit("Mesure mise à jour (commentaire, nom du point, λ).")
+        self.status_message.emit(_("Mesure mise à jour (commentaire, nom du point, λ)."))
         self.measurement_changed.emit(self._measurement_id)
 
     def delete_selected_measurement(self) -> None:
@@ -280,7 +280,7 @@ class MeasurementPanel(QWidget):
         if measurement is None:
             return
         answer = QMessageBox.question(
-            self, _("Supprimer la mesure"),
+            self, _(_("Supprimer la mesure")),
             _("Supprimer la mesure « {type} · {filename} » ?\n"
               "Le fichier d'origine n'est pas supprimé du disque.").format(
                 type=measurement.type,
@@ -316,6 +316,6 @@ class MeasurementPanel(QWidget):
             return
         panel_service.clear_measurement_point(self._panel, self._measurement_id)
         self.remove_point_button.setEnabled(False)
-        self.place_point_button.setText(_('Placer le point sur la photo…'))
-        self.status_message.emit("Point de la mesure retiré.")
+        self.place_point_button.setText(_(_('Placer le point sur la photo…')))
+        self.status_message.emit(_("Point de la mesure retiré."))
         self.measurement_removed.emit(self._measurement_id)  # refresh overlays

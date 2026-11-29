@@ -50,10 +50,10 @@ except (ImportError, ModuleNotFoundError):  # pragma: no cover
     WEBENGINE_AVAILABLE = False
 
 NORMALIZE_MODES = [
-    (_('Aucune'), "none"),
-    (_('Aire totale'), "area"),
-    (_('Soustraire le minimum'), "min"),
-    (_('Maximum = 1'), "max"),
+    (_(_('Aucune')), "none"),
+    (_(_('Aire totale')), "area"),
+    (_(_('Soustraire le minimum')), "min"),
+    (_(_('Maximum = 1')), "max"),
     ("Min soustrait, max = 1", "min_max"),
 ]
 
@@ -178,10 +178,10 @@ class AnalysisWindowBase(QDockWidget):
         layout.setSpacing(4)
 
         # Raw / processed toggle (common to every analysis window).
-        self.raw_button = QPushButton("Données traitées")
+        self.raw_button = QPushButton(_("Données traitées"))
         self.raw_button.setCheckable(True)
         self.raw_button.setToolTip(
-            "Coché : données brutes ; décoché : données traitées ou interprétées."
+            _("Coché : données brutes ; décoché : données traitées ou interprétées.")
         )
         self.raw_button.toggled.connect(self._on_raw_toggled)
         layout.addWidget(self.raw_button)
@@ -191,16 +191,16 @@ class AnalysisWindowBase(QDockWidget):
 
         # Normalisation (common): mode + optional bounds on the x axis.
         norm_row = QHBoxLayout()
-        norm_row.addWidget(QLabel(_('Normalisation :')))
+        norm_row.addWidget(QLabel(_(_('Normalisation :'))))
         self.normalize_combo = QComboBox()
         for text, _mode in NORMALIZE_MODES:
             self.normalize_combo.addItem(text)
         self.normalize_combo.currentIndexChanged.connect(self._on_normalize_changed)
         norm_row.addWidget(self.normalize_combo)
         # Legend visibility, common to every analysis window.
-        self.legend_checkbox = QCheckBox(_('Légende'))
+        self.legend_checkbox = QCheckBox(_(_('Légende')))
         self.legend_checkbox.setChecked(True)
-        self.legend_checkbox.setToolTip("Afficher/masquer la légende Plotly.")
+        self.legend_checkbox.setToolTip(_("Afficher/masquer la légende Plotly."))
         self.legend_checkbox.toggled.connect(
             lambda checked: self.set_options(legend=bool(checked))
         )
@@ -271,7 +271,7 @@ class AnalysisWindowBase(QDockWidget):
         self._choose_mode("y_mode", mode)
 
     def _on_raw_toggled(self, checked: bool) -> None:
-        self.raw_button.setText("Données brutes" if checked else "Données traitées")
+        self.raw_button.setText(_("Données brutes") if checked else _("Données traitées"))
         self.set_options(show_raw=bool(checked))
         # Rebuild the payload too: the mode switch must reflect every
         # measurement attached since the window was fed, in both senses
@@ -293,7 +293,7 @@ class AnalysisWindowBase(QDockWidget):
             ]
         except ValueError:
             self.status_message.emit(
-                "Bornes de normalisation invalides : elles sont ignorées."
+                _("Bornes de normalisation invalides : elles sont ignorées.")
             )
             return
         self.set_options(norm_bounds=bounds)
@@ -652,13 +652,13 @@ class OasAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__(_('Analyse OAS'), parent)
+        super().__init__(_(_('Analyse OAS')), parent)
         self.analysis_key = "oas"
 
     def _build_specific_controls(self, layout) -> None:
         y_row = QHBoxLayout()
-        y_row.addWidget(QLabel("Ordonnée :"))
-        absorbance = QPushButton("Absorbance")
+        y_row.addWidget(QLabel(_("Ordonnée :")))
+        absorbance = QPushButton(_("Absorbance"))
         transmittance = QPushButton("Transmittance")
         y_row.addWidget(absorbance)
         y_row.addWidget(transmittance)
@@ -686,7 +686,7 @@ class OasAnalysisWindow(AnalysisWindowBase):
 
         # Rainbow of absorbed colours, pinned to the top of the figure
         # (checked by default in the OAS window).
-        self.rainbow_checkbox = QCheckBox("Couleurs absorbées (arc-en-ciel)")
+        self.rainbow_checkbox = QCheckBox(_("Couleurs absorbées (arc-en-ciel)"))
         self.rainbow_checkbox.setChecked(True)
         self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
         layout.addWidget(self.rainbow_checkbox)
@@ -709,7 +709,7 @@ class RamanAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__(_('Analyse Raman'), parent)
+        super().__init__(_(_('Analyse Raman')), parent)
         self.analysis_key = "raman"
 
     def _build_specific_controls(self, layout) -> None:
@@ -721,7 +721,7 @@ class RamanAnalysisWindow(AnalysisWindowBase):
         x_row.addWidget(nm)
         x_row.addStretch(1)
         x_row.addWidget(
-            QLabel("λ d'excitation définie par mesure (fenêtre Mesure, 532 nm par défaut)")
+            QLabel(_("λ d'excitation définie par mesure (fenêtre Mesure, 532 nm par défaut)"))
         )
         layout.addLayout(x_row)
         cm.clicked.connect(lambda: self._on_x_mode_chosen("cm^-1"))
@@ -743,14 +743,14 @@ class XrfAnalysisWindow(AnalysisWindowBase):
     }
 
     def __init__(self, parent=None):
-        super().__init__(_('Analyse XRF'), parent)
+        super().__init__(_(_('Analyse XRF')), parent)
         self.analysis_key = "xrf"
 
     def _build_specific_controls(self, layout) -> None:
         x_row = QHBoxLayout()
         x_row.addWidget(QLabel("Axe X :"))
         kev = QPushButton("keV")
-        canal = QPushButton("Canal")
+        canal = QPushButton(_("Canal"))
         x_row.addWidget(kev)
         x_row.addWidget(canal)
         x_row.addStretch(1)

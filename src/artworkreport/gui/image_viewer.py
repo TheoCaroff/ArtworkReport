@@ -64,7 +64,7 @@ class ImageViewerWindow(QMainWindow):
         layout.addWidget(self._viewer, 1)
 
         nav = QHBoxLayout()
-        prev = QPushButton("◀ Précédente")
+        prev = QPushButton(_("◀ Précédente"))
         prev.clicked.connect(lambda: self._go(-1))
         next = QPushButton("Suivante ▶")
         next.clicked.connect(lambda: self._go(+1))
@@ -72,7 +72,7 @@ class ImageViewerWindow(QMainWindow):
         rotate_left.clicked.connect(lambda: self._rotate(False))
         rotate_right = QPushButton("Rotation droite ⟳")
         rotate_right.clicked.connect(lambda: self._rotate(True))
-        open_external = QPushButton("Ouvrir le fichier original")
+        open_external = QPushButton(_("Ouvrir le fichier original"))
         open_external.clicked.connect(self._open_external)
         nav.addWidget(prev)
         nav.addWidget(next)
@@ -99,7 +99,7 @@ class ImageViewerWindow(QMainWindow):
 
     def _show_entry(self) -> None:
         if not self._entries:
-            self._caption.setText(_('Aucune image attachée.'))
+            self._caption.setText(_(_('Aucune image attachée.')))
             return
         entry = self._entries[self._index]
         label = entry.get("label") or ""
@@ -114,11 +114,11 @@ class ImageViewerWindow(QMainWindow):
             caption += f"\n{notes}"
         state = entry.get("state", "")
         if state == "missing":
-            caption += "\nFichier introuvable — Outils → Relocaliser"
+            caption += _("\nFichier introuvable — Outils → Relocaliser")
         elif state == "changed":
-            caption += "\nFichier modifié depuis l'import (SHA-256 différent)."
+            caption += _("\nFichier modifié depuis l'import (SHA-256 différent).")
         elif state == "needs_relocation":
-            caption += "\nFichier à relocaliser — Outils → Relocaliser"
+            caption += _("\nFichier à relocaliser — Outils → Relocaliser")
         self._caption.setText(caption)
         path = entry.get("path")
         if path and pathlib.Path(path).exists():
@@ -128,7 +128,7 @@ class ImageViewerWindow(QMainWindow):
             if not self._viewer.load_photo(path):
                 # pixmap could not be decoded (rare exotic format)
                 self._caption.setText(
-                    caption + "\nFormat d'image non supporté par Qt."
+                    caption + _("\nFormat d'image non supporté par Qt.")
                 )
             self._viewer.fit_in_view()
         # without a resolvable path the viewer keeps its previous picture

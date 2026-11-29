@@ -29,10 +29,10 @@ from artworkreport.services import panel_service
 from artworkreport.i18n import _
 
 STATE_LABEL = {
-    "resolved": "fichier trouvé",
-    "needs_relocation": "fichier déplacé — à relocaliser",
-    "missing": "fichier manquant",
-    "changed": "⚠ fichier modifié depuis l'enrôlement",
+    "resolved": _("fichier trouvé"),
+    "needs_relocation": _("fichier déplacé — à relocaliser"),
+    "missing": _("fichier manquant"),
+    "changed": _("⚠ fichier modifié depuis l'enrôlement"),
 }
 
 
@@ -68,15 +68,15 @@ class ZonePanel(QWidget):
         self.subgroup_edit = QLineEdit()
         self.notes_edit = QPlainTextEdit()
         self.notes_edit.setMaximumHeight(80)
-        form.addRow(_('Identifiant'), self.id_label)
-        form.addRow(_('Nom'), self.name_edit)
-        form.addRow(_('Groupe'), self.group_edit)
-        form.addRow(_('Sous-groupe'), self.subgroup_edit)
-        form.addRow(_('Commentaire'), self.notes_edit)
+        form.addRow(_(_('Identifiant')), self.id_label)
+        form.addRow(_(_('Nom')), self.name_edit)
+        form.addRow(_(_('Groupe')), self.group_edit)
+        form.addRow(_(_('Sous-groupe')), self.subgroup_edit)
+        form.addRow(_(_('Commentaire')), self.notes_edit)
         layout.addLayout(form)
 
         self.alternate_label = QLabel(
-            _('Noms alternatifs (association automatique, une chaîne par ligne)')
+            _(_('Noms alternatifs (association automatique, une chaîne par ligne)'))
         )
         self.alternate_label.setWordWrap(True)
         layout.addWidget(self.alternate_label)
@@ -93,8 +93,8 @@ class ZonePanel(QWidget):
         # captured by the next JSON save (Ctrl+S / Fichier > Enregistrer).
 
         measurements_row = QHBoxLayout()
-        self.measurements_label = QLabel(_('Mesures de la zone'))
-        self.show_raw_checkbox = QCheckBox("données brutes")
+        self.measurements_label = QLabel(_(_('Mesures de la zone')))
+        self.show_raw_checkbox = QCheckBox(_("données brutes"))
         self.show_raw_checkbox.setChecked(True)
         self.show_raw_checkbox.setToolTip(
             "Afficher aussi les mesures brutes ; décoché, seules les "
@@ -110,12 +110,12 @@ class ZonePanel(QWidget):
         # the wrapping up to date while the dock is resized.
         self.measurements_list.setWordWrap(True)
         self.measurements_list.setResizeMode(QListView.ResizeMode.Adjust)
-        self.add_measurement_button = QPushButton(_('Ajouter une mesure…'))
+        self.add_measurement_button = QPushButton(_(_('Ajouter une mesure…')))
         self.add_measurement_button.setEnabled(False)
         # Deletion of the measurement selected in the list above, grouped
         # with the creation button; the confirmation dialog stays in the
         # measures window (delete_selected_measurement).
-        self.delete_measurement_button = QPushButton(_('Supprimer la mesure sélectionnée…'))
+        self.delete_measurement_button = QPushButton(_(_('Supprimer la mesure sélectionnée…')))
         self.delete_measurement_button.setEnabled(False)
 
         # Attached pictures of the zone (MEB, detail shots, …), referenced
@@ -123,7 +123,7 @@ class ZonePanel(QWidget):
         # in-block title is redundant with the tab label: hidden here but
         # kept for the confirmation message of the removal.
         self.images_block = AttachedImagesBlock(
-            _('Images de la zone'), "zone", _('Images à attacher à la zone'),
+            _(_('Images de la zone')), "zone", _(_('Images à attacher à la zone')),
             show_title=False,
         )
         self.images_block.open_image.connect(self.open_image)
@@ -142,8 +142,8 @@ class ZonePanel(QWidget):
         images_layout.setContentsMargins(0, 0, 0, 0)
         images_layout.addWidget(self.images_block)
         self.tabs = QTabWidget()
-        self.tabs.addTab(measurements_page, _('Mesures de la zone'))
-        self.tabs.addTab(images_page, _('Images de la zone'))
+        self.tabs.addTab(measurements_page, _(_('Mesures de la zone')))
+        self.tabs.addTab(images_page, _(_('Images de la zone')))
         layout.addWidget(self.tabs, 1)
 
         self.add_measurement_button.clicked.connect(self.add_measurement)
@@ -208,7 +208,7 @@ class ZonePanel(QWidget):
                        self.notes_edit, self.alternate_edit):
             widget.setEnabled(has_zone)
         if not has_zone:
-            self.id_label.setText("— aucune zone sélectionnée —")
+            self.id_label.setText(_("— aucune zone sélectionnée —"))
             self.name_edit.clear(); self.group_edit.clear()
             self.subgroup_edit.clear(); self.notes_edit.clear()
             self.alternate_edit.clear()
@@ -252,7 +252,7 @@ class ZonePanel(QWidget):
             self._panel, f"zone {self._zone.id} properties updated"
         )
         self.status_message.emit(
-            "Zone mise à jour (nom, groupe, commentaire, noms alternatifs)."
+            _("Zone mise à jour (nom, groupe, commentaire, noms alternatifs).")
         )
         self.zone_updated.emit(self._zone.id)
 
@@ -279,13 +279,13 @@ class ZonePanel(QWidget):
                     f"{measurement.source_file.filename}\n"
                 )
                 if measurement.name:
-                    caption += _("point : {name}").format(name=measurement.name)
+                    caption += _(_("point : {name}")).format(name=measurement.name)
                     caption += (
-                        _(" (placé)") if measurement.point is not None
-                        else _(" (non placé)")
+                        _(_(" (placé)")) if measurement.point is not None
+                        else _(_(" (non placé)"))
                     )
                     caption += "\n"
-                caption += _("{label} — profil {profile}").format(
+                caption += _(_("{label} — profil {profile}")).format(
                     label=label, profile=measurement.profile
                 )
                 item = QListWidgetItem(caption)
@@ -341,8 +341,8 @@ class ZonePanel(QWidget):
         if self._zone is None or self._panel is None or self._factory is None:
             return
         path, _filter = QFileDialog.getOpenFileName(
-            self, _('Fichier de mesure'), str(self._panel_dir),
-            _('Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)'),
+            self, _(_('Fichier de mesure')), str(self._panel_dir),
+            _(_('Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)')),
         )
         if not path:
             return
@@ -351,7 +351,7 @@ class ZonePanel(QWidget):
                 self._panel, path, self._zone.id, self._factory, self._panel_dir
             )
         except Exception as error:
-            QMessageBox.warning(self, _('Lecture impossible'), str(error))
+            QMessageBox.warning(self, _(_('Lecture impossible')), str(error))
             return
         self.measurement_added.emit(measurement.id)
         self.refresh_measurements()

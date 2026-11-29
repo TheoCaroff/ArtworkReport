@@ -157,12 +157,12 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
     result = []
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
-        family = _family_of(measurement.type) or "Autres"
+        family = _family_of(measurement.type) or _("Autres")
         family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
             family, family
         )
-        status_label = {"raw": "brut", "processed": "traité",
-                        "interpreted": "interprété"}.get(
+        status_label = {"raw": _("brut"), "processed": _("traité"),
+                        "interpreted": _("interprété")}.get(
             measurement.status, measurement.status)
         entry = {
             "measurement_id": measurement.id,
@@ -170,7 +170,7 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
             "filename": measurement.source_file.filename,
             "sha256": measurement.source_file.sha256,
             "data_uri": None,
-            "zone": zone.name if zone else "(sans zone)",
+            "zone": zone.name if zone else _("(sans zone)"),
             "folder": f"{family_label} {status_label}",
         }
         if include_attachments:
@@ -283,12 +283,12 @@ th { background: #efe9dc; }
 """
 
 _JS_LABEL_KEYS = (
-    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
-    "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
-    "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
-    "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
-    "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
-    "Légende", "Arc-en-ciel",
+    _("Longueur d'onde (nm)"), _("Nombre d'onde (cm⁻¹)"), _("Énergie (eV)"),
+    _("Énergie (keV)"), _("Canal"), _("Natif"), _("Absorbance"), _("Transmittance (%)"),
+    _("Données brutes"), _("Erreur d'affichage : "), _("Erreur JS : "),
+    _("(sans groupe)"), _("(sans zone)"), _("Aucune"), _("Aire totale"),
+    _("Soustraire le minimum"), _("Maximum = 1"), "Min soustrait, max = 1",
+    _("Légende"), "Arc-en-ciel",
 )
 
 _BOOTSTRAP_JS = """
@@ -801,7 +801,7 @@ _BOOTSTRAP_JS = """
 
 def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     """Assemble the final HTML page (static parts + embedded JSON)."""
-    title = html.escape(panel.name or _('Panneau'))
+    title = html.escape(panel.name or _(_('Panneau')))
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )
@@ -812,12 +812,12 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     }
     measures_html = _measures_html(panel, attachments_map)
     toc_items = [
-        ("#visualisation", _("Visualisation")),
-        ("#zones", _("Zones")),
-        ("#mesures", _("Mesures")),
+        ("#visualisation", _(_("Visualisation"))),
+        ("#zones", _(_("Zones"))),
+        ("#mesures", _(_("Mesures"))),
     ]
     if data.get("images"):
-        toc_items.append(("#photos", _("Photos des zones et mesures")))
+        toc_items.append(("#photos", _(_("Photos des zones et mesures"))))
     toc_html = "".join(
         f'<a href="{href}">{html.escape(label)}</a>'
         for href, label in toc_items
@@ -871,14 +871,14 @@ def _images_html(items: list[dict]) -> str:
     for item in items:
         key = (item["owner_type"], item["owner_name"])
         by_owner.setdefault(key, []).append(item)
-    parts = ["<h3>Photos des zones et mesures</h3>"]
+    parts = [_("<h3>Photos des zones et mesures</h3>")]
     for (owner_type, owner_name), group in by_owner.items():
-        kind = "Zone" if owner_type == "zone" else _('Mesure')
+        kind = _("Zone") if owner_type == "zone" else _(_('Mesure'))
         parts.append(f"<h4>{kind} : {html.escape(owner_name)}</h4>")
         parts.append('<div class="ar-images">')
         for item in group:
             caption = html.escape(
-                item["label"] or item.get("filename") or "image"
+                item["label"] or item.get("filename") or _("image")
             )
             if item["src"]:
                 parts.append(
@@ -936,7 +936,7 @@ def _spectra_html(spectra: dict) -> str:
             f'<div class="ar-chart" id="chart-{key}"></div></div>'
         )
     if not tabs:
-        return _("<p>Aucune série à afficher.</p>")
+        return _(_("<p>Aucune série à afficher.</p>"))
     return (
         '<div class="ar-tabs">' + "\n".join(tabs) + "</div>\n"
         + "\n".join(panels)
@@ -944,19 +944,19 @@ def _spectra_html(spectra: dict) -> str:
 
 
 _STATUS_GROUPS = (
-    (_("Mesures traitées"), ("processed", "interpreted")),
-    (_("Mesures brutes"), ("raw",)),
+    (_(_("Mesures traitées")), ("processed", "interpreted")),
+    (_(_("Mesures brutes")), ("raw",)),
 )
 
 
 def _measures_html(panel: Panel, attachments: dict) -> str:
     parts = [
-        _("<h2>Mesures</h2>"),
+        _(_("<h2>Mesures</h2>")),
         '<div class="ar-dl-row">'
         '<button id="ar-dl-zone" type="button">'
-        + _("Télécharger par zone (zip)</button> ")
+        + _(_("Télécharger par zone (zip)</button> "))
         + '<button id="ar-dl-type" type="button">'
-        + _("Télécharger par type (zip)</button>")
+        + _(_("Télécharger par type (zip)</button>"))
         + "</div>",
     ]
     for section_title, statuses in _STATUS_GROUPS:
@@ -982,14 +982,14 @@ def _status_group_html(panel: Panel, statuses, attachments: dict) -> str:
             f'<h4>{html.escape(zone.name)}</h4>\n'
             f'<p class="ar-zone-comment">'
             f"{html.escape(zone.notes or '')}</p>\n"
-            + _("<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>\n").format(
-                _("Mesure"), _("Type"), _("Commentaire"),
-                _("Fichier source"), _(_("Télécharger"))
+            + _(_("<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>\n")).format(
+                _(_("Mesure")), _(_("Type")), _(_("Commentaire")),
+                _(_("Fichier source")), _(_(_("Télécharger")))
             )
             + f"{rows}\n</table>"
         )
     if not blocks:
-        return _("<p>Aucune mesure.</p>")
+        return _(_("<p>Aucune mesure.</p>"))
     return "\n".join(blocks)
 
 
