@@ -69,3 +69,40 @@ def remember_window_state(state: bytes) -> None:
     data = _read()
     data["window_state"] = base64.b64encode(bytes(state)).decode("ascii")
     _write(data)
+
+
+def analysis_windows() -> list[str]:
+    """Analysis windows (xrf / oas / raman) open at the last closing."""
+    value = _read().get("analysis_windows")
+    if not isinstance(value, list):
+        return []
+    return [key for key in value if isinstance(key, str) and key]
+
+
+def remember_analysis_windows(keys) -> None:
+    """Remember which analysis windows were open at closing."""
+    data = _read()
+    data["analysis_windows"] = sorted(
+        {k for k in keys if isinstance(k, str) and k}
+    )
+    _write(data)
+
+
+def analysis_window_geometry(key: str) -> str | None:
+    """Base64 Qt geometry of one analysis window at the last closing."""
+    geometry = _read().get("analysis_geometry")
+    if not isinstance(geometry, dict):
+        return None
+    value = geometry.get(key)
+    return value if isinstance(value, str) and value else None
+
+
+def remember_analysis_geometry(key: str, geometry: bytes) -> None:
+    """Remember the floating geometry of one analysis window."""
+    data = _read()
+    saved = data.get("analysis_geometry")
+    if not isinstance(saved, dict):
+        saved = {}
+    saved[key] = base64.b64encode(bytes(geometry)).decode("ascii")
+    data["analysis_geometry"] = saved
+    _write(data)

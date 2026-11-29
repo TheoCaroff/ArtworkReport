@@ -40,7 +40,8 @@ src/artworkreport/
 ├── errors.py                   hiérarchie d'exceptions
 ├── i18n.py                     multilingue fr/en : _(), catalogue _TRANSLATIONS,
 │                               détection OS, choix manuel persistant (settings.json)
-├── window_session.py           session.json : dernier objet ouvert + disposition Qt
+├── window_session.py           session.json : dernier objet ouvert, disposition Qt,
+│                               fenêtres d'analyse ouvertes (+ leur géométrie)
 │                               (rouverture silencieuse au démarrage, réinitialisation
 │                               via Affichage > Rétablir la disposition par défaut)
 ├── model/

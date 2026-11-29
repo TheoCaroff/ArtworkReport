@@ -614,3 +614,44 @@ def test_rebuild_swap_keeps_old_view_until_fresh_page_loads(app):
     assert not fresh.isHidden()
     assert old_view.isHidden()
     window.close()
+
+
+def test_analysis_windows_reopened_at_startup(app, sample_project, monkeypatch):
+    """Une fenêtre d'analyse ouverte à la fermeture est rouverte (avec sa
+    géométrie flottante) au démarrage suivant ; une fenêtre fermée non."""
+    from artworkreport import window_session
+    from artworkreport.gui.main_window import MainWindow as MW
+
+    window, _zone, _measurement = _window_with_measurand(app, sample_project)
+    analysis = window._create_analysis_window("xrf")
+    analysis._view = object()  # pas de Chromium hors écran
+    analysis.show()
+    assert analysis.isVisible()
+    window.close()
+
+    assert window_session.analysis_windows() == ["xrf"]
+    assert window_session.analysis_window_geometry("xrf")
+
+    # nouvelle session : la fenêtre XRF doit être rouverte
+    window2 = MW()
+    original_create = window2._create_analysis_window
+
+    def create_stub(key):
+        created = original_create(key)
+        created._view = object()
+        return created
+
+    monkeypatch.setattr(window2, "_create_analysis_window", create_stub)
+    window2._reopen_analysis_windows()
+    assert "xrf" in window2.analysis_windows
+    assert window2.analysis_windows["xrf"].isVisible()
+    assert window2._analysis_actions["xrf"].isChecked()
+    window2.close()
+
+    # session suivante : la fenêtre d'analyse a été fermée par l'utilisateur
+    # -> la session ne mémorise plus aucune fenêtre à rouvrir
+    window_session.remember_analysis_windows([])
+    window3 = MW()
+    window3._reopen_analysis_windows()
+    assert window3.analysis_windows == {}
+    window3.close()

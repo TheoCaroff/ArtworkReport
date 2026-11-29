@@ -177,6 +177,7 @@ class MainWindow(QMainWindow):
         self._default_window_state = self.saveState()
         self._saved_state_applied = self._restore_saved_window_state()
         QTimer.singleShot(0, self._open_last_panel)
+        QTimer.singleShot(0, self._reopen_analysis_windows)
 
     # ---------- session (last panel, window layout) ----------
 
@@ -261,15 +262,41 @@ class MainWindow(QMainWindow):
             Qt.Orientation.Vertical,
         )
 
+    def _reopen_analysis_windows(self) -> None:
+        """Reopen the analysis windows (XRF / OAS / Raman) that were open
+        at the previous closing, restoring their floating geometry."""
+        from PySide6.QtCore import QByteArray
+
+        for key in window_session.analysis_windows():
+            if key not in self._analysis_action_classes:
+                continue
+            self._toggle_analysis_window(key, True)
+            geometry = window_session.analysis_window_geometry(key)
+            window = self.analysis_windows.get(key)
+            if geometry and window is not None:
+                window.restoreGeometry(
+                    QByteArray.fromBase64(geometry.encode("ascii"))
+                )
+
     def closeEvent(self, event) -> None:
-        # Remember the session: last panel path and dock arrangement, so
-        # the next start reopens the same context.
+        # Remember the session: last panel path, dock arrangement, and
+        # which analysis windows were open (with their geometry), so the
+        # next start reopens the same context.
         if self.panel is not None and self.panel_dir is not None:
             window_session.remember_last_panel(
                 self.panel_dir / f"{self.panel.name}.panel.json"
             )
         else:
             window_session.remember_last_panel(None)
+        open_analysis = [
+            key for key, window in self.analysis_windows.items()
+            if window.isVisible()
+        ]
+        window_session.remember_analysis_windows(open_analysis)
+        for key in open_analysis:
+            window_session.remember_analysis_geometry(
+                key, bytes(self.analysis_windows[key].saveGeometry())
+            )
         window_session.remember_window_state(bytes(self.saveState()))
         super().closeEvent(event)
 
