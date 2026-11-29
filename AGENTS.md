@@ -32,29 +32,55 @@ anglais, l'interface utilisateur en français pour l'instant).
    le panneau (dossiers supplémentaires de recherche persistés).
 5. **Python ≥ 3.10** (pas d'API plus récente ; `removesuffix` etc. ok).
 
-## Architecture (tour d'horizon)
+## Architecture (organigramme détaillé)
 
 ```
-model/        panel.py (panel, photos, zones, mesures, images, journal),
-              file_ref.py (référence robuste)
-persistence/  panel_repository.py + schemas/panel.schema.json
-services/     panel_service, file_integrity (relocalisation), association,
-              batch_import (import par lot ET par type d'instrument),
-              instrument_types (blocs Raman brut/OAS brut/…), spectrum_data,
-              html_export (export HTML autonome : page unique autoportante,
-              manifeste ar-manifest + bloc ar-data, zips côté client)
-window_       session.json : dernier objet ouvert + disposition Qt
-session/      (rouverture silencieuse au démarrage, réinitialisation via
-              Affichage > Rétablir la disposition par défaut)
-readers/      reader_factory + generic.py pilotés par profils YAML
-              (readers/profiles embarqués : xrf_mca, xrf_processed,
-              raman_raw, raman_processed, optical_raw_tvis/tnir, joint)
-plots/        payload.py (séries JSON) + js/artworkreport_spectra.js
-              (moteur d'affichage partagé GUI ↔ export HTML)
-gui/          main_window, photo_viewer, zone_panel (« Zone d'analyse »),
-              measures_panel (« Mesure »), analysis_window (XRF/OAS/Raman),
-              spectrum_viewer, image_viewer, image_block, import_types,
-              dock_titlebar
+src/artworkreport/
+├── ids.py                      identifiants permanents (hash, jamais réassignés)
+├── errors.py                   hiérarchie d'exceptions
+├── i18n.py                     multilingue fr/en : _(), catalogue _TRANSLATIONS,
+│                               détection OS, choix manuel persistant (settings.json)
+├── window_session.py           session.json : dernier objet ouvert + disposition Qt
+│                               (rouverture silencieuse au démarrage, réinitialisation
+│                               via Affichage > Rétablir la disposition par défaut)
+├── model/
+│   ├── file_ref.py             référence résiliente (chemin relatif + anchor + SHA-256)
+│   └── panel.py                panel, photos, zones, mesures, images, data_roots, journal
+├── persistence/
+│   ├── panel_repository.py     lecture/écriture atomique + .bak, validation
+│   └── schemas/panel.schema.json   (version 2 : images des zones et mesures)
+├── services/
+│   ├── file_integrity.py       SHA-256, anchors .artworkreport-anchor-*, relocalisation
+│   ├── association.py          matching zones ↔ fichiers, dérivations brut→traité
+│   ├── batch_import.py         import par lot et par type : scan, validation, dérivation
+│   ├── instrument_types.py     blocs de types instrumentaux (Raman brut, OAS brut…)
+│   ├── spectrum_data.py        séries de mesures → données de tracé (spectres)
+│   ├── html_export.py          export HTML autonome : page unique autoportante,
+│   │                           manifeste ar-manifest + bloc ar-data, zips côté
+│   │                           client, page bilingue (fr/en)
+│   └── panel_service.py        création panneau/zones/mesures, racines ancrées
+├── profile_service.py          chargement/classification des profils YAML
+├── readers/
+│   ├── generic.py              lecteur générique piloté par profil
+│   ├── reader_factory.py       facade lecture (builtin + profils utilisateur)
+│   └── profiles/               profils embarqués : xrf_mca, xrf_processed
+│                               (SHIFTED/RESAMPLED), raman_raw, raman_processed,
+│                               optical_raw_tvis/tnir, optical_processed_joint
+├── plots/                      socle d'affichage partagé (Plotly)
+│   ├── payload.py              mesures → séries JSON pour le moteur JS
+│   ├── resources.py            plotly.js local + cache de la page HTML
+│   └── js/artworkreport_spectra.js   moteur d'affichage JS (partagé avec l'export)
+└── gui/                        interface PySide6 (extra [gui])
+    ├── main_window.py          fenêtre principale (menus Fichier/Zone/Outils/Affichage)
+    ├── photo_viewer.py         visionneuse zoom/pan, tracé et retouche de zones, points
+    ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
+    ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
+    ├── analysis_window.py      fenêtres d'analyse XRF/OAS/Raman (Plotly embarqué)
+    ├── spectrum_viewer.py      lecteur de spectre (fenêtre indépendante)
+    ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
+    ├── image_block.py          bloc « images » réutilisable (zones et mesures)
+    ├── import_types.py         assistant « Importer les données par type… »
+    └── dock_titlebar.py        barres de titre : verrouiller, indocable, détacher
 ```
 
 Quand un profil de lecture change, les mesures existantes s'adaptent au profil
