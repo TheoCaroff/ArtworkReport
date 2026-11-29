@@ -62,7 +62,7 @@ L'application se lance par la commande `artworkreport-gui` (ou
 
 Coquille graphique : création/ouverture/enregistrement d'un panneau,
 visionneuse photo avec zoom/pan, tracé de zones (polygone ou point,
-coordonnées en pixels d'image), arbre des groupes (avec racine « Panneau »
+coordonnées en pixels d'image), arbre des groupes (avec racine « Objet »
 et coche globale), propriétés et mesures par zone, assistant de
 relocalisation, champ commentaire par mesure, retouche des contours
 (poignées), masquage des zones et des points, suppression d'une zone
@@ -135,7 +135,7 @@ Elles tracent en Plotly (rendu local, aucune connexion Internet) les
 données de la photo affichée pour leur type d'analyse :
 
 L'affichage suit simplement **les cases à cocher de la fenêtre
-« Panneau »** :
+« Liste objet »** :
 
 - **zone cochée** : TOUTES ses mesures du type de la fenêtre sont
   affichées, avec ou sans point de localisation ;
@@ -218,7 +218,7 @@ ignoré).
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
   enfants, l'état survit au rechargement de la vue. Masquer une zone masque
   aussi ses points de mesure ; l'arbre n'affiche que les points créés par
-  l'utilisateur, rangés sous leur zone. **Élément racine « Panneau : nom »**
+  l'utilisateur, rangés sous leur zone. **Élément racine « Objet : nom »**
 : une seule case pour afficher/masquer l'intégralité des zones du panneau
   (première étape de la gestion multi-panneaux : un panneau = une branche).
   Le groupe et la racine passent en état intermédiaire si une seule zone est
@@ -364,7 +364,7 @@ exporté dans l'application.
 - **Multi-panneau** : travailler sur plusieurs panneaux en même temps
   (superposition de courbes venant d'œuvres différentes — côté application
   uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier
-  pas en place : la racine « Panneau : nom » dans l'arbre des zones.
+  pas en place : la racine « Objet : nom » dans l'arbre des zones.
 - **Interface multilingue** (livré) : le français est la langue source
   (chaînes littérales du code) et l'anglais est fourni par le catalogue
   `_TRANSLATIONS` du module `artworkreport/i18n.py`. La langue est détectée

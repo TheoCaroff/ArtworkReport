@@ -801,7 +801,7 @@ _BOOTSTRAP_JS = """
 
 def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     """Assemble the final HTML page (static parts + embedded JSON)."""
-    title = html.escape(panel.name or _(_('Panneau')))
+    title = html.escape(panel.name or _(_('Objet')))
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )

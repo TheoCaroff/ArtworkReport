@@ -203,7 +203,7 @@ def test_panel_root_tree_cascades_visibility(app, sample_project):
     root = window.zone_tree.topLevelItem(0)
     data = root.data(0, Qt.UserRole)
     assert isinstance(data, tuple) and data[0] == "panel"
-    assert root.text(0).startswith("Panneau : Multi")
+    assert root.text(0).startswith("Objet : Multi")
     assert root.childCount() == 2  # one branch per colour group
     assert root.checkState(0) == Qt.Checked
 

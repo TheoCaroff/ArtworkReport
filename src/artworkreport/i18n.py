@@ -73,8 +73,9 @@ _TRANSLATIONS: dict[str, str] = {
     "Images (*.png *.jpg *.jpeg *.tif *.tiff);;Tous les fichiers (*)":
         "Pictures (*.png *.jpg *.jpeg *.tif *.tiff);;All files (*)",
     "Panneau": "Panel",
+    "Objet": "Object",
     "Liste objet": "Object list",
-    "Panneau, zones  ☑ = visible": "Panel, zones  ☑ = visible",
+    "Objet, zones  ☑ = visible": "Object, zones  ☑ = visible",
     "Visuel du panneau": "Panel view",
     "Zone d'analyse": "Analysis zone",
     "Mesure": "Measurement",
@@ -150,7 +151,7 @@ _TRANSLATIONS: dict[str, str] = {
         "Zone updated ({zone_id}) — remember to save.",
     "Zone « {name} » créée ({id})":
         "Zone « {name} » created ({id})",
-    "Panneau enregistré : {target}":
+    "Objet enregistré : {target}":
         "Panel saved: {target}",
     "Rapport HTML exporté : {target}":
         "HTML report exported: {target}",
@@ -213,11 +214,11 @@ _TRANSLATIONS: dict[str, str] = {
     "Impossible de rouvrir le dernier objet : {error}":
         "Cannot reopen the last object: {error}",
     "sans objet": "no object",
-    'Panneau « {name} » — {nzones} zones, {nmeasures} mesures': 'Panel « {name} » — {nzones} zones, {nmeasures} measurements',
+    'Objet « {name} » — {nzones} zones, {nmeasures} mesures': 'Object « {name} » — {nzones} zones, {nmeasures} measurements',
     'Photo introuvable ({filename}) — utilisez Outils → Relocaliser': 'Picture not found ({filename}) — use Tools → Relocate',
     'Images de la zone — {name}': 'Zone pictures — {name}',
     'Images de la mesure — {type} · {filename}': 'Measurement pictures — {type} · {filename}',
-    'Panneau : {name}': 'Panel: {name}',
+    'Objet : {name}': 'Object: {name}',
     'Dossier invalide ({key})': 'Invalid folder ({key})',
     '(sans groupe)': '(no group)',
     'Spectre — {title} ({zone})': 'Spectrum — {title} ({zone})',
@@ -239,8 +240,8 @@ _TRANSLATIONS: dict[str, str] = {
     'Import par type de donnée': 'Import by data type',
     'Rien à faire.': 'Nothing to do.',
     'Import par type terminé — pensez à enregistrer le panneau.': 'Type import finished — remember to save the panel.',
-    'Panneau créé — ajoutez une photo pour commencer.': 'Panel created — add a picture to start.',
-    'Panneau non enregistré': 'Unsaved panel',
+    'Objet créé — ajoutez une photo pour commencer.': 'Object created — add a picture to start.',
+    'Objet non enregistré': 'Unsaved object',
     'Cliquez pour placer les sommets ; double-clic (ou Entrée) pour terminer.': 'Click to place the vertices; double-click (or Enter) to finish.',
     'Cliquez pour placer le point.': 'Click to place the point.',
     'Cliquez sur la photo pour placer/déplacer le point de la mesure ; Échap pour annuler.': 'Click on the picture to place/move the measurement point; Escape to cancel.',

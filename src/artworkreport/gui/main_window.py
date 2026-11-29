@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.viewer)
 
         self.zone_tree = QTreeWidget()
-        self.zone_tree.setHeaderLabel(_(_('Panneau, zones  ☑ = visible')))
+        self.zone_tree.setHeaderLabel(_(_('Objet, zones  ☑ = visible')))
         from PySide6.QtWidgets import QAbstractItemView
 
         self.zone_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -504,7 +504,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self._update_title()
-        self.statusBar().showMessage(_("Panneau créé — ajoutez une photo pour commencer."))
+        self.statusBar().showMessage(_("Objet créé — ajoutez une photo pour commencer."))
         self.add_photo()
 
     def open_panel(self) -> None:
@@ -545,7 +545,7 @@ class MainWindow(QMainWindow):
         if main_photo:
             self._load_photo_display(main_photo)
         self.statusBar().showMessage(
-            _(_("Panneau « {name} » — {nzones} zones, {nmeasures} mesures")).format(
+            _(_("Objet « {name} » — {nzones} zones, {nmeasures} mesures")).format(
                 name=self.panel.name,
                 nzones=len(self.panel.zones),
                 nmeasures=len(self.panel.measurements),
@@ -570,7 +570,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, _(_('Enregistrement impossible')), str(error))
             return
         self.statusBar().showMessage(
-            _(_("Panneau enregistré : {target}")).format(target=target)
+            _(_("Objet enregistré : {target}")).format(target=target)
         )
 
     def export_html_report(self):
@@ -845,7 +845,7 @@ class MainWindow(QMainWindow):
             return
         if self.panel_dir is None:
             QMessageBox.information(
-                self, _("Panneau non enregistré"),
+                self, _("Objet non enregistré"),
                 _("Enregistrez le panneau avant de consulter les spectres."),
             )
             return
@@ -871,7 +871,7 @@ class MainWindow(QMainWindow):
             return
         if self.panel_dir is None:
             QMessageBox.information(
-                self, _("Panneau non enregistré"),
+                self, _("Objet non enregistré"),
                 _("Enregistrez le panneau avant de consulter les images."),
             )
             return
@@ -948,7 +948,7 @@ class MainWindow(QMainWindow):
         # Panel root: one checkbox to show/hide every zone of the panel. A step
         # towards multi-panel handling, where a branch per panel is expected.
         root = QTreeWidgetItem(
-            [_(_("Panneau : {name}")).format(name=self.panel.name)]
+            [_(_("Objet : {name}")).format(name=self.panel.name)]
         )
         root.setData(0, Qt.UserRole, ("panel", self.panel.id))
         root.setFlags(Qt.ItemIsEnabled | checkable)

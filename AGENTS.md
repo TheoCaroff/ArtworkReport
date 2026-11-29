@@ -207,7 +207,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    (embarqué/séparé/aucun, estimation des tailles) et réimport du HTML
    dans la GUI (blocs `ar-manifest`/`ar-data` déjà en place).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
-   d'œuvres différentes (application uniquement). Racine « Panneau » dans
+   d'œuvres différentes (application uniquement). Racine « Objet » dans
    l'arbre déjà en place.
 3. **Multilingue** (fr/en) : livré — langue source = français, catalogue
    anglais dans `src/artworkreport/i18n.py` (`_()` + `_TRANSLATIONS`),
