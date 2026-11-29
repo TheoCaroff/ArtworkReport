@@ -11,6 +11,7 @@ from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QDockWidget,
     QFileDialog,
     QInputDialog,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.gui.dock_titlebar import DockTitleBar
+from artworkreport.gui.export_html_dialog import ExportHtmlDialog
 from artworkreport.gui.analysis_window import (
     OasAnalysisWindow,
     RamanAnalysisWindow,
@@ -585,6 +587,12 @@ class MainWindow(QMainWindow):
                 self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau."))
             )
             return
+        dialog = ExportHtmlDialog(
+            self.panel, self.panel_dir, self.factory, parent=self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        options = dialog.options()
         target, _filter = QFileDialog.getSaveFileName(
             self,
             "Exporter le rapport HTML",
@@ -594,7 +602,10 @@ class MainWindow(QMainWindow):
         if not target:
             return
         html_export.write_html_export(
-            self.panel, self.panel_dir, target, factory=self.factory
+            self.panel, self.panel_dir, target,
+            include_attachments=options["include_attachments"],
+            images_mode=options["images_mode"],
+            factory=self.factory,
         )
         self.statusBar().showMessage(
             _(_("Rapport HTML exporté : {target}")).format(target=target)

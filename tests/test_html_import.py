@@ -259,3 +259,77 @@ def test_builtin_profiles_are_not_embedded(tmp_path):
 
     data = json.loads(match.group(1))
     assert data["profiles"] == {}
+
+
+def test_estimate_export_sizes_matches_the_files(tmp_path):
+    from artworkreport.services import html_export
+
+    panel = _make_panel(tmp_path)
+    sizes = html_export.estimate_export_sizes(panel, tmp_path)
+    photo_size = (tmp_path / "photo.jpg").stat().st_size
+    source_size = (tmp_path / "Ba25_A-xrf.mca").stat().st_size
+    images_size = 20 + 23
+    assert sizes["photo"] == photo_size
+    assert sizes["attachments"] == source_size
+    assert sizes["images"] == images_size
+    assert sizes["fixed"] > 0
+    assert sizes["total"] == sizes["fixed"] + (
+        photo_size + source_size + images_size
+    ) * 4 // 3
+
+
+def test_estimate_export_sizes_follows_the_options(tmp_path):
+    from artworkreport.services import html_export
+
+    panel = _make_panel(tmp_path)
+    sizes = html_export.estimate_export_sizes(
+        panel, tmp_path, include_attachments=False, images_mode="none",
+    )
+    assert sizes["attachments"] == 0
+    assert sizes["images"] == 0
+    assert sizes["photo"] == (tmp_path / "photo.jpg").stat().st_size
+    assert sizes["total"] == sizes["fixed"] + sizes["photo"] * 4 // 3
+
+
+def test_export_separate_mode_writes_pieces_and_reimports(tmp_path):
+    project = tmp_path / "projet"
+    project.mkdir()
+    panel = _make_panel(project)
+    export = tmp_path / "Ba25.html"
+    export.write_text(
+        build_export_document(panel, project, images_mode="separate"),
+        encoding="utf-8",
+    )
+    assert (tmp_path / "pieces" / "zone_detail.png").exists()
+    assert (tmp_path / "pieces" / "mesure_capture.png").exists()
+    content = export.read_text(encoding="utf-8")
+    assert '<img src="data:image/png;base64' not in content
+    assert "pieces/zone_detail.png" in content
+
+    out = tmp_path / "import"
+    result = html_import.import_html_report(
+        export, base_path=out / "Ba25.panel.json", data_dir=out / "donnees",
+    )
+    zone_image = _resolved(result.panel, out, result.panel.zones[0].images[0].file)
+    assert zone_image is not None
+    assert zone_image.read_bytes() == b"\x89PNG-fake-zone-image"
+    measure_image = _resolved(
+        result.panel, out, result.panel.measurements[0].images[0].file
+    )
+    assert measure_image is not None
+    assert measure_image.read_bytes() == b"\x89PNG-fake-measure-image"
+
+
+def test_export_none_mode_lists_references_only(tmp_path):
+    project = tmp_path / "projet"
+    project.mkdir()
+    panel = _make_panel(project)
+    export = tmp_path / "Ba25.html"
+    export.write_text(
+        build_export_document(panel, project, images_mode="none"),
+        encoding="utf-8",
+    )
+    content = export.read_text(encoding="utf-8")
+    assert '<img src="data:image/png;base64' not in content
+    assert "zone_detail.png" in content
+    assert (tmp_path / "pieces").exists() is False

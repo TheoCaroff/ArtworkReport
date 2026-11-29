@@ -86,6 +86,9 @@ src/artworkreport/
     ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
     ├── image_block.py          bloc « images » réutilisable (zones et mesures)
     ├── import_types.py         assistant « Importer les données par type… »
+    ├── export_html_dialog.py   options d'export HTML : mode des images
+    │                           (embarqué/pieces/seules) + pièces jointes,
+    │                           estimation de la taille du rapport
     └── dock_titlebar.py        barres de titre : verrouiller, indocable, détacher
 ```
 

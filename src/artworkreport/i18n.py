@@ -37,6 +37,25 @@ _TRANSLATIONS: dict[str, str] = {
     "Ouvrir un panneau…": "Open panel…",
     "Enregistrer le panneau": "Save panel",
     "Exporter le rapport HTML…": "Export HTML report…",
+    "Exporter le rapport HTML": "Export HTML report",
+    "Images des zones et mesures": "Zone and measurement pictures",
+    "Embarquées dans la page (base64)": "Embedded in the page (base64)",
+    "Dossier séparé « pieces/ » à côté du fichier":
+        "Separate pieces/ folder next to the file",
+    "Références seules (images absentes de la page)":
+        "References only (pictures absent from the page)",
+    "Embarquer les fichiers de mesures (pièces jointes)":
+        "Embed the measurement files (attachments)",
+    "Photo du panneau : {size}": "Panel picture: {size}",
+    "Pièces jointes (fichiers de mesures) : {size}":
+        "Attachments (measurement files): {size}",
+    "Dossier « pieces/ » (images) : {size}":
+        "pieces/ folder (pictures): {size}",
+    "Images embarquées : {size}": "Embedded pictures: {size}",
+    "Hors données (moteur d'affichage) : {size}":
+        "Fixed parts (display engine): {size}",
+    "<b>Taille totale estimée : {size}</b>":
+        "<b>Estimated total size: {size}</b>",
     "Importer un rapport HTML…": "Import an HTML report…",
     "Import impossible": "Cannot import",
     "Enregistrer l'objet importé sous…": "Save the imported object as…",

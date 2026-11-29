@@ -27,6 +27,7 @@ from artworkreport.profile_service import (
     load_builtin_profiles,
 )
 from artworkreport.services import file_integrity
+from artworkreport.services.file_integrity import resolve_ref
 
 EXPORT_FORMAT = "artworkreport-html-export"
 EXPORT_VERSION = 1
@@ -159,6 +160,68 @@ def write_html_export(panel: Panel, panel_dir, path, *, factory=None) -> pathlib
     )
     tmp.replace(path)
     return path
+
+
+def _resolved_size(ref, panel_dir, panel) -> int:
+    """Size in bytes of a referenced file, 0 when it cannot be resolved."""
+    path, state = resolve_ref(
+        ref, panel_dir,
+        file_integrity.resolve_search_dirs(panel, panel_dir),
+        panel.data_roots,
+    )
+    if state != file_integrity.FileRef.RESOLVED or path is None:
+        return 0
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def estimate_export_sizes(
+    panel: Panel, panel_dir, *, include_attachments: bool = True,
+    images_mode: str = "embedded", factory=None,
+) -> dict:
+    """Byte sizes of the data sections of the future export.
+
+    Returns ``photo``, ``attachments`` and ``images`` (bytes of the files
+    that would be embedded in the page), ``pieces`` (the separate
+    ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
+    (plotly.js + display engine, always present) and ``total`` (the
+    estimated HTML size: fixed parts plus the base64 footprint of the
+    embedded data). Unresolvable files count for 0.
+    """
+    photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
+    attachments = (
+        sum(_resolved_size(m.source_file, panel_dir, panel)
+            for m in panel.measurements)
+        if include_attachments else 0
+    )
+    images = (
+        images_bytes_total(panel, panel_dir)
+        if images_mode == "embedded" else 0
+    )
+    pieces = images_bytes_total(panel, panel_dir) \
+        if images_mode == "separate" else 0
+    fixed = len(plotly_js_source().encode("utf-8")) + \
+        len(engine_js_source().encode("utf-8"))
+    return {
+        "photo": photo,
+        "attachments": attachments,
+        "images": images,
+        "pieces": pieces,
+        "fixed": fixed,
+        "total": fixed + (photo + attachments + images) * 4 // 3,
+    }
+
+
+def images_bytes_total(panel: Panel, panel_dir) -> int:
+    """Total bytes of every zone/measurement picture that can be resolved."""
+    return (
+        sum(_resolved_size(i.file, panel_dir, panel)
+            for z in panel.zones for i in z.images)
+        + sum(_resolved_size(i.file, panel_dir, panel)
+              for m in panel.measurements for i in m.images)
+    )
 
 
 def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:

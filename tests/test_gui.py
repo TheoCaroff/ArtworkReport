@@ -1035,3 +1035,38 @@ def test_import_html_report_rebuilds_the_panel(app, tmp_path, monkeypatch):
     reloaded = panel_repository.load(target)
     assert reloaded.id == panel_id
     window.close()
+
+
+def test_export_html_dialog_modes_and_estimate(app, tmp_path):
+    from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, panel_dir / "photo.png", panel_dir)
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+
+    dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
+    assert dialog.images_mode() == "embedded"
+    assert dialog.include_attachments() is True
+    assert "Taille totale estimée" in dialog.estimate_label.text()
+
+    dialog.radio_separate.setChecked(True)
+    assert dialog.images_mode() == "separate"
+    assert "pieces/" in dialog.estimate_label.text()
+
+    dialog.radio_none.setChecked(True)
+    dialog.attachments_box.setChecked(False)
+    assert dialog.images_mode() == "none"
+    assert dialog.include_attachments() is False
+    assert dialog.options() == {
+        "include_attachments": False,
+        "images_mode": "none",
+    }
+    window.close()
