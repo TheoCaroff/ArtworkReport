@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.i18n import _
+
 _MARGIN_L = 64
 _MARGIN_R = 18
 _MARGIN_T = 28
@@ -50,7 +52,7 @@ class SpectrumCanvas(QWidget):
         painter.fillRect(self.rect(), QColor(255, 255, 255))
         if not self._x or not self._y:
             painter.setPen(QPen(QColor(110, 110, 110)))
-            painter.drawText(self.rect(), Qt.AlignCenter, "Aucune série lisible")
+            painter.drawText(self.rect(), Qt.AlignCenter, _(_('Aucune série lisible')))
             painter.end()
             return
         count = min(len(self._x), len(self._y))
@@ -153,7 +155,7 @@ class SpectrumViewerWindow(QMainWindow):
         self._measurement_id = measurement_id
         measurement = panel.measurement(measurement_id)
         if measurement is None:
-            series = {"ok": False, "error": "Mesure introuvable."}
+            series = {"ok": False, "error": _(_('Mesure introuvable.'))}
         else:
             series = spectrum_data.measurement_series(
                 panel, measurement, panel_dir, factory
@@ -161,12 +163,16 @@ class SpectrumViewerWindow(QMainWindow):
         zone = panel.zone(series.get("zone_id", ""))
         zone_name = zone.name if zone is not None else "?"
         title = series.get("title") or series.get("filename") or measurement_id
-        self.setWindowTitle(f"Spectre — {title} ({zone_name})")
+        self.setWindowTitle(
+            _(_("Spectre — {title} ({zone})")).format(title=title, zone=zone_name)
+        )
 
         central = QWidget(self)
         layout = QVBoxLayout(central)
         header = QLabel(
-            f"<b>{title}</b> — zone {zone_name} · "
+            _(_("<b>{title}</b> — zone {zone} · ")).format(
+                title=title, zone=zone_name
+            )
             + " · ".join(
                 str(part) for part in (
                     series.get("type"), series.get("status"), series.get("profile")
@@ -197,7 +203,7 @@ class SpectrumViewerWindow(QMainWindow):
         if not series.get("ok"):
             state = series.get("state", "")
             self.error_label.setText(
-                "⚠ " + str(series.get("error", "Lecture impossible"))
+                "⚠ " + str(series.get("error", _(_('Lecture impossible'))))
                 + (f" [{state}]" if state else "")
             )
         if series.get("warnings"):
@@ -209,21 +215,31 @@ class SpectrumViewerWindow(QMainWindow):
     def _info_text(series: dict) -> str:
         if not series.get("ok"):
             return (
-                "Le fichier n'a pas pu être lu.\n\n"
-                f"Erreur : {series.get('error', '?')}\n"
-                "Utilisez « Revérifier les fichiers » ou la relocalisation."
+                _(_("Le fichier n'a pas pu être lu.\n\n"))
+                + _(_("Erreur : {error}\n")).format(error=series.get('error', '?'))
+                + _(_('Utilisez « Revérifier les fichiers » ou la relocalisation.'))
             )
         lines = [
-            f"Fichier : {series.get('filename', '')}",
-            f"Représentation : {series.get('representation', '')}",
-            f"Axe X : {series['x'].get('label', '')} ({series['x'].get('unit', '')}) "
-            f"— {len(series['x'].get('values', []))} points",
-            f"Axe Y : {series['y'].get('label', '')} ({series['y'].get('unit', '')})",
+            _(_("Fichier : {filename}")).format(
+                filename=series.get('filename', '')
+            ),
+            _(_("Représentation : {representation}")).format(
+                representation=series.get('representation', '')
+            ),
+            _(_("Axe X : {label} ({unit}) — {n} points")).format(
+                label=series['x'].get('label', ''),
+                unit=series['x'].get('unit', ''),
+                n=len(series['x'].get('values', [])),
+            ),
+            _(_("Axe Y : {label} ({unit})")).format(
+                label=series['y'].get('label', ''),
+                unit=series['y'].get('unit', ''),
+            ),
         ]
         metadata = series.get("metadata") or {}
         if metadata:
             lines.append("")
-            lines.append("Métadonnées :")
+            lines.append(_(_('Métadonnées :')))
             lines.extend(
                 f"  {key}: {value}" for key, value in sorted(metadata.items())
                 if not str(key).startswith("reader_")

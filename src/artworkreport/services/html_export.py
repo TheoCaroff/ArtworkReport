@@ -17,6 +17,7 @@ import mimetypes
 import pathlib
 import shutil
 
+from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
@@ -156,12 +157,12 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
     result = []
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
-        family = _family_of(measurement.type) or "Autres"
+        family = _family_of(measurement.type) or _("Autres")
         family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
             family, family
         )
-        status_label = {"raw": "brut", "processed": "traité",
-                        "interpreted": "interprété"}.get(
+        status_label = {"raw": _("brut"), "processed": _("traité"),
+                        "interpreted": _("interprété")}.get(
             measurement.status, measurement.status)
         entry = {
             "measurement_id": measurement.id,
@@ -169,7 +170,7 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
             "filename": measurement.source_file.filename,
             "sha256": measurement.source_file.sha256,
             "data_uri": None,
-            "zone": zone.name if zone else "(sans zone)",
+            "zone": zone.name if zone else _("(sans zone)"),
             "folder": f"{family_label} {status_label}",
         }
         if include_attachments:
@@ -281,8 +282,20 @@ th, td { border: 1px solid #c9c2b4; padding: 4px 10px; text-align: left; }
 th { background: #efe9dc; }
 """
 
+_JS_LABEL_KEYS = (
+    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
+    "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
+    "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
+    "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
+    "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
+    "Légende", "Arc-en-ciel",
+)
+
 _BOOTSTRAP_JS = """
 (function () {
+    function L(fr) {
+        return (window.AR_LABELS && window.AR_LABELS[fr]) || fr;
+    }
     try {
     var data = JSON.parse(
         document.getElementById("ar-data").textContent
@@ -293,12 +306,12 @@ _BOOTSTRAP_JS = """
     var zones = (data.panel && data.panel.zones) || [];
     var built = {};
     var AXES_LABELS = {
-        "nm": "Longueur d'onde (nm)", "cm^-1": "Nombre d'onde (cm\u207b\u00b9)",
-        "eV": "\u00c9nergie (eV)", "keV": "\u00c9nergie (keV)",
-        "canal": "Canal", "native": "Natif",
+        "nm": L("Longueur d'onde (nm)"), "cm^-1": L("Nombre d'onde (cm\u207b\u00b9)"),
+        "eV": L("Énergie (eV)"), "keV": L("Énergie (keV)"),
+        "canal": L("Canal"), "native": L("Natif"),
     };
     var Y_LABELS = {
-        "absorbance": "Absorbance", "transmittance": "Transmittance (%)",
+        "absorbance": L("Absorbance"), "transmittance": L("Transmittance (%)"),
     };
 
     function axesOf(payload) {
@@ -344,9 +357,9 @@ _BOOTSTRAP_JS = """
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
         [
-            ["Aucune", "none"], ["Aire totale", "area"],
-            ["Soustraire le minimum", "min"],
-            ["Maximum = 1", "max"], ["Min soustrait, max = 1", "min_max"],
+            [L("Aucune"), "none"], [L("Aire totale"), "area"],
+            [L("Soustraire le minimum"), "min"],
+            [L("Maximum = 1"), "max"], [L("Min soustrait, max = 1"), "min_max"],
         ].forEach(function (pair) {
             var opt = document.createElement("option");
             opt.value = pair[0] === pair[1] ? pair[0] : pair[1];
@@ -355,13 +368,13 @@ _BOOTSTRAP_JS = """
         });
         bar.appendChild(norm);
         var legend = document.createElement("label");
-        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> L\u00e9gende';
+        legend.innerHTML = '<input type="checkbox" data-opt="legend" checked> ' + L("Légende");
         bar.appendChild(legend);
         var rainbow = document.createElement("label");
-        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> Arc-en-ciel';
+        rainbow.innerHTML = '<input type="checkbox" data-opt="rainbow"> ' + L("Arc-en-ciel");
         bar.appendChild(rainbow);
         var raw = document.createElement("label");
-        raw.innerHTML = '<input type="checkbox" data-opt="raw"> Donn\u00e9es brutes';
+        raw.innerHTML = '<input type="checkbox" data-opt="raw"> ' + L("Données brutes");
         bar.appendChild(raw);
         bar.addEventListener("change", refreshChart.bind(null, name));
     }
@@ -375,7 +388,7 @@ _BOOTSTRAP_JS = """
         try {
             ArtworkReportSpectra.render(el, payload, options);
         } catch (err) {
-            el.textContent = "Erreur d'affichage : " + err;
+            el.textContent = L("Erreur d'affichage : ") + err;
         }
     }
 
@@ -532,7 +545,7 @@ _BOOTSTRAP_JS = """
         var groups = {};
         attachments.forEach(function (a) {
             if (!a.data_uri) return;
-            var folder = groupBy === "zone" ? (a.zone || "(sans zone)")
+            var folder = groupBy === "zone" ? (a.zone || L("(sans zone)"))
                                             : (a.folder || "Autres");
             if (!groups[folder]) groups[folder] = [];
             groups[folder].push(a);
@@ -591,7 +604,7 @@ _BOOTSTRAP_JS = """
         // groups -> subgroups -> zones
         var byGroup = {};
         zones.forEach(function (zone) {
-            var g = zone.color_group || "(sans groupe)";
+            var g = zone.color_group || L("(sans groupe)");
             if (!byGroup[g]) byGroup[g] = [];
             byGroup[g].push(zone);
         });
@@ -780,7 +793,7 @@ _BOOTSTRAP_JS = """
         });
     });
     } catch (e) {
-        document.body.innerHTML += "<p style='color:red'>Erreur JS : " + e.message + "</p>";
+        document.body.innerHTML += "<p style='color:red'>" + L("Erreur JS : ") + e.message + "</p>";
     }
 })();
 """
@@ -788,7 +801,7 @@ _BOOTSTRAP_JS = """
 
 def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     """Assemble the final HTML page (static parts + embedded JSON)."""
-    title = html.escape(panel.name or "Panneau")
+    title = html.escape(panel.name or _(_('Objet')))
     subtitle = " — ".join(
         part for part in (panel.building or "", panel.location or "") if part
     )
@@ -799,19 +812,19 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     }
     measures_html = _measures_html(panel, attachments_map)
     toc_items = [
-        ("#visualisation", "Visualisation"),
-        ("#zones", "Zones"),
-        ("#mesures", "Mesures"),
+        ("#visualisation", _(_("Visualisation"))),
+        ("#zones", _(_("Zones"))),
+        ("#mesures", _(_("Mesures"))),
     ]
     if data.get("images"):
-        toc_items.append(("#photos", "Photos des zones et mesures"))
+        toc_items.append(("#photos", _(_("Photos des zones et mesures"))))
     toc_html = "".join(
         f'<a href="{href}">{html.escape(label)}</a>'
         for href, label in toc_items
     )
     return (
         "<!DOCTYPE html>\n"
-        "<html lang=\"fr\">\n"
+        f'<html lang="{current_language()}">\n'
         "<head>\n"
         "<meta charset=\"utf-8\">\n"
         f"<title>{title} — ArtworkReport</title>\n"
@@ -837,6 +850,9 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         f"{_json_block(data)}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
+        "<script>window.AR_LABELS = "
+        f'{_json_block({key: _(key) for key in _JS_LABEL_KEYS})}'
+        "</script>\n"
         f"<script>{_BOOTSTRAP_JS}</script>\n"
         "</body>\n</html>\n"
     )
@@ -855,14 +871,14 @@ def _images_html(items: list[dict]) -> str:
     for item in items:
         key = (item["owner_type"], item["owner_name"])
         by_owner.setdefault(key, []).append(item)
-    parts = ["<h3>Photos des zones et mesures</h3>"]
+    parts = [_("<h3>Photos des zones et mesures</h3>")]
     for (owner_type, owner_name), group in by_owner.items():
-        kind = "Zone" if owner_type == "zone" else "Mesure"
+        kind = _("Zone") if owner_type == "zone" else _(_('Mesure'))
         parts.append(f"<h4>{kind} : {html.escape(owner_name)}</h4>")
         parts.append('<div class="ar-images">')
         for item in group:
             caption = html.escape(
-                item["label"] or item.get("filename") or "image"
+                item["label"] or item.get("filename") or _("image")
             )
             if item["src"]:
                 parts.append(
@@ -912,7 +928,7 @@ def _spectra_html(spectra: dict) -> str:
             continue
         tabs.append(
             f'<button class="ar-tab" data-tab="{key}" type="button">'
-            f"{html.escape(chart_title)}</button>"
+            f"{html.escape(_(chart_title))}</button>"
         )
         panels.append(
             f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
@@ -920,7 +936,7 @@ def _spectra_html(spectra: dict) -> str:
             f'<div class="ar-chart" id="chart-{key}"></div></div>'
         )
     if not tabs:
-        return "<p>Aucune série à afficher.</p>"
+        return _(_("<p>Aucune série à afficher.</p>"))
     return (
         '<div class="ar-tabs">' + "\n".join(tabs) + "</div>\n"
         + "\n".join(panels)
@@ -935,16 +951,16 @@ _STATUS_GROUPS = (
 
 def _measures_html(panel: Panel, attachments: dict) -> str:
     parts = [
-        "<h2>Mesures</h2>",
+        _(_("<h2>Mesures</h2>")),
         '<div class="ar-dl-row">'
         '<button id="ar-dl-zone" type="button">'
-        "Télécharger par zone (zip)</button> "
-        '<button id="ar-dl-type" type="button">'
-        "Télécharger par type (zip)</button>"
-        "</div>",
+        + _(_("Télécharger par zone (zip)</button> "))
+        + '<button id="ar-dl-type" type="button">'
+        + _(_("Télécharger par type (zip)</button>"))
+        + "</div>",
     ]
     for section_title, statuses in _STATUS_GROUPS:
-        parts.append(f"<h3>{section_title}</h3>")
+        parts.append(f"<h3>{_(section_title)}</h3>")
         parts.append(_status_group_html(panel, statuses, attachments))
     return "\n".join(parts)
 
@@ -966,12 +982,14 @@ def _status_group_html(panel: Panel, statuses, attachments: dict) -> str:
             f'<h4>{html.escape(zone.name)}</h4>\n'
             f'<p class="ar-zone-comment">'
             f"{html.escape(zone.notes or '')}</p>\n"
-            "<table><tr><th>Mesure</th><th>Type</th><th>Commentaire</th>"
-            "<th>Fichier source</th><th>Télécharger</th></tr>\n"
-            f"{rows}\n</table>"
+            + _(_("<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>\n")).format(
+                _(_("Mesure")), _(_("Type")), _(_("Commentaire")),
+                _(_("Fichier source")), _(_(_("Télécharger")))
+            )
+            + f"{rows}\n</table>"
         )
     if not blocks:
-        return "<p>Aucune mesure.</p>"
+        return _(_("<p>Aucune mesure.</p>"))
     return "\n".join(blocks)
 
 

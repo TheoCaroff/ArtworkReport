@@ -203,7 +203,7 @@ def test_panel_root_tree_cascades_visibility(app, sample_project):
     root = window.zone_tree.topLevelItem(0)
     data = root.data(0, Qt.UserRole)
     assert isinstance(data, tuple) and data[0] == "panel"
-    assert root.text(0).startswith("Panneau : Multi")
+    assert root.text(0).startswith("Objet : Multi")
     assert root.childCount() == 2  # one branch per colour group
     assert root.checkState(0) == Qt.Checked
 
@@ -596,10 +596,10 @@ def test_file_menu_contains_save_with_ctrl_s(app):
     the save option (standard Ctrl+S shortcut kept)."""
     window = MainWindow()
     texts = [action.text() for action in window.file_menu.actions()]
-    assert "Enregistrer le panneau" in texts
+    assert "Enregistrer l'objet" in texts
     from PySide6.QtGui import QKeySequence
     saves = [a for a in window.file_menu.actions()
-             if a.text() == "Enregistrer le panneau"]
+             if a.text() == "Enregistrer l'objet"]
     assert saves[0].shortcut() == QKeySequence.StandardKey.Save  # Ctrl+S
     assert saves[0].isEnabled()
     window.close()
@@ -932,3 +932,55 @@ def test_default_dock_proportions_sixths(app):
     meas_h = window.measures_dock.height()
     assert prop_h / max(meas_h, 1) == pytest.approx(7 / 4, abs=0.35)
     window.close()
+
+
+def test_default_layout_action_exists(app):
+    """Menu Affichage : l'action de réinitialisation de la disposition."""
+    window = MainWindow()
+    texts = [action.text() for action in window.view_menu.actions()]
+    assert "Rétablir la disposition par défaut" in texts
+    window._restore_default_layout()
+    assert not window._saved_state_applied
+    window.close()
+
+
+def test_last_panel_reopened_at_startup(app, tmp_path):
+    """Le dernier objet ouvert est rouvert silencieusement au démarrage ;
+    sans session (ou fichier disparu), la fenêtre démarre vide sans erreur."""
+    from artworkreport import window_session
+    from artworkreport.persistence import panel_repository
+    from artworkreport.services import panel_service
+
+    window = MainWindow()
+    # rien en session -> démarrage vide, pas d'erreur
+    window._open_last_panel()
+    assert window.panel is None
+    # un panneau sauvegardé -> rouvert
+    panel = panel_service.create_panel("ObjetSession")
+    panel_repository.save(panel, tmp_path / "ObjetSession.panel.json")
+    window_session.remember_last_panel(tmp_path / "ObjetSession.panel.json")
+    window._open_last_panel()
+    assert window.panel is not None and window.panel.name == "ObjetSession"
+    # fichier disparu depuis -> la fenêtre reste vide, sans erreur
+    (tmp_path / "ObjetSession.panel.json").unlink()
+    window_session.remember_last_panel(tmp_path / "disparu.panel.json")
+    window.panel = None
+    window._open_last_panel()
+    assert window.panel is None
+    window.close()
+
+
+def test_close_event_saves_session(app, tmp_path, monkeypatch):
+    """La fermeture mémorise le dernier objet et la disposition Qt."""
+    from artworkreport import window_session
+    from artworkreport.services import panel_service
+
+    session = tmp_path / "session.json"
+    monkeypatch.setattr(window_session, "session_file", lambda: session)
+    window = MainWindow()
+    window.panel = panel_service.create_panel("ObjetFermé")
+    window.panel_dir = tmp_path
+    window.close()
+    data = window_session.last_panel_path()
+    assert data and data.endswith("ObjetFermé.panel.json")
+    assert window_session.window_state_b64()

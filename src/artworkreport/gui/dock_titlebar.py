@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from artworkreport.i18n import _
+
 _DockFeature = QDockWidget.DockWidgetFeature
 
 
@@ -83,7 +85,7 @@ class DockTitleBar(QWidget):
             self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarNormalButton)
         )
         self.float_button.setToolTip(
-            "Détacher la fenêtre / la ré-ancrer à sa dernière position."
+            _("Détacher la fenêtre / la ré-ancrer à sa dernière position.")
         )
         self.float_button.clicked.connect(self._toggle_floating)
         layout.addWidget(self.float_button)
@@ -94,7 +96,7 @@ class DockTitleBar(QWidget):
             style.standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
         )
         self.close_button.setToolTip(
-            "Fermer la fenêtre (réaffichable depuis le menu Affichage)."
+            _("Fermer la fenêtre (réaffichable depuis le menu Affichage).")
         )
         self.close_button.clicked.connect(self.dock.close)
         layout.addWidget(self.close_button)

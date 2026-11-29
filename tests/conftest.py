@@ -11,6 +11,30 @@ import pytest
 _qt_session_exit_status = None
 
 
+@pytest.fixture(autouse=True)
+def _isolate_user_settings(tmp_path, monkeypatch):
+    """Chaque test voit ses propres réglages utilisateur : la langue est
+    forcée au français (les libellés testés sont français) et les fichiers
+    session.json / settings.json sont redirigés vers tmp_path, sans quoi
+    une session réelle polluerait les dispositions et le dernier objet."""
+    import artworkreport.i18n as i18n
+    import artworkreport.window_session as window_session
+
+    monkeypatch.setattr(
+        i18n, "settings_path", lambda: tmp_path / "settings.json"
+    )
+    monkeypatch.setattr(
+        window_session, "session_file", lambda: tmp_path / "session.json"
+    )
+    i18n.set_language("fr", persist=False)
+
+# The GUI tests assert French labels: force the language for the whole
+# session, whatever the locale of the machine running the tests.
+from artworkreport.i18n import set_language as _set_language
+
+_set_language("fr", persist=False)
+
+
 def pytest_sessionfinish(session, exitstatus):
     # Remember the status: the early exit happens later, in
     # pytest_unconfigure, so the terminal summary ("N passed") is still
