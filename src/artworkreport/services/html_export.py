@@ -21,6 +21,11 @@ from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
+from artworkreport.profile_service import (
+    definition_to_yaml,
+    is_definition,
+    load_builtin_profiles,
+)
 from artworkreport.services import file_integrity
 
 EXPORT_FORMAT = "artworkreport-html-export"
@@ -29,7 +34,7 @@ EXPORT_VERSION = 1
 
 def build_export_document(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded",
+    images_mode: str = "embedded", factory=None,
 ) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
@@ -38,7 +43,10 @@ def build_export_document(
     listed in the attachments section. ``images_mode`` drives the zone
     and measurement pictures: "embedded" (base64 in the page),
     "separate" (files copied to a pieces/ folder next to the HTML) or
-    "none" (references listed only).
+    "none" (references listed only). When ``factory`` is given, the
+    definitions of the non-builtin reading profiles used by the panel
+    are embedded too (``profiles`` block), so an import on another
+    machine reads the data exactly as this export does.
     """
     manifest = {
         "format": EXPORT_FORMAT,
@@ -55,8 +63,29 @@ def build_export_document(
         "attachments": _attachments_data(panel, panel_dir, include_attachments),
         "images": _images_data(panel, panel_dir, images_mode),
         "spectra": _spectra_payloads(panel, panel_dir),
+        "profiles": _embedded_profiles(panel, factory),
     }
     return _render_page(panel, manifest, data)
+
+
+def _embedded_profiles(panel: Panel, factory) -> dict[str, str]:
+    """YAML definitions of the non-builtin profiles used by the panel.
+
+    Definitions already embedded in the panel (imported panels carry
+    theirs) travel unchanged; plain keys are resolved through ``factory``
+    when it is provided. Builtin profiles ship with the package and are
+    never embedded.
+    """
+    builtin = set(load_builtin_profiles())
+    embedded: dict[str, str] = {}
+    for key, value in (panel.read_profiles or {}).items():
+        if value != key and is_definition(value):
+            embedded[key] = value
+        elif key not in builtin and factory is not None:
+            profile = factory.profiles.get(key)
+            if profile is not None:
+                embedded[key] = definition_to_yaml(profile)
+    return embedded
 
 
 def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
@@ -120,12 +149,14 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
     return None
 
 
-def write_html_export(panel: Panel, panel_dir, path) -> pathlib.Path:
+def write_html_export(panel: Panel, panel_dir, path, *, factory=None) -> pathlib.Path:
     """Build the export document and write it atomically to ``path``."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(build_export_document(panel, panel_dir), encoding="utf-8")
+    tmp.write_text(
+        build_export_document(panel, panel_dir, factory=factory), encoding="utf-8"
+    )
     tmp.replace(path)
     return path
 

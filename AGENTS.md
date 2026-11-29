@@ -58,7 +58,12 @@ src/artworkreport/
 │   ├── spectrum_data.py        séries de mesures → données de tracé (spectres)
 │   ├── html_export.py          export HTML autonome : page unique autoportante,
 │   │                           manifeste ar-manifest + bloc ar-data, zips côté
-│   │                           client, page bilingue (fr/en)
+│   │                           client, page bilingue (fr/en) ; embarque les
+│   │                           définitions des profils non natifs du panneau
+│   ├── html_import.py          réimport d'un export HTML : manifeste contrôlé,
+│   │                           fichiers embarqués extraits (SHA-256 vérifié)
+│   │                           dans un dossier de données choisi, profils
+│   │                           embarqués matérialisés, .panel.json reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML
 ├── readers/
@@ -204,10 +209,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et
    par type côté client, sommaire), service `services/html_export.py`,
-   menu Fichier → « Exporter le rapport HTML… ». Reste à venir sur ce
+   menu Fichier → « Exporter le rapport HTML… ». **Réimport livré** :
+   `services/html_import.py` + menu Fichier → « Importer un rapport HTML… »
+   (fichiers extraits dans un dossier de données choisi, SHA-256 vérifiés,
+   profils non natifs embarqués puis matérialisés à côté du panneau,
+   conflit de base existante soumis à confirmation). Reste à venir sur ce
    chantier : boîte de dialogue des modes d'export des images
-   (embarqué/séparé/aucun, estimation des tailles) et réimport du HTML
-   dans la GUI (blocs `ar-manifest`/`ar-data` déjà en place).
+   (embarqué/séparé/aucun, estimation des tailles).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
    d'œuvres différentes (application uniquement). Racine « Objet » dans
    l'arbre déjà en place.
@@ -241,6 +249,12 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   lance avec `set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
 - L'arbre des zones n'affiche que les points **créés** par l'utilisateur ;
   masquer une zone masque ses points ; la case de la racine pilotée tout.
+- **Réimport HTML** : la lecture est refaite depuis les fichiers extraits
+  avec les profils courants — le bloc `spectra` de l'export n'est jamais
+  réimporté. `MainWindow._refresh_factory()` reconstruit la factory à
+  chaque ouverture en matérialisant les définitions embarquées dans
+  `panel.read_profiles` (valeur = texte YAML avec racine `profile:`) ; une
+  valeur égale à sa clé reste l'ancien registre clé→clé.
 - **i18n — deux pièges costs que l'i18n a révélés** :
   1. `path, _ = QFileDialog...` dans une fonction qui appelle aussi la
      traduction `_()` : l'assignation fait de `_` une variable locale

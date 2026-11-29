@@ -984,3 +984,54 @@ def test_close_event_saves_session(app, tmp_path, monkeypatch):
     data = window_session.last_panel_path()
     assert data and data.endswith("ObjetFermé.panel.json")
     assert window_session.window_state_b64()
+
+
+def test_import_html_report_rebuilds_the_panel(app, tmp_path, monkeypatch):
+    """Fichier > Importer un rapport HTML : le panneau exporté est reconstruit."""
+    from PySide6.QtWidgets import QFileDialog
+
+    from artworkreport.services import html_export
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(
+        window.panel, panel_dir / "photo.png", panel_dir
+    )
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+    export_path = tmp_path / "export" / "Ba25.html"
+    html_export.write_html_export(window.panel, panel_dir, export_path)
+    panel_id = window.panel.id
+    window.panel = None
+    window.panel_dir = None
+
+    target = tmp_path / "import" / "Ba25.panel.json"
+    data_dir = tmp_path / "import" / "donnees"
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName",
+        staticmethod(lambda *a, **k: (str(export_path), "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName",
+        staticmethod(lambda *a, **k: (str(target), "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory",
+        staticmethod(lambda *a, **k: str(data_dir)),
+    )
+
+    window.import_html_report()
+
+    assert window.panel is not None
+    assert window.panel.id == panel_id
+    assert target.exists()
+    assert window.current_photo_id == photo_ref.id
+    reloaded = panel_repository.load(target)
+    assert reloaded.id == panel_id
+    window.close()

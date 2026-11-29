@@ -37,6 +37,22 @@ _TRANSLATIONS: dict[str, str] = {
     "Ouvrir un panneau…": "Open panel…",
     "Enregistrer le panneau": "Save panel",
     "Exporter le rapport HTML…": "Export HTML report…",
+    "Importer un rapport HTML…": "Import an HTML report…",
+    "Import impossible": "Cannot import",
+    "Enregistrer l'objet importé sous…": "Save the imported object as…",
+    "Rapport HTML (*.html);;Tous les fichiers (*)":
+        "HTML report (*.html);;All files (*)",
+    "Dossier des données extraites (photo, mesures, images)":
+        "Extracted data folder (photo, measurements, images)",
+    "Objet existant": "Existing object",
+    "Une base de cet objet existe déjà à cet emplacement. "
+        "La remplacer ? (l'ancienne version est conservée en .bak)":
+        "A database of this object already exists here. Replace it? "
+        "(the previous version is kept as .bak)",
+    "Objet importé depuis {name} — {nfiles} fichier(s) extrait(s), "
+        "{nmissing} à relocaliser":
+        "Object imported from {name} — {nfiles} file(s) extracted, "
+        "{nmissing} to relocate",
     "Ajouter une photo du panneau…": "Add a panel picture…",
     "Nouvelle zone (polygone)…": "New zone (polygon)…",
     "Nouvelle zone (point)…": "New zone (point)…",

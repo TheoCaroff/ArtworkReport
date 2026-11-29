@@ -42,11 +42,12 @@ from artworkreport.i18n import (
 from artworkreport.persistence import panel_repository
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.readers.reader_factory import ReaderFactory
-from artworkreport import window_session
+from artworkreport import profile_service, window_session
 from artworkreport.services import (
     batch_import,
     file_integrity,
     html_export,
+    html_import,
     instrument_types,
     panel_service,
 )
@@ -218,12 +219,13 @@ class MainWindow(QMainWindow):
                 )
             )
             return
+        self.panel_dir = pathlib.Path(path).parent
         file_integrity.clear_scan_cache()
+        self._refresh_factory()
         try:
             panel_service.refresh_measurement_profiles(self.panel, self.factory)
         except Exception:
             pass
-        self.panel_dir = pathlib.Path(path).parent
         self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
         self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
         self.refresh_zone_tree()
@@ -364,6 +366,9 @@ class MainWindow(QMainWindow):
         act_export_html = QAction(_(_('Exporter le rapport HTML…')), self)
         act_export_html.triggered.connect(self.export_html_report)
         self.file_menu.addAction(act_export_html)
+        act_import_html = QAction(_(_('Importer un rapport HTML…')), self)
+        act_import_html.triggered.connect(self.import_html_report)
+        self.file_menu.addAction(act_import_html)
         self.file_menu.addSeparator()
         act_photo = QAction(_(_('Ajouter une photo du panneau…')), self)
         act_photo.triggered.connect(self.add_photo)
@@ -524,6 +529,7 @@ class MainWindow(QMainWindow):
         # used by file resolution are rebuilt lazily (a earlier session's
         # cache must never survive a reload — files may have moved).
         file_integrity.clear_scan_cache()
+        self._refresh_factory()
         # Profile files may have changed since the last session: re-apply
         # their declarations to the stored measurements (status, quantities).
         try:
@@ -587,11 +593,111 @@ class MainWindow(QMainWindow):
         )
         if not target:
             return
-        html_export.write_html_export(self.panel, self.panel_dir, target)
+        html_export.write_html_export(
+            self.panel, self.panel_dir, target, factory=self.factory
+        )
         self.statusBar().showMessage(
             _(_("Rapport HTML exporté : {target}")).format(target=target)
         )
         self._update_title()
+
+    def import_html_report(self) -> None:
+        """Rebuild a panel from a self-contained HTML export."""
+        html_path, _filter = QFileDialog.getOpenFileName(
+            self, _(_('Importer un rapport HTML')), str(pathlib.Path.home()),
+            _(_('Rapport HTML (*.html);;Tous les fichiers (*)')),
+        )
+        if not html_path:
+            return
+        try:
+            manifest = html_import.read_manifest(html_path)
+        except html_import.HtmlImportError as error:
+            QMessageBox.critical(self, _(_('Import impossible')), str(error))
+            return
+        name = manifest.get("panel_name") or "panneau"
+        target, _filter = QFileDialog.getSaveFileName(
+            self,
+            _(_("Enregistrer l'objet importé sous…")),
+            str(pathlib.Path(html_path).parent / f"{name}.panel.json"),
+            _(_("Bases d'objet ArtworkReport (*.panel.json);;Tous les fichiers (*)")),
+        )
+        if not target:
+            return
+        target = pathlib.Path(target)
+        data_dir = QFileDialog.getExistingDirectory(
+            self,
+            _(_('Dossier des données extraites (photo, mesures, images)')),
+            str(target.parent),
+        )
+        if not data_dir:
+            return
+        replace = False
+        if target.exists():
+            answer = QMessageBox.question(
+                self, _(_('Objet existant')),
+                _(_("Une base de cet objet existe déjà à cet emplacement. "
+                     "La remplacer ? (l'ancienne version est conservée en .bak)")),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                return
+            replace = True
+        try:
+            result = html_import.import_html_report(
+                html_path, base_path=target, data_dir=data_dir,
+                replace=replace,
+            )
+        except html_import.HtmlImportError as error:
+            QMessageBox.critical(self, _(_('Import impossible')), str(error))
+            return
+        self._show_imported_panel(result)
+
+    def _show_imported_panel(self, result) -> None:
+        """Open the panel rebuilt from an HTML import, like a normal open."""
+        self.panel = result.panel
+        self.panel_dir = result.panel_path.parent
+        file_integrity.clear_scan_cache()
+        self._refresh_factory()
+        try:
+            panel_service.refresh_measurement_profiles(self.panel, self.factory)
+        except Exception:
+            pass
+        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.refresh_zone_tree()
+        self._update_title()
+        main_photo = next(
+            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
+            self.panel.photos[0] if self.panel.photos else None,
+        )
+        self.current_photo_id = main_photo.id if main_photo else None
+        if main_photo:
+            self._load_photo_display(main_photo)
+        self.statusBar().showMessage(
+            _(_("Objet importé depuis {name} — {nfiles} fichier(s) extrait(s)"
+                ", {nmissing} à relocaliser")).format(
+                name=result.panel_path.name,
+                nfiles=result.extracted_files,
+                nmissing=result.missing_files + result.mismatched_files,
+            )
+        )
+
+    def _refresh_factory(self) -> None:
+        """Rebuild the reader factory, adding the profile definitions
+        embedded in the panel (an imported panel carries its own user
+        profiles, written next to it as YAML files)."""
+        definitions = {
+            key: value
+            for key, value in (self.panel.read_profiles or {}).items()
+            if profile_service.is_definition(value)
+        }
+        directory = (
+            profile_service.materialize_definitions(definitions, self.panel_dir)
+            if definitions else None
+        )
+        self.factory = ReaderFactory(
+            user_profile_dirs=[str(directory)] if directory else None
+        )
 
     def add_photo(self) -> None:
         if self.panel is None:
