@@ -195,6 +195,23 @@ _TRANSLATIONS: dict[str, str] = {
     "Spectres XRF": "XRF spectra",
     "Spectres Raman": "Raman spectra",
     "Spectres optiques (OAS)": "Optical absorption spectra (OAS)",
+    "Nouvel objet…": "New object…",
+    "Ouvrir un objet…": "Open object…",
+    "Enregistrer l'objet": "Save object",
+    "Nouvel objet": "New object",
+    "Nom de l'objet :": "Object name:",
+    "Ouvrir un objet": "Open object",
+    "Bases d'objet ArtworkReport (*.panel.json);;Tous les fichiers (*)":
+        "ArtworkReport object bases (*.panel.json);;All files (*)",
+    "Rétablir la disposition par défaut":
+        "Restore the default layout",
+    "Disposition par défaut rétablie.":
+        "Default layout restored.",
+    "Dernier objet rouvert : « {name} »":
+        "Last object reopened: « {name} »",
+    "Impossible de rouvrir le dernier objet : {error}":
+        "Cannot reopen the last object: {error}",
+    "sans objet": "no object",
     'Panneau « {name} » — {nzones} zones, {nmeasures} mesures': 'Panel « {name} » — {nzones} zones, {nmeasures} measurements',
     'Photo introuvable ({filename}) — utilisez Outils → Relocaliser': 'Picture not found ({filename}) — use Tools → Relocate',
     'Images de la zone — {name}': 'Zone pictures — {name}',

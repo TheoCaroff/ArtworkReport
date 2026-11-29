@@ -43,6 +43,9 @@ services/     panel_service, file_integrity (relocalisation), association,
               instrument_types (blocs Raman brut/OAS brut/…), spectrum_data,
               html_export (export HTML autonome : page unique autoportante,
               manifeste ar-manifest + bloc ar-data, zips côté client)
+window_       session.json : dernier objet ouvert + disposition Qt
+session/      (rouverture silencieuse au démarrage, réinitialisation via
+              Affichage > Rétablir la disposition par défaut)
 readers/      reader_factory + generic.py pilotés par profils YAML
               (readers/profiles embarqués : xrf_mca, xrf_processed,
               raman_raw, raman_processed, optical_raw_tvis/tnir, joint)

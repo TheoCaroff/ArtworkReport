@@ -42,6 +42,7 @@ from artworkreport.i18n import (
 from artworkreport.persistence import panel_repository
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.readers.reader_factory import ReaderFactory
+from artworkreport import window_session
 from artworkreport.services import (
     batch_import,
     file_integrity,
@@ -169,16 +170,119 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._update_title()
 
+        # Session: factory layout captured before any user change, then
+        # the layout saved at the previous closing (if any) and the last
+        # opened panel are restored. The deferred timer lets the window
+        # finish its show/layout cycle before the panel loads.
+        self._default_window_state = self.saveState()
+        self._saved_state_applied = self._restore_saved_window_state()
+        QTimer.singleShot(0, self._open_last_panel)
+
+    # ---------- session (last panel, window layout) ----------
+
+    def _restore_saved_window_state(self) -> bool:
+        """Re-apply the dock arrangement saved at the previous closing."""
+        import base64
+        from PySide6.QtCore import QByteArray
+
+        encoded = window_session.window_state_b64()
+        if not encoded:
+            return False
+        try:
+            state = QByteArray.fromBase64(encoded.encode("ascii"))
+        except Exception:
+            return False
+        return self.restoreState(state)
+
+    def _open_last_panel(self) -> None:
+        """Silently reopen the panel of the previous session.
+
+        Nothing found (first launch, moved or deleted file): the window
+        simply starts empty, without any error.
+        """
+        path = window_session.last_panel_path()
+        if not path or not pathlib.Path(path).exists():
+            return
+        try:
+            self.panel = panel_repository.load(path)
+        except Exception as error:
+            self.panel = None
+            self.statusBar().showMessage(
+                _("Impossible de rouvrir le dernier objet : {error}").format(
+                    error=error
+                )
+            )
+            return
+        file_integrity.clear_scan_cache()
+        try:
+            panel_service.refresh_measurement_profiles(self.panel, self.factory)
+        except Exception:
+            pass
+        self.panel_dir = pathlib.Path(path).parent
+        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.refresh_zone_tree()
+        self._update_title()
+        main_photo = next(
+            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
+            self.panel.photos[0] if self.panel.photos else None,
+        )
+        self.current_photo_id = main_photo.id if main_photo else None
+        if main_photo:
+            self._load_photo_display(main_photo)
+        self.statusBar().showMessage(
+            _("Dernier objet rouvert : « {name} »").format(name=self.panel.name)
+        )
+
+    def _restore_default_layout(self) -> None:
+        """Put every dock back to the factory arrangement (1/6 - 4/6 - 1/6)."""
+        self.restoreState(self._default_window_state)
+        self._saved_state_applied = False
+        self._apply_default_dock_sizes()
+        for dock in (self.viewer_dock, self.panel_dock,
+                     self.properties_dock, self.measures_dock):
+            dock.show()
+        self.statusBar().showMessage(
+            _("Disposition par défaut rétablie.")
+        )
+
+    def _apply_default_dock_sizes(self) -> None:
+        """Proportional dock sizes: 1/6 - 4/6 - 1/6, right column 7:4."""
+        side = max(self.width(), 900) // 6
+        center = max(self.width(), 900) - 2 * side
+        self.resizeDocks(
+            [self.panel_dock, self.viewer_dock, self.properties_dock],
+            [side, center, side],
+            Qt.Orientation.Horizontal,
+        )
+        self.resizeDocks(
+            [self.properties_dock, self.measures_dock],
+            [side * 7 // 11, side * 4 // 11],
+            Qt.Orientation.Vertical,
+        )
+
+    def closeEvent(self, event) -> None:
+        # Remember the session: last panel path and dock arrangement, so
+        # the next start reopens the same context.
+        if self.panel is not None and self.panel_dir is not None:
+            window_session.remember_last_panel(
+                self.panel_dir / f"{self.panel.name}.panel.json"
+            )
+        else:
+            window_session.remember_last_panel(None)
+        window_session.remember_window_state(bytes(self.saveState()))
+        super().closeEvent(event)
+
     def _build_menus(self) -> None:
         self.file_menu = self.menuBar().addMenu(_(_('&Fichier')))
-        act_new = QAction(_(_('Nouveau panneau…')), self)
+        act_new = QAction(_(_('Nouvel objet…')), self)
         act_new.triggered.connect(self.new_panel)
         self.file_menu.addAction(act_new)
-        act_open = QAction(_(_('Ouvrir un panneau…')), self)
+        act_open = QAction(_(_('Ouvrir un objet…')), self)
         act_open.setShortcut(QKeySequence.StandardKey.Open)
         act_open.triggered.connect(self.open_panel)
         self.file_menu.addAction(act_open)
-        act_save = QAction(_(_('Enregistrer le panneau')), self)
+        act_save = QAction(_("Enregistrer l'objet"), self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
         act_save.triggered.connect(self.save_panel)
         self.file_menu.addAction(act_save)
@@ -220,6 +324,11 @@ class MainWindow(QMainWindow):
         act_pin_docks = QAction(_(_('Arrimer tous les panneaux à la fenêtre')), self)
         act_pin_docks.triggered.connect(self._fix_docks)
         self.view_menu.addAction(act_pin_docks)
+        act_default_layout = QAction(
+            _("Rétablir la disposition par défaut"), self
+        )
+        act_default_layout.triggered.connect(self._restore_default_layout)
+        self.view_menu.addAction(act_default_layout)
         self.view_menu.addSeparator()
         self.language_menu = self.view_menu.addMenu(_(_("Langue")))
         for lang, label in (("fr", _("Français")), ("en", _("English"))):
@@ -289,34 +398,23 @@ class MainWindow(QMainWindow):
             )
 
     def _update_title(self) -> None:
-        name = self.panel.name if self.panel else _("sans panneau")
+        name = self.panel.name if self.panel else _("sans objet")
         self.setWindowTitle(f"ArtworkReport — {name}")
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         if not self._default_dock_sizes_applied:
             self._default_dock_sizes_applied = True
-            # Proportional layout, relative to the window width: 1/6 for
-            # the left dock (Panneau), 4/6 for the photo (Visuel du
-            # panneau) and 1/6 for the right column (Zone d'analyse /
-            # Mesure stacked vertically, keeping their 7:4 split).
-            side = max(self.width(), 900) // 6
-            center = max(self.width(), 900) - 2 * side
-            self.resizeDocks(
-                [self.panel_dock, self.viewer_dock, self.properties_dock],
-                [side, center, side],
-                Qt.Orientation.Horizontal,
-            )
-            self.resizeDocks(
-                [self.properties_dock, self.measures_dock],
-                [side * 7 // 11, side * 4 // 11],
-                Qt.Orientation.Vertical,
-            )
+            # Factory layout (1/6 - 4/6 - 1/6, right column 7:4), unless
+            # the dock arrangement saved at the previous closing was
+            # already restored at startup.
+            if not self._saved_state_applied:
+                self._apply_default_dock_sizes()
 
     # ---------- panel lifecycle ----------
 
     def new_panel(self) -> None:
-        name, ok = QInputDialog.getText(self, _(_('Nouveau panneau')), _(_('Nom du panneau :')))
+        name, ok = QInputDialog.getText(self, _(_('Nouvel objet')), _(_('Nom de l\'objet :')))
         if not ok or not name.strip():
             return
         directory = QFileDialog.getExistingDirectory(
@@ -336,8 +434,8 @@ class MainWindow(QMainWindow):
 
     def open_panel(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, _(_('Ouvrir un panneau')), str(pathlib.Path.home()),
-            _(_('Bases de panneau ArtworkReport (*.panel.json);;Tous les fichiers (*)')),
+            self, _(_('Ouvrir un objet')), str(pathlib.Path.home()),
+            _("Bases d'objet ArtworkReport (*.panel.json);;Tous les fichiers (*)"),
         )
         if not path:
             return

@@ -166,6 +166,19 @@ et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 Menu **Fichier → « Exporter le rapport HTML… »** : génère le rapport
 autonome décrit dans la section suivante.
 
+## Session (v1.1)
+
+- **Dernier objet rouvert automatiquement** : à l'ouverture, le programme
+  recharge silencieusement le dernier objet étudié ; sans session (premier
+  lancement, fichier déplacé ou supprimé) la fenêtre démarre vide, sans
+  erreur.
+- **Disposition des fenêtres mémorisée** : l'arrangement des fenêtres
+  ancrables est sauvegardé à la fermeture et restauré au lancement suivant ;
+  **Affichage → « Rétablir la disposition par défaut »** remet l'agencement
+  d'usine (1/6 – 4/6 – 1/6, colonne droite 7:4).
+- Ces réglages vivent dans `session.json` (répertoire de configuration
+  utilisateur, à côté de `settings.json`).
+
 ## Export HTML autonome
 
 Un **seul fichier `.html` autoportant**, à ouvrir dans n'importe quel
