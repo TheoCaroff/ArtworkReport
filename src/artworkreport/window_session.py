@@ -88,21 +88,27 @@ def remember_analysis_windows(keys) -> None:
     _write(data)
 
 
-def analysis_window_geometry(key: str) -> str | None:
-    """Base64 Qt geometry of one analysis window at the last closing."""
-    geometry = _read().get("analysis_geometry")
-    if not isinstance(geometry, dict):
-        return None
-    value = geometry.get(key)
-    return value if isinstance(value, str) and value else None
+def analysis_window_info(key: str) -> dict:
+    """Placement of one analysis window at the last closing: docked or
+    floating, dock area, base64 geometry."""
+    infos = _read().get("analysis_window_info")
+    if not isinstance(infos, dict):
+        return {}
+    info = infos.get(key)
+    return info if isinstance(info, dict) else {}
 
 
-def remember_analysis_geometry(key: str, geometry: bytes) -> None:
-    """Remember the floating geometry of one analysis window."""
+def remember_analysis_window_info(key: str, *, floating: bool, area: int,
+                                  geometry: bytes) -> None:
+    """Remember how one analysis window was placed at closing."""
     data = _read()
-    saved = data.get("analysis_geometry")
-    if not isinstance(saved, dict):
-        saved = {}
-    saved[key] = base64.b64encode(bytes(geometry)).decode("ascii")
-    data["analysis_geometry"] = saved
+    infos = data.get("analysis_window_info")
+    if not isinstance(infos, dict):
+        infos = {}
+    infos[key] = {
+        "floating": bool(floating),
+        "area": int(area),
+        "geometry": base64.b64encode(bytes(geometry)).decode("ascii"),
+    }
+    data["analysis_window_info"] = infos
     _write(data)

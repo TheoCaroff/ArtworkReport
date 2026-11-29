@@ -107,6 +107,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
   ainsi que l'export HTML réagit aux clics sur les courbes.
+- **Rouverture des fenêtres d'analyse au démarrage** (`window_session.py` :
+  `analysis_window_info` / `remember_analysis_window_info` mémorisent par
+  fenêtre `floating`, `area` et `geometry`). Ordre imposé dans
+  `MainWindow.__init__` : recréer les fenêtres (cachées) AVANT
+  `restoreState` — une fenêtre dockée ne retrouve sa place que si elle
+  existe déjà avec son `objectName` (`analysisDock{key}`) quand l'état est
+  restauré ; les flottantes sont montrées ensuite de façon **échelonnée**
+  (`QTimer.singleShot`, 200 ms entre chaque) car chaque `show()` crée un
+  contexte Chromium — un affichage groupé gèle l'interface au démarrage.
 - **Ancrage/détachement Windows** : le re-parenting casse la fenêtre native de
   la vue WebEngine (chart noir « Compositor returned null texture ») → la vue
   est **reconstruite** à l'ancrage ; l'ancienne vue reste affichée jusqu'à ce

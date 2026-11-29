@@ -8,6 +8,7 @@ import pytest
 
 try:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter  # noqa: E402
     from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 except Exception as error:  # missing system libraries or gui extra
@@ -616,7 +617,7 @@ def test_rebuild_swap_keeps_old_view_until_fresh_page_loads(app):
     window.close()
 
 
-def test_analysis_windows_reopened_at_startup(app, sample_project, monkeypatch):
+def test_analysis_windows_reopened_at_startup(app, sample_project):
     """Une fenêtre d'analyse ouverte à la fermeture est rouverte (avec sa
     géométrie flottante) au démarrage suivant ; une fenêtre fermée non."""
     from artworkreport import window_session
@@ -630,28 +631,56 @@ def test_analysis_windows_reopened_at_startup(app, sample_project, monkeypatch):
     window.close()
 
     assert window_session.analysis_windows() == ["xrf"]
-    assert window_session.analysis_window_geometry("xrf")
+    assert window_session.analysis_window_info("xrf").get("floating") is True
 
-    # nouvelle session : la fenêtre XRF doit être rouverte
+    # stub : comme le vrai _create_analysis_window mais sans Chromium ;
+    # lié à CHAQUE fenêtre (un stub partagé lié à window2 enregistrerait
+    # les fenêtres de window2b/c dans le dict de window2)
+    def stub_for(win):
+        original = win._create_analysis_window
+
+        def stub(key):
+            created = original(key)
+            created._view = object()  # pas de Chromium hors écran
+            return created
+
+        return stub
+
+    # nouvelle session : la fenêtre XRF flottante est recréée dans
+    # __init__ (cachée), puis montrée de façon échelonnée
     window2 = MW()
-    original_create = window2._create_analysis_window
-
-    def create_stub(key):
-        created = original_create(key)
-        created._view = object()
-        return created
-
-    monkeypatch.setattr(window2, "_create_analysis_window", create_stub)
-    window2._reopen_analysis_windows()
+    window2._create_analysis_window = stub_for(window2)
     assert "xrf" in window2.analysis_windows
+    assert not window2.analysis_windows["xrf"].isVisible()
+    window2._show_reopened_analysis_windows(delay_ms=0)
+    QApplication.processEvents()
     assert window2.analysis_windows["xrf"].isVisible()
     assert window2._analysis_actions["xrf"].isChecked()
     window2.close()
+
+    # fenêtre d'analyse dockée : rouverte à sa place d'ancrage
+    # (la fenêtre principale doit être visible : une fenêtre dockée dans
+    # une fenêtre cachée n'est pas isVisible() et ne serait pas mémorisée)
+    window2b = MW()
+    window2b._create_analysis_window = stub_for(window2b)
+    analysis = window2b._create_analysis_window("oas")
+    window2b.addDockWidget(Qt.RightDockWidgetArea, analysis)
+    analysis.setFloating(False)
+    analysis.show()  # _create_analysis_window cache la fenêtre
+    window2b.show()
+    QApplication.processEvents()
+    assert analysis.isVisible()
+    window2b.close()
+    assert window_session.analysis_window_info("oas").get("floating") is False
+    window2c = MW()
+    window2c._create_analysis_window = stub_for(window2c)
+    assert "oas" in window2c.analysis_windows
+    assert not window2c.analysis_windows["oas"].isFloating()
+    window2c.close()
 
     # session suivante : la fenêtre d'analyse a été fermée par l'utilisateur
     # -> la session ne mémorise plus aucune fenêtre à rouvrir
     window_session.remember_analysis_windows([])
     window3 = MW()
-    window3._reopen_analysis_windows()
     assert window3.analysis_windows == {}
     window3.close()

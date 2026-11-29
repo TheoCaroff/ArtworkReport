@@ -7,7 +7,7 @@ import os
 import pathlib
 import sys
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -175,17 +175,21 @@ class MainWindow(QMainWindow):
         # opened panel are restored. The deferred timer lets the window
         # finish its show/layout cycle before the panel loads.
         self._default_window_state = self.saveState()
+        # Analysis windows are recreated BEFORE the Qt state restore: a
+        # docked one only gets its place back if it already exists (with
+        # its objectName) when restoreState runs. Floating ones are shown
+        # staggered afterwards so the Chromium contexts do not pile up.
+        self._reopened_floating, self._reopened_docked = (
+            self._recreate_analysis_windows()
+        )
         self._saved_state_applied = self._restore_saved_window_state()
+        self._show_reopened_analysis_windows()
         QTimer.singleShot(0, self._open_last_panel)
-        QTimer.singleShot(0, self._reopen_analysis_windows)
 
     # ---------- session (last panel, window layout) ----------
 
     def _restore_saved_window_state(self) -> bool:
         """Re-apply the dock arrangement saved at the previous closing."""
-        import base64
-        from PySide6.QtCore import QByteArray
-
         encoded = window_session.window_state_b64()
         if not encoded:
             return False
@@ -262,21 +266,60 @@ class MainWindow(QMainWindow):
             Qt.Orientation.Vertical,
         )
 
-    def _reopen_analysis_windows(self) -> None:
-        """Reopen the analysis windows (XRF / OAS / Raman) that were open
-        at the previous closing, restoring their floating geometry."""
-        from PySide6.QtCore import QByteArray
-
+    def _recreate_analysis_windows(self) -> tuple[list, list]:
+        """Recreate (hidden) the analysis windows that were open at the
+        previous closing; docked ones are added to the main window so
+        restoreState can put them back exactly where they were. Returns
+        the (floating, docked) keys; floating ones are shown later,
+        staggered."""
+        floating, docked = [], []
         for key in window_session.analysis_windows():
             if key not in self._analysis_action_classes:
                 continue
-            self._toggle_analysis_window(key, True)
-            geometry = window_session.analysis_window_geometry(key)
-            window = self.analysis_windows.get(key)
-            if geometry and window is not None:
-                window.restoreGeometry(
-                    QByteArray.fromBase64(geometry.encode("ascii"))
+            window = self._create_analysis_window(key)
+            if window_session.analysis_window_info(key).get("floating", True):
+                floating.append(key)
+            else:
+                area = window_session.analysis_window_info(key).get("area")
+                self.addDockWidget(
+                    Qt.DockWidgetArea(area) if area
+                    else Qt.DockWidgetArea.RightDockWidgetArea,
+                    window,
                 )
+                docked.append(key)
+        return floating, docked
+
+    def _show_reopened_analysis_windows(self, delay_ms: int = 200) -> None:
+        """Show the floating analysis windows one by one (staggered): each
+        show triggers a Chromium context creation, and piling them up in
+        the same event-loop pass freezes the interface at startup."""
+        offset = len(self._reopened_floating)
+        for index, key in enumerate(self._reopened_floating):
+            window = self.analysis_windows.get(key)
+            if window is None:
+                continue
+            geometry = window_session.analysis_window_info(key).get("geometry")
+            QTimer.singleShot(
+                delay_ms * (index + 1),
+                lambda w=window, geo=geometry: self._show_analysis_window(w, geo),
+            )
+        # Docked windows are normally made visible by restoreState; if the
+        # saved state is missing or predates them, show them at their
+        # anchor too (staggered, after the floating ones).
+        for index, key in enumerate(self._reopened_docked):
+            window = self.analysis_windows.get(key)
+            if window is None or window.isVisible():
+                continue
+            QTimer.singleShot(
+                delay_ms * (offset + index + 1), window.show
+            )
+
+    def _show_analysis_window(self, window, geometry_b64: str | None) -> None:
+        if geometry_b64:
+            window.restoreGeometry(
+                QByteArray.fromBase64(geometry_b64.encode("ascii"))
+            )
+        window.show()
 
     def closeEvent(self, event) -> None:
         # Remember the session: last panel path, dock arrangement, and
@@ -294,8 +337,13 @@ class MainWindow(QMainWindow):
         ]
         window_session.remember_analysis_windows(open_analysis)
         for key in open_analysis:
-            window_session.remember_analysis_geometry(
-                key, bytes(self.analysis_windows[key].saveGeometry())
+            window = self.analysis_windows[key]
+            area = self.dockWidgetArea(window)
+            window_session.remember_analysis_window_info(
+                key,
+                floating=window.isFloating(),
+                area=int(getattr(area, "value", area)),
+                geometry=bytes(window.saveGeometry()),
             )
         window_session.remember_window_state(bytes(self.saveState()))
         super().closeEvent(event)
