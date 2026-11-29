@@ -36,9 +36,12 @@ avec d'autres logiciels.
 
 ## Installation
 
-Python ≥ 3.10 requis. Le paquet s'installe avec pip depuis le dépôt
-(`pip install -e .`, extras `dev` pour les tests et `gui` pour
-l'interface graphique).
+Python ≥ 3.10 requis.
+
+```bash
+pip install -e .[dev,gui]
+python -m pytest tests -q
+```
 
 ## Garanties
 
