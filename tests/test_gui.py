@@ -1156,7 +1156,6 @@ def test_overlay_items_keep_constant_screen_size(app, sample_project):
     markers, their labels and the editing handles ignore the view
     transform (constant size on screen whatever the photo resolution and
     the zoom), and the click tolerance follows the screen pixels."""
-    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
 
     panel_dir, photo = sample_project
     window = MainWindow()
@@ -1259,7 +1258,6 @@ def test_zone_resize_then_escape_keeps_committed_geometry(app, sample_project):
     COMMITTED geometry."""
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QGraphicsPolygonItem
 
     panel_dir, photo = sample_project
     window = MainWindow()
