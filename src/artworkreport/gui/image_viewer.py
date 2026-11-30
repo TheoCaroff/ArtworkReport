@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pathlib
 
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -82,8 +83,44 @@ class ImageViewerWindow(QMainWindow):
         nav.addWidget(open_external)
         layout.addLayout(nav)
 
+        zoom_row = QHBoxLayout()
+        zoom_in = QPushButton("+")
+        zoom_in.setToolTip(_(_("Zoom avant (molette, Ctrl++)")))
+        zoom_in.clicked.connect(lambda: self._viewer.zoom_by(1.25))
+        zoom_out = QPushButton("−")
+        zoom_out.setToolTip(_(_("Zoom arrière (molette, Ctrl+-)")))
+        zoom_out.clicked.connect(lambda: self._viewer.zoom_by(0.8))
+        fit = QPushButton(_(_("Ajuster la vue")))
+        fit.setToolTip(_(_("Ajuster l'image à la fenêtre (Ctrl+0)")))
+        fit.clicked.connect(self._viewer.fit_in_view)
+        zoom_row.addWidget(zoom_in)
+        zoom_row.addWidget(zoom_out)
+        zoom_row.addWidget(fit)
+        zoom_row.addStretch(1)
+        layout.addLayout(zoom_row)
+
+        self._add_zoom_shortcuts()
         self._show_entry()
         return content
+
+    def _add_zoom_shortcuts(self) -> None:
+        """Keyboard zoom: Ctrl++/Ctrl+- (and plain +/-), Ctrl+0 to fit."""
+        for sequence, factor in (
+            (QKeySequence.ZoomIn, 1.25),
+            (QKeySequence("+"), 1.25),
+            (QKeySequence.ZoomOut, 0.8),
+            (QKeySequence("-"), 0.8),
+            (QKeySequence("Ctrl+0"), None),
+        ):
+            action = QAction(self)
+            action.setShortcut(sequence)
+            if factor is None:
+                action.triggered.connect(self._viewer.fit_in_view)
+            else:
+                action.triggered.connect(
+                    lambda checked=False, f=factor: self._viewer.zoom_by(f)
+                )
+            self.addAction(action)
 
     # ---------- navigation ----------
 

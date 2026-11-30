@@ -927,9 +927,20 @@ _BOOTSTRAP_JS = """
         svg.setAttribute("class", "ar-zone-overlay");
         wrap.querySelector(".ar-photo-box").appendChild(svg);
         function draw() {
+            while (svg.firstChild) svg.removeChild(svg.firstChild);
             svg.setAttribute("viewBox",
                 "0 0 " + img.naturalWidth + " " + img.naturalHeight);
+            var photoId = wrap.getAttribute("data-photo-id");
+            // The circle radii below are SCREEN pixels, converted to image
+            // pixels via the displayed scale: they keep the same apparent
+            // size whatever the resolution of the photo.
+            var scale = img.naturalWidth
+                ? img.naturalWidth / (img.clientWidth || img.naturalWidth)
+                : 1;
             zones.forEach(function (zone) {
+                // A zone belongs to ONE photo (its own resolution): never
+                // draw it on the other photos of the object.
+                if (zone.photo_id && photoId && zone.photo_id !== photoId) return;
                 var xs = zone.coordinates && zone.coordinates.x || [];
                 var ys = zone.coordinates && zone.coordinates.y || [];
                 if (zone.shape === "polygon" && xs.length >= 3) {
@@ -953,7 +964,7 @@ _BOOTSTRAP_JS = """
                     var dot = document.createElementNS(NS, "circle");
                     dot.setAttribute("cx", xs[0]);
                     dot.setAttribute("cy", ys[0]);
-                    dot.setAttribute("r", "10");
+                    dot.setAttribute("r", (10 * scale).toFixed(2));
                     dot.setAttribute("fill", "rgba(80,160,255,0.25)");
                     dot.setAttribute("stroke", ZONE_COLOR);
                     dot.setAttribute("stroke-width", "2");
@@ -969,6 +980,7 @@ _BOOTSTRAP_JS = """
         }
         if (img.complete) draw();
         else img.addEventListener("load", draw);
+        window.addEventListener("resize", draw);
 
         function zoneClick(zone, ev) {
             var tip = document.getElementById("ar-zone-tip");

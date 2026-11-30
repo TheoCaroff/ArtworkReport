@@ -339,7 +339,10 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     assert len(polygon) == 4
     assert len(viewer._handles) == 4
 
-    # Escape cancels: original geometry restored and handles disappear
+    # Escape cancels the UNCOMMITTED retouch (the vertex deletion above
+    # was never emitted) and leaves the edit mode: the display goes back
+    # to the last COMMITTED geometry — the 5-vertex state the drag wrote
+    # to the model — never to a state diverging from the model.
     event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier)
     viewer.keyPressEvent(event)
     assert viewer.is_editing() is False
@@ -348,12 +351,12 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     assert [(round(restored[0].x()), round(restored[0].y())),
             (round(restored[1].x()), round(restored[1].y())),
             (round(restored[2].x()), round(restored[2].y())),
-            (round(restored[3].x()), round(restored[3].y()))] == [
-        (10, 10), (50, 10), (50, 40), (10, 40)
+            (round(restored[3].x()), round(restored[3].y())),
+            (round(restored[4].x()), round(restored[4].y()))] == [
+        (10, 10), (30, 10), (50, 10), (50, 40), (10, 40)
     ]
     coordinates = window.panel.zones[0].coordinates
-    # nothing NEW is saved on Escape: the model still holds exactly what
-    # the completed drag emitted earlier (5 vertices), no further change
+    # display and model agree after the Escape
     assert coordinates["x"] == [10.0, 30.0, 50.0, 50.0, 10.0]
     assert coordinates["y"] == [10.0, 10.0, 10.0, 40.0, 40.0]
     window.close()
@@ -1111,4 +1114,271 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
     content = (tmp_path / "out.html").read_text(encoding="utf-8")
     assert '<img src="data:image/png;base64' not in content
     assert "data:application/octet-stream;base64" not in content
+    window.close()
+
+
+def test_selected_zone_and_point_highlighted_in_tree(app, sample_project):
+    """The row of the selected zone (or of the measurement point when one
+    is placed) is highlighted in the object list as soon as the selection
+    is displayed in « Zone d'analyse » / « Mesure »."""
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Hlgt")
+    panel_service.update_measurement(window.panel, measurement.id, x=10.0, y=12.0)
+    window.refresh_zone_tree()
+
+    # Zone selected: ITS row is the highlighted one.
+    window._select_zone(zone.id)
+    assert window._highlighted_tree_item.text(0) == zone.name
+    assert window.viewer._highlighted_point is None
+
+    # The measurement now has a placed point: clicking it (photo, curve or
+    # tree) highlights the POINT row, not the zone row.
+    zone_item = window._tree_item_for_zone(zone.id)
+    window.on_measurement_point_clicked(measurement.id)
+    assert window._highlighted_tree_item.text(0) == \
+        window._measurement_point_label(measurement)
+    assert window.viewer._highlighted_point == measurement.id
+    # The zone row went back to the DEFAULT background (no solid black
+    # leftover from an invalid-QColor reset).
+    assert zone_item.background(0).style() == Qt.BrushStyle.NoBrush
+
+    # Selecting the zone again clears the point highlight (both in the
+    # tree and on the photo).
+    window._select_zone(zone.id)
+    assert window._highlighted_tree_item.text(0) == zone.name
+    assert window.viewer._highlighted_point is None
+    window.close()
+
+
+def test_overlay_items_keep_constant_screen_size(app, sample_project):
+    """Resolution-independent graphics: the point zones, the measurement
+    markers, their labels and the editing handles ignore the view
+    transform (constant size on screen whatever the photo resolution and
+    the zoom), and the click tolerance follows the screen pixels."""
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Scsz")
+    panel_service.update_measurement(window.panel, measurement.id, x=60.0, y=40.0)
+    point_zone = panel_service.add_zone(
+        window.panel, "Scsz_Rouge_P", "Rouge", shape="point",
+        coordinates={"x": [30], "y": [30]}, photo_id=window.current_photo_id,
+    )
+    window.refresh_zone_tree()
+    window.refresh_overlays()
+
+    # the flag is on the point-zone circle, markers, labels and handles
+    from artworkreport.gui.photo_viewer import _IGNORE_TRANSFORMS
+    zone_item = window.viewer._zone_items[point_zone.id]
+    assert zone_item.flags() & _IGNORE_TRANSFORMS
+    for key, item in window.viewer._point_items.items():
+        assert item.flags() & _IGNORE_TRANSFORMS, key
+    window.viewer.enter_edit_mode(zone.id)
+    for handle in window.viewer._handles:
+        assert handle.flags() & _IGNORE_TRANSFORMS
+    window.viewer.leave_edit_mode()
+
+    # the click tolerance is expressed in SCREEN pixels: zooming in x4
+    # divides the image-pixel tolerance by 4
+    window.viewer.fit_in_view()
+    tol_before = window.viewer._screen_tolerance(10.0)
+    window.viewer.zoom_by(4.0)
+    tol_after = window.viewer._screen_tolerance(10.0)
+    assert abs(tol_before / tol_after - 4.0) < 1e-6
+    # a click on the marker center still finds the measurement
+    scene_pos = window.viewer._point_items[measurement.id].pos()
+    assert window.viewer._measurement_point_at(
+        scene_pos + __import__("PySide6.QtCore", fromlist=["QPointF"]).QPointF(tol_after / 2, 0)
+    ) == measurement.id
+    window.close()
+
+
+def test_rectangle_zone_drawing(app, sample_project, monkeypatch):
+    """Zone > « Nouvelle zone (rectangle)… »: press-drag-release draws a
+    rectangular zone emitted as a regular 4-corner polygon."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QInputDialog
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Rect")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+
+    # the zone-name dialog of on_zone_drawn is answered automatically
+    monkeypatch.setattr(
+        QInputDialog, "getText",
+        staticmethod(lambda *a, **k: ("Rect_Bleu_A", True)),
+    )
+    emitted = []
+    window.viewer.zone_drawn.connect(
+        lambda shape, points: emitted.append((shape, points))
+    )
+    window.viewer.set_drawing_mode("rectangle")
+    assert window.viewer._mode == "rectangle"
+
+    viewport = window.viewer.viewport()
+    def to_view(x, y):
+        return window.viewer.mapFromScene(QPointF(x, y))
+
+    QTest.mousePress(viewport, Qt.LeftButton, pos=to_view(20, 15))
+    QTest.mouseMove(viewport, pos=to_view(80, 60))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=to_view(80, 60))
+
+    assert len(emitted) == 1
+    shape, points = emitted[0]
+    # the rectangle becomes a regular polygon zone (edition, visibility,
+    # export all apply unchanged)
+    assert shape == "polygon"
+    assert len(points) == 4
+    xs = [p.x() for p in points]
+    ys = [p.y() for p in points]
+    # approx.: the viewport round-trip rounds to whole screen pixels
+    assert abs(min(xs) - 20) < 0.5 and abs(max(xs) - 80) < 0.5
+    assert abs(min(ys) - 15) < 0.5 and abs(max(ys) - 60) < 0.5
+
+    # escape cancels an unfinished rectangle without emitting anything
+    window.viewer.set_drawing_mode("rectangle")
+    QTest.mousePress(viewport, Qt.LeftButton, pos=to_view(10, 10))
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=to_view(50, 50))
+    assert len(emitted) == 1
+    window.close()
+
+
+def test_zone_resize_then_escape_keeps_committed_geometry(app, sample_project):
+    """Bug: after a handle drag (geometry committed to the model), Escape
+    showed the PRE-EDIT contour again — the change seemed lost until
+    another zone was resized. Escape must leave the display on the last
+    COMMITTED geometry."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Esc")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone_a = panel_service.add_zone(
+        window.panel, "Esc_Bleu_A", "Bleu",
+        coordinates={"x": [50, 150, 100], "y": [50, 60, 150]},
+        photo_id=photo_ref.id,
+    )
+    zone_b = panel_service.add_zone(
+        window.panel, "Esc_Vert_B", "Vert",
+        coordinates={"x": [200, 300, 250], "y": [50, 60, 150]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+
+    window._select_zone(zone_a.id)
+    window.resize_selected_zone()
+    assert window.viewer.is_editing()
+
+    viewport = window.viewer.viewport()
+    target = window.viewer._handles[0].pos()
+    QTest.mousePress(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(target))
+    moved = QPointF(target.x() + 40, target.y() + 30)
+    QTest.mouseMove(viewport, pos=window.viewer.mapFromScene(moved))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(moved))
+
+    committed = window.panel.zone(zone_a.id).coordinates
+    assert committed["x"][0] != 50  # the drag was committed to the model
+
+    # Escape leaves the edit session: the DISPLAY must match the committed
+    # geometry (not the pre-edit backup).
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert not window.viewer.is_editing()
+    item = window.viewer._zone_items[zone_a.id]
+    shown = [QPointF(p) for p in item.polygon()]
+    assert [p.x() for p in shown] == committed["x"]
+    assert [p.y() for p in shown] == committed["y"]
+
+    # resizing another zone does not resurrect the old contour either
+    window._select_zone(zone_b.id)
+    window.resize_selected_zone()
+    target_b = window.viewer._handles[0].pos()
+    QTest.mousePress(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(target_b))
+    moved_b = QPointF(target_b.x() + 20, target_b.y() + 20)
+    QTest.mouseMove(viewport, pos=window.viewer.mapFromScene(moved_b))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(moved_b))
+    item_a = window.viewer._zone_items[zone_a.id]
+    assert [QPointF(p).x() for p in item_a.polygon()] == committed["x"]
+    window.close()
+
+
+def test_vertex_delete_and_insert_survive_escape(app, sample_project):
+    """Bug: right-click vertex deletion (committed to the model) came
+    back on the screen when leaving the edit mode with Escape — the
+    Escape backup was not refreshed on the deletion/insertion commits."""
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Vdel")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone = panel_service.add_zone(
+        window.panel, "Vdel_Bleu_A", "Bleu",
+        coordinates={"x": [10, 50, 50, 10], "y": [10, 10, 40, 40]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+    viewer = window.viewer
+    assert viewer.enter_edit_mode(zone.id) is True
+    emitted = []
+    viewer.zone_resized.connect(lambda *args: emitted.append(args))
+
+    # right-click the handle of vertex 1 (50, 10): the vertex is deleted
+    handle_pos = viewer._handles[1].pos()
+    QTest.mouseClick(
+        viewer.viewport(), Qt.RightButton,
+        pos=viewer.mapFromScene(handle_pos),
+    )
+    assert len(viewer._edit_polygon()) == 3
+    assert len(emitted) == 1
+
+    # Escape leaves the edit mode: the deleted vertex must NOT come back
+    event = viewer
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    viewer.keyPressEvent(QKeyEvent(
+        QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier
+    ))
+    assert viewer.is_editing() is False
+    shown = viewer._zone_items[zone.id].polygon()
+    assert shown.count() == 3
+    coordinates = window.panel.zones[0].coordinates
+    assert coordinates["x"] == [10.0, 50.0, 10.0]
+    assert coordinates["y"] == [10.0, 40.0, 40.0]
+
+    # same for an inserted vertex: re-enter edit mode, right-click the
+    # (10,10)-(50,40) edge midpoint (the real path commits the insertion)
+    assert viewer.enter_edit_mode(zone.id) is True
+    QTest.mouseClick(
+        viewer.viewport(), Qt.RightButton,
+        pos=viewer.mapFromScene(QPointF(30, 25)),
+    )
+    assert len(viewer._edit_polygon()) == 4
+    assert len(emitted) == 2
+    viewer.keyPressEvent(QKeyEvent(
+        QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier
+    ))
+    assert viewer._zone_items[zone.id].polygon().count() == 4
+    final_x = window.panel.zones[0].coordinates["x"]
+    final_y = window.panel.zones[0].coordinates["y"]
+    assert [round(v, 1) for v in final_x] == [10.0, 30.0, 50.0, 10.0]
+    assert [round(v, 1) for v in final_y] == [10.0, 25.1, 40.0, 40.0]
     window.close()

@@ -251,6 +251,15 @@ _TRANSLATIONS: dict[str, str] = {
         "Last object reopened: « {name} »",
     "Impossible de rouvrir le dernier objet : {error}":
         "Cannot reopen the last object: {error}",
+    "{n} objets rouverts : {names}":
+        "{n} objects reopened: {names}",
+    "Fermer l'objet": "Close object",
+    "Fermer l'objet « {name} » ?\n"
+        "Les modifications non enregistrées seront perdues.":
+        "Close object « {name} »?\nUnsaved changes will be lost.",
+    "Objet fermé : {name}": "Object closed: {name}",
+    "ArtworkReport — {name} (+{n})": "ArtworkReport — {name} (+{n})",
+    "{obj} — {label}": "{obj} — {label}",
     "sans objet": "no object",
     'Objet « {name} » — {nzones} zones, {nmeasures} mesures': 'Object « {name} » — {nzones} zones, {nmeasures} measurements',
     'Photo introuvable ({filename}) — utilisez Outils → Relocaliser': 'Picture not found ({filename}) — use Tools → Relocate',
@@ -268,6 +277,9 @@ _TRANSLATIONS: dict[str, str] = {
     'Axe X : {label} ({unit}) — {n} points': 'X axis: {label} ({unit}) — {n} points',
     'Axe Y : {label} ({unit})': 'Y axis: {label} ({unit})',
     'Ajuster la vue': 'Fit the view',
+    'Zoom avant (molette, Ctrl++)': 'Zoom in (wheel, Ctrl++)',
+    'Zoom arrière (molette, Ctrl+-)': 'Zoom out (wheel, Ctrl+-)',
+    'Ajuster l\'image à la fenêtre (Ctrl+0)': 'Fit the picture to the window (Ctrl+0)',
     'Relocaliser les fichiers (rapport)': 'Relocate files (report)',
     'Importer les données par type…': 'Import data by type…',
     'Aucun fichier référencé dans ce panneau.': 'No file referenced in this panel.',

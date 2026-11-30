@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.1.0** (bilinguisme fr/en et session — dernier objet, dispositions — livrés).
+développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire).
 
 ## Mission du projet
 
@@ -79,6 +79,8 @@ src/artworkreport/
 └── gui/                        interface PySide6 (extra [gui])
     ├── main_window.py          fenêtre principale (menus Fichier, Zone, Outils, Affichage — sous-menu Langue)
     ├── photo_viewer.py         visionneuse zoom/pan, tracé et retouche de zones, points
+    ├── panel_context.py         contexte d'un objet ouvert (panneau,
+    │                           dossier, factory, visuel + dock) — un par objet ;
     ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
     ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
     ├── analysis_window.py      fenêtres d'analyse XRF/OAS/Raman (Plotly embarqué)
@@ -100,6 +102,19 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Fenêtres ancrables** : Liste objet (arbre), Visuel du panneau (photo),
   Zone d'analyse, Mesure, + fenêtres d'analyse XRF/OAS/Raman (flottantes par
   défaut, cachées au démarrage, débrayables du menu Affichage).
+- **Multi-objets (v1.2)** : `MainWindow.contexts` (liste de `PanelContext`,
+  un par objet ouvert, `gui/panel_context.py`) + `_active` (objet actif) ;
+  les attributs historiques `self.panel` / `self.panel_dir` / `self.factory` /
+  `self.viewer` / `self.current_photo_id` sont des **propriétés liées à
+  l'objet actif** — les handlers écrits avant le multi-objets continuent de
+  fonctionner sans modification. Chaque objet porte SA `ReaderFactory`
+  (profils embarqués) et son `PhotoViewer` ; le premier objet ouvert
+  revendique le dock de base `viewerDock` (retitré au nom de l'objet), les
+  suivants ont leur dock `viewerDock<panel_id>` tabifié avec lui. L'objet
+  actif est défini par la dernière interaction (arbre, visuel, courbe) ;
+  les fenêtres Zone/Mesure, l'export et l'import HTML, les analyses suivent
+  l'actif. Un handler déclenché par un viewer précis passe par son contexte
+  (wrappers `_viewer_*`), jamais par `self.panel` directement.
 - **Disposition par défaut** : 1/6 de la largeur pour la Liste objet, 4/6 pour la
   photo, 1/6 pour la colonne droite (Zone d'analyse + Mesure, 7:4 vertical).
   Attention : les `QLabel` de titres et les longs textes ne doivent **jamais**
@@ -115,7 +130,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
   ainsi que l'export HTML réagit aux clics sur les courbes.
-- **Session (v1.1)** : à la fermeture (`closeEvent`), `window_session` mémorise dans `session.json` le dernier objet ouvert, la disposition Qt (`saveState`), les fenêtres d'analyse visibles et leur placement par fenêtre (`floating`/`area`/`geometry`). Au démarrage : rouverture silencieuse du dernier objet (fenêtre vide sans erreur si introuvable), puis restauration de la disposition ; l'action « Rétablir la disposition par défaut » du menu Affichage remet la disposition d'usine.
+- **Session (v1.1, multi-objets en v1.2)** : à la fermeture (`closeEvent`), `window_session` mémorise dans `session.json` TOUS les objets ouverts (`open_panels`, ordre d'ouverture), l'objet actif (`active_panel`, + `last_panel` conservé pour compatibilité), la disposition Qt (`saveState`), les fenêtres d'analyse visibles et leur placement par fenêtre (`floating`/`area`/`geometry`). Au démarrage : rouverture silencieuse du dernier objet (fenêtre vide sans erreur si introuvable), puis restauration de la disposition ; l'action « Rétablir la disposition par défaut » du menu Affichage remet la disposition d'usine.
 - **Rouverture des fenêtres d'analyse au démarrage** (`window_session.py` :
   `analysis_window_info` / `remember_analysis_window_info` mémorisent par
   fenêtre `floating`, `area` et `geometry`). Ordre imposé dans
@@ -130,6 +145,22 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   est **reconstruite** à l'ancrage ; l'ancienne vue reste affichée jusqu'à ce
   que la nouvelle page soit chargée (`_pending_swap`, garde anti-double).
   Compromis accepté par l'utilisateur : bref blanc au premier dockage.
+- **Surfaces et tailles indépendantes de la résolution (v1.2)** : les
+  zones-points, les marqueurs de points de mesure, leurs étiquettes et les
+  poignées d'édition portent `ItemIgnoresTransformations` (taille CONSTANTE
+  à l'écran, en px device, quelles que soient la résolution de la photo et
+  le zoom) ; ils sont ancrés au centre (`item.setPos(point)`, rect centré
+  sur l'origine) et l'étiquette se décale par son propre
+  `setTransform(QTransform.fromTranslate(...))` (offset en px device).
+  Conséquence : le hit-test Qt natif (`scene.items`) ne les trouve plus de
+  façon fiable → tester la distance explicitement avec
+  `_screen_tolerance(px)` (px écran → px image). Les zones rectangulaires
+  sont tracées à la souris (presser-glisser-relâcher, mode "rectangle" du
+  viewer) puis émises comme zone polygonale à 4 sommets — aucun format ni
+  export spécifique. L'export HTML ne dessine QUE les zones (jamais les
+  points de mesure), les filtre par photo (`data-photo-id`) et calcule
+  les rayons en pixels écran (`10 * scale` où
+  scale = naturalWidth / clientWidth, redraw au resize).
 - **Moteur JS partagé** : toutes les transformations d'affichage (unités,
   normalisation, double échelle, arc-en-ciel 350–850 nm) sont en JavaScript
   dans `artworkreport_spectra.js` — jamais en Python — pour que l'export HTML
@@ -223,9 +254,12 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    images (embarqué/séparé `pieces/`/références seules), pièces
    jointes, estimation de taille instantanée (page mesurée à vide +
    données×4/3, aucune donnée n'étant écrite deux fois).
-2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
-   d'œuvres différentes (application uniquement). Racine « Objet » dans
-   l'arbre déjà en place.
+2. **Multi-panneau** : premier pas livré en v1.2 (objets ouverts
+   simultanés, branche par objet dans l'arbre, fenêtre de vue par objet
+   tabifiée par défaut, session multi-objets, import HTML en objet
+   supplémentaire, analyses suivant l'objet actif). Reste : superposition
+   de courbes d'œuvres différentes dans une même fenêtre d'analyse
+   (application uniquement).
 3. **Multilingue** (fr/en) : livré — langue source = français, catalogue
    anglais dans `src/artworkreport/i18n.py` (`_()` + `_TRANSLATIONS`),
    détection de la locale de l'OS au démarrage, choix manuel persistant dans

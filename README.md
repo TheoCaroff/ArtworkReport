@@ -10,9 +10,9 @@ organise, visualise et publie des mesures réalisées et traitées
 avec d'autres logiciels.
 
 - **Panneaux et zones** : photographies avec zoom/déplacement, délimitation
-  manuelle de zones (polygones ou points) dans l'interface graphique,
-  identifiants permanents indépendants des noms, groupes et sous-groupes,
-  commentaires libres.
+  manuelle de zones (polygones, rectangles ou points) dans l'interface
+  graphique, identifiants permanents indépendants des noms, groupes et
+  sous-groupes, commentaires libres.
 - **Mesures** : association automatique (correspondance noms de fichiers ↔
   noms de zones et noms alternatifs de zones, points numérotés comme
   `Vert_C2` rattachés à la zone `Vert_C` faute de zone dédiée) avec
@@ -78,22 +78,47 @@ l'export HTML). Au lancement, la disposition par défaut donne
 1/6 de la largeur à la Liste objet, 4/6 à la photo et 1/6 à la colonne droite
 (Zone d'analyse + Mesure).
 
-Dans l'interface : Outils → « Importer les données par type… » pour
-déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
+Dans l'interface : Outils → « Importer les données par type… » pourdéclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
 Menu **Fichier → « Exporter le rapport HTML… »** : génère le rapport
 autonome décrit dans la section suivante. Menu **Fichier → « Importer
 un rapport HTML… »** : reconstruit un objet exploitable depuis un
-rapport exporté (voir « Réimport du rapport HTML »).
+rapport exporté (voir « Réimport du rapport HTML ») ; l'objet importé
+**s'ajoute aux objets déjà ouverts** et devient l'objet actif.
+
+## Objets multiples (v1.2)
+
+Plusieurs objets peuvent être ouverts en même temps :
+
+- **Liste objet** : chaque objet ouvert apparaît comme une racine
+  « Objet : nom » portant ses groupes, zones et points ; les cases à
+  cocher de chaque branche pilotent la visibilité de son seul objet.
+- **Fenêtre de vue par objet** : la fenêtre où apparaît l'image d'un
+  objet porte **le nom de l'objet** ; à l'ouverture d'un nouvel objet,
+  sa vue est **groupée en onglet** avec la fenêtre de vue déjà ouverte
+  (détachable ensuite comme n'importe quelle fenêtre ancrable).
+- **Objet actif** : l'objet sélectionné dans la liste (ou dont une
+  zone/mesure est sélectionnée, ou dont une courbe est cliquée) est
+  l'objet actif ; les fenêtres « Zone d'analyse » et « Mesure », les
+  menus Zone/Outils, l'export HTML et les fenêtres d'analyse
+  s'appliquent à lui. **L'import HTML concerne l'objet actif.**
+- **Session** : tous les objets ouverts sont rouverts au lancement
+  suivant, l'objet actif retrouvant sa place.
+
+C'est le premier pas de la gestion multi-panneau : la superposition de
+courbes venant d'objets différents dans une même fenêtre d'analyse est
+prévue ensuite.
 
 ## Session (v1.1)
 
 - **Dernier objet rouvert automatiquement** : à l'ouverture, le programme
   recharge silencieusement le dernier objet étudié ; sans session (premier
   lancement, fichier déplacé ou supprimé) la fenêtre démarre vide, sans
-  erreur.
+  erreur. Depuis la v1.2, **tous les objets ouverts au moment de la
+  fermeture** sont rouverts (pas seulement le dernier), avec leur objet
+  actif.
 - **Disposition des fenêtres mémorisée** : l'arrangement des fenêtres
   ancrables est sauvegardé à la fermeture et restauré au lancement suivant ;
   **Affichage → « Rétablir la disposition par défaut »** remet l'agencement
@@ -113,6 +138,9 @@ navigateur, sans installation, sans serveur ni connexion Internet
 - la **visualisation** : photo du panneau à gauche, spectres à droite
   (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
   d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
+  les **zones cliquables** sont dessinées sur leur seule photo, cercles
+  et traits gardant une taille apparente constante quelle que soit la
+  résolution de la photo (les points de mesure n'y figurent pas) ;
 - l'**arbre des zones** : cocher ou décocher filtre les courbes affichées ;
   cliquer une zone sur la photo la met en évidence ;
 - les **mesures** regroupées par statut (traitées avant brutes), chaque
@@ -229,14 +257,24 @@ ignoré).
 
 ## Zones : retouche et visibilité
 
+- **Tracé** : Zone → « Nouvelle zone (polygone)… » (clic sommet par sommet,
+  double-clic ou Entrée pour terminer), « Nouvelle zone (rectangle)… »
+  (cliquer-glisser, le rectangle devient une zone polygonale à 4 sommets
+  éditable comme les autres) ou « Nouvelle zone (point)… ».
+- **Tailles indépendantes de la résolution** : les zones-points, les points
+  de mesure, leurs étiquettes et les poignées d'édition gardent une taille
+  **constante à l'écran** (en pixels écran), quelle que soit la résolution
+  de la photographie et le niveau de zoom ; la zone cliquable autour des
+  points et des poignées suit le même principe (~10 px écran).
 - **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
   des poignées rouges apparaissent sur chaque sommet (ou sur le point) :
   le **clic gauche** glisse une poignée pour déplacer un sommet, le **clic
   droit sur une poignée supprime ce sommet** (jamais en dessous d'un
   triangle), un **clic droit sur le contour entre deux sommets insère un
-  nouveau sommet** à cet endroit, **Échap annule** (les poignées disparaissent
-  et la géométrie d'origine est restaurée). La géométrie est écrite dans
-  la base (journalisée) après enregistrement du panneau.
+  nouveau sommet** à cet endroit. **Chaque relâchement de poignée applique
+  la géométrie** (écrite dans la base, journalisée — pensez à enregistrer) ;
+  **Échap sort du mode d'édition** en annulant seulement les retouches pas
+  encore appliquées — l'affichage reste toujours en accord avec la base.
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
   zone sur la photo, cocher la réaffiche, les groupes propagent aux
@@ -328,7 +366,10 @@ exemple, une image capturée par l'appareil accompagne chaque mesure.
   données ; « Retirer » détache l'image de la base sans jamais supprimer le
   fichier du disque.
 - **Visionneuse** : double-clic ou « Voir… » ouvre une fenêtre indépendante
-  zoom/pan (molette = zoom, glisser = déplacer) avec navigation entre les
+  zoom/pan (molette = zoom centré sur le curseur, boutons « + » / « − »,
+  raccourcis Ctrl++ / Ctrl+- / Ctrl+0, glisser = déplacer) ; le zoom manuel
+  survit au redimensionnement de la fenêtre et « Ajuster la vue » remet
+  l'image à sa taille ajustée, avec navigation entre les
   images (◀ Précédente / Suivante ▶), rotation de l'affichage par pas de 90°
   (« Rotation gauche/droite » — l'image suit la taille de la fenêtre, jamais
   le fichier modifié), libellé, notes et état du fichier, et
@@ -381,10 +422,13 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
-- **Multi-panneau** : travailler sur plusieurs panneaux en même temps
-  (superposition de courbes venant d'œuvres différentes — côté application
-  uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier
-  pas en place : la racine « Objet : nom » dans l'arbre des zones.
+- **Multi-panneau** : premier pas livré (v1.2) — plusieurs objets ouverts
+  en même temps, une branche par objet dans l'arbre, une fenêtre de vue
+  par objet (titre = nom de l'objet, groupée en onglets par défaut),
+  import HTML en objet supplémentaire, session multi-objets. Reste à
+  venir : la superposition de courbes venant d'œuvres différentes dans
+  une même fenêtre d'analyse (côté application uniquement, l'export HTML
+  ne comprenant qu'un panneau à la fois).
 - **Interface multilingue** (livré) : le français est la langue source
   (chaînes littérales du code) et l'anglais est fourni par le catalogue
   `_TRANSLATIONS` du module `artworkreport/i18n.py`. La langue est détectée
