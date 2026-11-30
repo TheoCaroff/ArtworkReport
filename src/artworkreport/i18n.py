@@ -52,6 +52,9 @@ _TRANSLATIONS: dict[str, str] = {
     "Dossier « pieces/ » (images) : {size}":
         "pieces/ folder (pictures): {size}",
     "Images embarquées : {size}": "Embedded pictures: {size}",
+    "Options d'export": "Export options",
+    "Dialogue d'options indisponible ({error}) — export avec les options par défaut.":
+        "Options dialog unavailable ({error}) — exporting with the default options.",
     "Hors données (moteur d'affichage) : {size}":
         "Fixed parts (display engine): {size}",
     "<b>Taille totale estimée : {size}</b>":

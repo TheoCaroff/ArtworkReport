@@ -208,6 +208,23 @@ def _resolved_size(ref, panel_dir, panel) -> int:
     return int(getattr(ref, "byte_size", 0) or 0)
 
 
+def _page_overhead(panel: Panel) -> int:
+    """Size of the rendered page WITHOUT any embedded payload: CSS, HTML
+    structure, measures table, plotly.js and the display engine (pure
+    string building, no file access). Every embedded payload is written
+    TWICE in the final file (the ar-data JSON block and the rendered
+    tag); the total is this page plus twice their base64 footprint."""
+    data = {
+        "panel": panel.to_dict(),
+        "photos": [],
+        "attachments": [],
+        "images": [],
+        "spectra": {},
+    }
+    manifest = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION}
+    return len(_render_page(panel, manifest, data).encode("utf-8"))
+
+
 def estimate_export_sizes(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
     images_mode: str = "embedded", factory=None,
@@ -217,11 +234,15 @@ def estimate_export_sizes(
     Returns ``photo``, ``attachments`` and ``images`` (bytes of the files
     that would be embedded in the page), ``pieces`` (the separate
     ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
-    (plotly.js + display engine, always present) and ``total`` (the
-    estimated HTML size: fixed parts plus the base64 footprint of the
-    embedded data). No file is hashed and no directory is walked: files
-    in place are measured directly, relocated ones use the size stored
-    at enrolment — the estimate stays instantaneous even on big trees.
+    (plotly.js + display engine, for display) and ``page`` (the rendered
+    page WITHOUT payloads — already includes the fixed scripts) and
+    ``total`` (the estimated HTML size). Each embedded payload is
+    written twice (ar-data JSON block + rendered tag), hence the base64
+    footprint counted twice. No file is hashed and no directory is
+    walked: files in place are measured directly, relocated ones use the
+    size stored at enrolment — the estimate stays instantaneous even on
+    big trees. The JSON of the spectra series (rebuilt from the files at
+    export time) is not included.
     """
     photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
     attachments = (
@@ -237,13 +258,16 @@ def estimate_export_sizes(
         if images_mode == "separate" else 0
     fixed = len(plotly_js_source().encode("utf-8")) + \
         len(engine_js_source().encode("utf-8"))
+    page = _page_overhead(panel)
+    data = photo + attachments + images
     return {
         "photo": photo,
         "attachments": attachments,
         "images": images,
         "pieces": pieces,
         "fixed": fixed,
-        "total": fixed + (photo + attachments + images) * 4 // 3,
+        "page": page,
+        "total": page + data * 8 // 3,
     }
 
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import pathlib
 import sys
+import traceback
 
 from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
@@ -587,12 +588,21 @@ class MainWindow(QMainWindow):
                 self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau."))
             )
             return
-        dialog = ExportHtmlDialog(
-            self.panel, self.panel_dir, self.factory, parent=self
-        )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        options = dialog.options()
+        options = {"include_attachments": True, "images_mode": "embedded"}
+        try:
+            dialog = ExportHtmlDialog(
+                self.panel, self.panel_dir, self.factory, parent=self
+            )
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            options = dialog.options()
+        except Exception as error:
+            traceback.print_exc()
+            QMessageBox.warning(
+                self, _(_("Options d'export")),
+                _(_("Dialogue d'options indisponible ({error}) — "
+                     "export avec les options par défaut.")).format(error=error),
+            )
         target, _filter = QFileDialog.getSaveFileName(
             self,
             "Exporter le rapport HTML",

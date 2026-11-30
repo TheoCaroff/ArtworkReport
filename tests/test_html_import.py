@@ -273,9 +273,21 @@ def test_estimate_export_sizes_matches_the_files(tmp_path):
     assert sizes["attachments"] == source_size
     assert sizes["images"] == images_size
     assert sizes["fixed"] > 0
-    assert sizes["total"] == sizes["fixed"] + (
+    assert sizes["page"] > 0
+    assert sizes["total"] == sizes["page"] + (
         photo_size + source_size + images_size
-    ) * 4 // 3
+    ) * 8 // 3
+
+
+def test_estimate_matches_the_real_document_size(tmp_path):
+    """Each embedded payload is written twice (ar-data JSON + rendered
+    tag): the estimate must match the real file within a few kB."""
+    from artworkreport.services import html_export
+
+    panel = _make_panel(tmp_path)
+    estimate = html_export.estimate_export_sizes(panel, tmp_path)["total"]
+    actual = len(build_export_document(panel, tmp_path).encode("utf-8"))
+    assert abs(actual - estimate) < 8192
 
 
 def test_estimate_export_sizes_follows_the_options(tmp_path):
@@ -288,7 +300,9 @@ def test_estimate_export_sizes_follows_the_options(tmp_path):
     assert sizes["attachments"] == 0
     assert sizes["images"] == 0
     assert sizes["photo"] == (tmp_path / "photo.jpg").stat().st_size
-    assert sizes["total"] == sizes["fixed"] + sizes["photo"] * 4 // 3
+    assert sizes["total"] == (
+        sizes["page"] + sizes["photo"] * 8 // 3
+    )
 
 
 def test_export_separate_mode_writes_pieces_and_reimports(tmp_path):
