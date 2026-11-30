@@ -1146,3 +1146,104 @@ def test_selected_zone_and_point_highlighted_in_tree(app, sample_project):
     assert window._highlighted_tree_item.text(0) == zone.name
     assert window.viewer._highlighted_point is None
     window.close()
+
+
+def test_overlay_items_keep_constant_screen_size(app, sample_project):
+    """Resolution-independent graphics: the point zones, the measurement
+    markers, their labels and the editing handles ignore the view
+    transform (constant size on screen whatever the photo resolution and
+    the zoom), and the click tolerance follows the screen pixels."""
+    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Scsz")
+    panel_service.update_measurement(window.panel, measurement.id, x=60.0, y=40.0)
+    point_zone = panel_service.add_zone(
+        window.panel, "Scsz_Rouge_P", "Rouge", shape="point",
+        coordinates={"x": [30], "y": [30]}, photo_id=window.current_photo_id,
+    )
+    window.refresh_zone_tree()
+    window.refresh_overlays()
+
+    # the flag is on the point-zone circle, markers, labels and handles
+    from artworkreport.gui.photo_viewer import _IGNORE_TRANSFORMS
+    zone_item = window.viewer._zone_items[point_zone.id]
+    assert zone_item.flags() & _IGNORE_TRANSFORMS
+    for key, item in window.viewer._point_items.items():
+        assert item.flags() & _IGNORE_TRANSFORMS, key
+    window.viewer.enter_edit_mode(zone.id)
+    for handle in window.viewer._handles:
+        assert handle.flags() & _IGNORE_TRANSFORMS
+    window.viewer.leave_edit_mode()
+
+    # the click tolerance is expressed in SCREEN pixels: zooming in x4
+    # divides the image-pixel tolerance by 4
+    window.viewer.fit_in_view()
+    tol_before = window.viewer._screen_tolerance(10.0)
+    window.viewer.zoom_by(4.0)
+    tol_after = window.viewer._screen_tolerance(10.0)
+    assert abs(tol_before / tol_after - 4.0) < 1e-6
+    # a click on the marker center still finds the measurement
+    scene_pos = window.viewer._point_items[measurement.id].pos()
+    assert window.viewer._measurement_point_at(
+        scene_pos + __import__("PySide6.QtCore", fromlist=["QPointF"]).QPointF(tol_after / 2, 0)
+    ) == measurement.id
+    window.close()
+
+
+def test_rectangle_zone_drawing(app, sample_project, monkeypatch):
+    """Zone > « Nouvelle zone (rectangle)… »: press-drag-release draws a
+    rectangular zone emitted as a regular 4-corner polygon."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QInputDialog
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Rect")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+
+    # the zone-name dialog of on_zone_drawn is answered automatically
+    monkeypatch.setattr(
+        QInputDialog, "getText",
+        staticmethod(lambda *a, **k: ("Rect_Bleu_A", True)),
+    )
+    emitted = []
+    window.viewer.zone_drawn.connect(
+        lambda shape, points: emitted.append((shape, points))
+    )
+    window.viewer.set_drawing_mode("rectangle")
+    assert window.viewer._mode == "rectangle"
+
+    viewport = window.viewer.viewport()
+    def to_view(x, y):
+        return window.viewer.mapFromScene(QPointF(x, y))
+
+    QTest.mousePress(viewport, Qt.LeftButton, pos=to_view(20, 15))
+    QTest.mouseMove(viewport, pos=to_view(80, 60))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=to_view(80, 60))
+
+    assert len(emitted) == 1
+    shape, points = emitted[0]
+    # the rectangle becomes a regular polygon zone (edition, visibility,
+    # export all apply unchanged)
+    assert shape == "polygon"
+    assert len(points) == 4
+    xs = [p.x() for p in points]
+    ys = [p.y() for p in points]
+    # approx.: the viewport round-trip rounds to whole screen pixels
+    assert abs(min(xs) - 20) < 0.5 and abs(max(xs) - 80) < 0.5
+    assert abs(min(ys) - 15) < 0.5 and abs(max(ys) - 60) < 0.5
+
+    # escape cancels an unfinished rectangle without emitting anything
+    window.viewer.set_drawing_mode("rectangle")
+    QTest.mousePress(viewport, Qt.LeftButton, pos=to_view(10, 10))
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=to_view(50, 50))
+    assert len(emitted) == 1
+    window.close()

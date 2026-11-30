@@ -10,9 +10,9 @@ organise, visualise et publie des mesures réalisées et traitées
 avec d'autres logiciels.
 
 - **Panneaux et zones** : photographies avec zoom/déplacement, délimitation
-  manuelle de zones (polygones ou points) dans l'interface graphique,
-  identifiants permanents indépendants des noms, groupes et sous-groupes,
-  commentaires libres.
+  manuelle de zones (polygones, rectangles ou points) dans l'interface
+  graphique, identifiants permanents indépendants des noms, groupes et
+  sous-groupes, commentaires libres.
 - **Mesures** : association automatique (correspondance noms de fichiers ↔
   noms de zones et noms alternatifs de zones, points numérotés comme
   `Vert_C2` rattachés à la zone `Vert_C` faute de zone dédiée) avec
@@ -138,6 +138,11 @@ navigateur, sans installation, sans serveur ni connexion Internet
 - la **visualisation** : photo du panneau à gauche, spectres à droite
   (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
   d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
+  les zones cliquables sont dessinées sur leur seule photo et les
+  **points de mesure apparaissent** (disques verts cliquables : cliquer un
+  point surligne sa mesure dans le tableau) ; cercles et traits gardent
+  une taille apparente constante quelle que soit la résolution de la
+  photo ;
 - l'**arbre des zones** : cocher ou décocher filtre les courbes affichées ;
   cliquer une zone sur la photo la met en évidence ;
 - les **mesures** regroupées par statut (traitées avant brutes), chaque
@@ -254,6 +259,15 @@ ignoré).
 
 ## Zones : retouche et visibilité
 
+- **Tracé** : Zone → « Nouvelle zone (polygone)… » (clic sommet par sommet,
+  double-clic ou Entrée pour terminer), « Nouvelle zone (rectangle)… »
+  (cliquer-glisser, le rectangle devient une zone polygonale à 4 sommets
+  éditable comme les autres) ou « Nouvelle zone (point)… ».
+- **Tailles indépendantes de la résolution** : les zones-points, les points
+  de mesure, leurs étiquettes et les poignées d'édition gardent une taille
+  **constante à l'écran** (en pixels écran), quelle que soit la résolution
+  de la photographie et le niveau de zoom ; la zone cliquable autour des
+  points et des poignées suit le même principe (~10 px écran).
 - **Redimensionner** : Zone → « Redimensionner la zone sélectionnée… » ;
   des poignées rouges apparaissent sur chaque sommet (ou sur le point) :
   le **clic gauche** glisse une poignée pour déplacer un sommet, le **clic

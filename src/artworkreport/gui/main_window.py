@@ -799,6 +799,9 @@ class MainWindow(QMainWindow):
         act_poly = QAction(_(_('Nouvelle zone (polygone)…')), self)
         act_poly.triggered.connect(lambda: self.start_drawing("polygon"))
         self.zone_menu.addAction(act_poly)
+        act_rect = QAction(_(_('Nouvelle zone (rectangle)…')), self)
+        act_rect.triggered.connect(lambda: self.start_drawing("rectangle"))
+        self.zone_menu.addAction(act_rect)
         act_point = QAction(_(_('Nouvelle zone (point)…')), self)
         act_point.triggered.connect(lambda: self.start_drawing("point"))
         self.zone_menu.addAction(act_point)
@@ -1147,11 +1150,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, _(_('Photo requise')), _(_("Ajoutez d'abord une photographie.")))
             return
         self.viewer.set_drawing_mode(shape)
-        self.statusBar().showMessage(
-            _("Cliquez pour placer les sommets ; double-clic (ou Entrée) pour terminer.")
-            if shape == "polygon"
-            else _("Cliquez pour placer le point.")
-        )
+        if shape == "polygon":
+            message = _(
+                "Cliquez pour placer les sommets ; double-clic (ou Entrée) pour terminer."
+            )
+        elif shape == "rectangle":
+            message = _(
+                "Cliquez-glissez pour dessiner le rectangle ; relâchez pour terminer."
+            )
+        else:
+            message = _("Cliquez pour placer le point.")
+        self.statusBar().showMessage(message)
 
     def on_zone_drawn(self, shape: str, points) -> None:
         name, ok = QInputDialog.getText(self, _("Nouvelle zone"), _("Nom de la zone :"))

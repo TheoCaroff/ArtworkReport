@@ -145,6 +145,23 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   est **reconstruite** à l'ancrage ; l'ancienne vue reste affichée jusqu'à ce
   que la nouvelle page soit chargée (`_pending_swap`, garde anti-double).
   Compromis accepté par l'utilisateur : bref blanc au premier dockage.
+- **Surfaces et tailles indépendantes de la résolution (v1.2)** : les
+  zones-points, les marqueurs de points de mesure, leurs étiquettes et les
+  poignées d'édition portent `ItemIgnoresTransformations` (taille CONSTANTE
+  à l'écran, en px device, quelles que soient la résolution de la photo et
+  le zoom) ; ils sont ancrés au centre (`item.setPos(point)`, rect centré
+  sur l'origine) et l'étiquette se décale par son propre
+  `setTransform(QTransform.fromTranslate(...))` (offset en px device).
+  Conséquence : le hit-test Qt natif (`scene.items`) ne les trouve plus de
+  façon fiable → tester la distance explicitement avec
+  `_screen_tolerance(px)` (px écran → px image). Les zones rectangulaires
+  sont tracées à la souris (presser-glisser-relâcher, mode "rectangle" du
+  viewer) puis émises comme zone polygonale à 4 sommets — aucun format ni
+  export spécifique. L'export HTML dessine les points de mesure (cercles
+  cliquables, `data-measurement-id` sur les lignes du tableau), filtre les
+  zones par photo (`data-photo-id`) et calcule les rayons en pixels écran
+  (`10 * scale`, `6 * scale` où scale = naturalWidth / clientWidth,
+  redraw au resize).
 - **Moteur JS partagé** : toutes les transformations d'affichage (unités,
   normalisation, double échelle, arc-en-ciel 350–850 nm) sont en JavaScript
   dans `artworkreport_spectra.js` — jamais en Python — pour que l'export HTML

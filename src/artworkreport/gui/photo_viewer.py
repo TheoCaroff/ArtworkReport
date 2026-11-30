@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -27,6 +27,11 @@ _POINT_RADIUS = 5.0
 _HANDLE_RADIUS = 6.0
 _MEASURE_RADIUS = 7.0
 _EDGE_BRUSH = QColor(255, 200, 40, 90)
+
+# Overlay items carrying this flag keep a CONSTANT SCREEN size: their
+# radius (in device px above) is independent of the photo resolution and
+# of the zoom level.
+_IGNORE_TRANSFORMS = QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations
 
 
 class PhotoViewer(QGraphicsView):
@@ -56,6 +61,8 @@ class PhotoViewer(QGraphicsView):
         self._point_visible: dict[str, bool] = {}
         self._highlighted_point: str | None = None
         self._placing_measurement: str | None = None
+        self._rect_start: QPointF | None = None
+        self._rect_current: QPointF | None = None
         self._user_zoomed = False
         self._points_visible = True
         self._drag_moved = False
@@ -122,9 +129,12 @@ class PhotoViewer(QGraphicsView):
         self.zoom_by(factor)
 
     def set_drawing_mode(self, mode: str | None) -> None:
-        """``"polygon"``, ``"point"`` or ``None`` (pan/zoom only)."""
+        """``"polygon"``, ``"rectangle"``, ``"point"`` or ``None``
+        (pan/zoom only)."""
         self._mode = mode
         self._points = []
+        self._rect_start = None
+        self._rect_current = None
         self._discard_temp()
         if mode:
             self.setDragMode(QGraphicsView.NoDrag)
@@ -202,6 +212,11 @@ class PhotoViewer(QGraphicsView):
         if self._mode and event.button() == Qt.LeftButton and self._pixmap_item:
             scene_pos = self.mapToScene(event.position().toPoint())
             if 0 <= scene_pos.x() <= self._pixmap_item.pixmap().width() and 0 <= scene_pos.y() <= self._pixmap_item.pixmap().height():
+                if self._mode == "rectangle":
+                    self._rect_start = QPointF(scene_pos)
+                    self._show_rect_preview(scene_pos)
+                    event.accept()
+                    return
                 self._add_point(QPointF(scene_pos.x(), scene_pos.y()))
                 if self._mode == "point":
                     self._finish("point")
@@ -210,6 +225,10 @@ class PhotoViewer(QGraphicsView):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
+        if self._mode == "rectangle" and self._rect_start is not None:
+            self._show_rect_preview(self.mapToScene(event.position().toPoint()))
+            event.accept()
+            return
         if self._edit_zone is not None and self._drag_index is not None:
             scene_pos = self.mapToScene(event.position().toPoint())
             if (not self._drag_moved and self._press_scene_pos is not None
@@ -236,6 +255,11 @@ class PhotoViewer(QGraphicsView):
                 )
 
     def mouseReleaseEvent(self, event) -> None:
+        if (self._mode == "rectangle" and self._rect_start is not None
+                and event.button() == Qt.LeftButton):
+            self._finish("rectangle")
+            event.accept()
+            return
         if self._edit_zone is not None and self._drag_index is not None:
             self._complete_drag(self._drag_moved)
             event.accept()
@@ -278,12 +302,52 @@ class PhotoViewer(QGraphicsView):
         self._temp_item = item
 
     def _finish(self, shape: str) -> None:
+        if shape == "rectangle":
+            self._finish_rectangle()
+            return
         if shape == "polygon" and len(self._points) < 3:
             self.set_drawing_mode(None)
             return
         points = list(self._points)
         self.set_drawing_mode(None)
         self.zone_drawn.emit(shape, points)
+
+    def _show_rect_preview(self, pos: QPointF) -> None:
+        """Live preview of the rectangle being dragged."""
+        self._rect_current = QPointF(pos)
+        scene = self.scene()
+        if scene is None or self._rect_start is None:
+            return
+        rect = QRectF(self._rect_start, pos).normalized()
+        if self._temp_item is None:
+            self._temp_item = QGraphicsRectItem(rect)
+            self._temp_item.setPen(QPen(QColor(80, 160, 255), 0))
+            self._temp_item.setBrush(_EDGE_BRUSH)
+            self._temp_item.setZValue(12)
+            scene.addItem(self._temp_item)
+        else:
+            self._temp_item.setRect(rect)
+
+    def _finish_rectangle(self) -> None:
+        """Turn the dragged rectangle into a 4-corner polygon zone (a
+        regular polygon zone: edition, visibility and export all apply)."""
+        if self._rect_start is None or self._rect_current is None:
+            self.set_drawing_mode(None)
+            return
+        rect = QRectF(self._rect_start, self._rect_current).normalized()
+        if self._pixmap_item is not None:
+            rect = rect.intersected(
+                QRectF(self._pixmap_item.pixmap().rect())
+            )
+        if rect.width() < 2 or rect.height() < 2:
+            self.set_drawing_mode(None)
+            return
+        corners = [
+            rect.topLeft(), rect.topRight(),
+            rect.bottomRight(), rect.bottomLeft(),
+        ]
+        self.set_drawing_mode(None)
+        self.zone_drawn.emit("polygon", corners)
 
     def _discard_temp(self) -> None:
         if self._temp_item is not None:
@@ -315,10 +379,14 @@ class PhotoViewer(QGraphicsView):
             elif zone.shape == "point":
                 x_list = zone.coordinates.get("x") or [0]
                 y_list = zone.coordinates.get("y") or [0]
+                # centered on its position: constant screen size (the
+                # circle must not shrink on a high-resolution photo)
                 item = QGraphicsEllipseItem(
-                    x_list[0] - _POINT_RADIUS, y_list[0] - _POINT_RADIUS,
+                    -_POINT_RADIUS, -_POINT_RADIUS,
                     2 * _POINT_RADIUS, 2 * _POINT_RADIUS,
                 )
+                item.setPos(x_list[0], y_list[0])
+                item.setFlag(_IGNORE_TRANSFORMS)
                 item.setPen(QPen(QColor(80, 160, 255), 0))
             else:
                 continue
@@ -380,7 +448,7 @@ class PhotoViewer(QGraphicsView):
             vertices = [QPointF(p) for p in item.polygon()]
             self._edit_backup = [QPointF(p) for p in vertices]
         else:
-            vertices = [item.rect().center()]
+            vertices = [QPointF(item.pos())]
             self._edit_backup = None
         if not vertices:
             return False
@@ -394,10 +462,14 @@ class PhotoViewer(QGraphicsView):
     def _create_handles(self, vertices) -> None:
         scene = self.scene()
         for point in vertices:
+            # centered on its position, constant screen size: a handle
+            # stays grabbable whatever the photo resolution or the zoom
             handle = QGraphicsRectItem(
-                0, 0, 2 * _HANDLE_RADIUS, 2 * _HANDLE_RADIUS
+                -_HANDLE_RADIUS, -_HANDLE_RADIUS,
+                2 * _HANDLE_RADIUS, 2 * _HANDLE_RADIUS,
             )
-            handle.setPos(point.x() - _HANDLE_RADIUS, point.y() - _HANDLE_RADIUS)
+            handle.setPos(point.x(), point.y())
+            handle.setFlag(_IGNORE_TRANSFORMS)
             handle.setBrush(QColor(255, 60, 60))
             handle.setPen(QPen(QColor(255, 255, 255), 0))
             handle.setToolTip(_(_("Sommet {n}")).format(n=len(self._handles) + 1))
@@ -455,10 +527,11 @@ class PhotoViewer(QGraphicsView):
         return self._edit_zone is not None
 
     def _handle_at(self, scene_pos: QPointF) -> int | None:
+        tolerance = self._screen_tolerance(_HANDLE_RADIUS * 1.5)
         for index, handle in enumerate(self._handles):
-            center = handle.mapRectToScene(handle.rect()).center()
-            if (abs(scene_pos.x() - center.x()) <= _HANDLE_RADIUS * 1.5
-                    and abs(scene_pos.y() - center.y()) <= _HANDLE_RADIUS * 1.5):
+            center = QPointF(handle.pos())
+            if (abs(scene_pos.x() - center.x()) <= tolerance
+                    and abs(scene_pos.y() - center.y()) <= tolerance):
                 return index
         return None
 
@@ -523,12 +596,9 @@ class PhotoViewer(QGraphicsView):
             polygon[index] = scene_pos
             item.setPolygon(polygon)
         else:
-            item.setRect(
-                scene_pos.x() - _POINT_RADIUS, scene_pos.y() - _POINT_RADIUS,
-                2 * _POINT_RADIUS, 2 * _POINT_RADIUS,
-            )
+            item.setPos(scene_pos)
         handle = self._handles[index]
-        handle.setPos(scene_pos.x() - _HANDLE_RADIUS, scene_pos.y() - _HANDLE_RADIUS)
+        handle.setPos(scene_pos)
 
     def _edit_polygon(self):
         item = self._zone_items.get(self._edit_zone)
@@ -536,7 +606,7 @@ class PhotoViewer(QGraphicsView):
             return None
         if isinstance(item, QGraphicsPolygonItem):
             return [QPointF(p) for p in item.polygon()]
-        return [item.rect().center()]
+        return [QPointF(item.pos())]
 
     # ---------- measurement localization points ----------
 
@@ -559,9 +629,11 @@ class PhotoViewer(QGraphicsView):
                 continue
             x, y = float(point["x"]), float(point["y"])
             marker = QGraphicsEllipseItem(
-                x - _MEASURE_RADIUS, y - _MEASURE_RADIUS,
+                -_MEASURE_RADIUS, -_MEASURE_RADIUS,
                 2 * _MEASURE_RADIUS, 2 * _MEASURE_RADIUS,
             )
+            marker.setPos(x, y)
+            marker.setFlag(_IGNORE_TRANSFORMS)
             marker.setBrush(QColor(40, 180, 80, 200))
             marker.setPen(QPen(QColor(20, 120, 50), 0))
             marker.setZValue(15)
@@ -569,7 +641,13 @@ class PhotoViewer(QGraphicsView):
             scene.addItem(marker)
             self._point_items[point["id"]] = marker
             label = QGraphicsSimpleTextItem(point.get("name") or point["id"])
-            label.setPos(x + _MEASURE_RADIUS + 1, y - _MEASURE_RADIUS - 1)
+            label.setPos(x, y)
+            label.setFlag(_IGNORE_TRANSFORMS)
+            # the offset lives in the item's own transform: a DEVICE offset
+            # (the text stays next to the marker at any zoom)
+            label.setTransform(QTransform.fromTranslate(
+                _MEASURE_RADIUS + 3, -2 * _MEASURE_RADIUS - 3
+            ))
             label.setBrush(QColor(20, 120, 50))
             label.setZValue(16)
             scene.addItem(label)
@@ -612,13 +690,20 @@ class PhotoViewer(QGraphicsView):
     def is_zone_visible(self, zone_id: str) -> bool:
         return self._visible.get(zone_id, True)
 
+    def _screen_tolerance(self, device_px: float) -> float:
+        """How many IMAGE pixels correspond to ``device_px`` SCREEN pixels
+        at the current zoom (click tolerance independent of the view)."""
+        scale = abs(self.transform().m11())
+        return device_px / scale if scale > 0 else device_px
+
     def _measurement_point_at(self, scene_pos: QPointF) -> str | None:
+        tolerance = self._screen_tolerance(_MEASURE_RADIUS * 1.5)
         for measurement_id, item in self._point_items.items():
             if measurement_id.endswith("#label") or not item.isVisible():
                 continue
-            center = item.mapRectToScene(item.boundingRect()).center()
-            if (abs(scene_pos.x() - center.x()) <= _MEASURE_RADIUS * 1.5
-                    and abs(scene_pos.y() - center.y()) <= _MEASURE_RADIUS * 1.5):
+            center = QPointF(item.pos())
+            if (abs(scene_pos.x() - center.x()) <= tolerance
+                    and abs(scene_pos.y() - center.y()) <= tolerance):
                 return measurement_id
         return None
 
@@ -630,4 +715,16 @@ class PhotoViewer(QGraphicsView):
             for zone_id, zone_item in self._zone_items.items():
                 if zone_item is item:
                     return zone_id
+        # Point zones ignore the view transform: the item query can miss
+        # them, so test the distance explicitly.
+        tolerance = self._screen_tolerance(_POINT_RADIUS * 1.5)
+        for zone_id, zone_item in self._zone_items.items():
+            if not isinstance(zone_item, QGraphicsEllipseItem):
+                continue
+            if not zone_item.isVisible():
+                continue
+            center = QPointF(zone_item.pos())
+            if (abs(scene_pos.x() - center.x()) <= tolerance
+                    and abs(scene_pos.y() - center.y()) <= tolerance):
+                return zone_id
         return None

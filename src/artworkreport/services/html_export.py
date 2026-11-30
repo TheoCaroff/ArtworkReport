@@ -926,10 +926,22 @@ _BOOTSTRAP_JS = """
         var svg = document.createElementNS(NS, "svg");
         svg.setAttribute("class", "ar-zone-overlay");
         wrap.querySelector(".ar-photo-box").appendChild(svg);
+        var measurements = (data.panel && data.panel.measurements) || [];
         function draw() {
+            while (svg.firstChild) svg.removeChild(svg.firstChild);
             svg.setAttribute("viewBox",
                 "0 0 " + img.naturalWidth + " " + img.naturalHeight);
+            var photoId = wrap.getAttribute("data-photo-id");
+            // The circle radii below are SCREEN pixels, converted to image
+            // pixels via the displayed scale: they keep the same apparent
+            // size whatever the resolution of the photo.
+            var scale = img.naturalWidth
+                ? img.naturalWidth / (img.clientWidth || img.naturalWidth)
+                : 1;
             zones.forEach(function (zone) {
+                // A zone belongs to ONE photo (its own resolution): never
+                // draw it on the other photos of the object.
+                if (zone.photo_id && photoId && zone.photo_id !== photoId) return;
                 var xs = zone.coordinates && zone.coordinates.x || [];
                 var ys = zone.coordinates && zone.coordinates.y || [];
                 if (zone.shape === "polygon" && xs.length >= 3) {
@@ -953,7 +965,7 @@ _BOOTSTRAP_JS = """
                     var dot = document.createElementNS(NS, "circle");
                     dot.setAttribute("cx", xs[0]);
                     dot.setAttribute("cy", ys[0]);
-                    dot.setAttribute("r", "10");
+                    dot.setAttribute("r", (10 * scale).toFixed(2));
                     dot.setAttribute("fill", "rgba(80,160,255,0.25)");
                     dot.setAttribute("stroke", ZONE_COLOR);
                     dot.setAttribute("stroke-width", "2");
@@ -966,9 +978,50 @@ _BOOTSTRAP_JS = """
                     svg.appendChild(dot);
                 }
             });
+            // Localization points of the measurements (green, clickable).
+            measurements.forEach(function (m) {
+                if (!m.point || m.point.x == null || m.point.y == null) return;
+                var zone = null;
+                for (var i = 0; i < zones.length; i++) {
+                    if (zones[i].id === m.zone_id) { zone = zones[i]; break; }
+                }
+                if (zone && zone.photo_id && photoId
+                        && zone.photo_id !== photoId) return;
+                var mark = document.createElementNS(NS, "circle");
+                mark.setAttribute("cx", m.point.x);
+                mark.setAttribute("cy", m.point.y);
+                mark.setAttribute("r", (6 * scale).toFixed(2));
+                mark.setAttribute("fill", "rgba(40,180,80,0.85)");
+                mark.setAttribute("stroke", "#14522b");
+                mark.setAttribute("stroke-width", "1.5");
+                mark.setAttribute("vector-effect", "non-scaling-stroke");
+                mark.setAttribute("data-measurement", m.id);
+                mark.addEventListener("click", function (ev) {
+                    ev.stopPropagation();
+                    measureClick(m, ev);
+                });
+                svg.appendChild(mark);
+            });
         }
         if (img.complete) draw();
         else img.addEventListener("load", draw);
+        window.addEventListener("resize", draw);
+
+        function measureClick(m, ev) {
+            var tip = document.getElementById("ar-zone-tip");
+            if (tip) {
+                tip.innerHTML = "<strong>"
+                    + (m.name || m.filename || "") + "</strong>";
+                tip.style.display = "block";
+                tip.style.left = (ev.pageX + 12) + "px";
+                tip.style.top = (ev.pageY + 12) + "px";
+            }
+            document.querySelectorAll(".ar-measure-row")
+                .forEach(function (row) {
+                    row.classList.toggle("ar-row-hl",
+                        row.dataset.measurementId === m.id);
+                });
+        }
 
         function zoneClick(zone, ev) {
             var tip = document.getElementById("ar-zone-tip");
@@ -1213,7 +1266,8 @@ def _measurement_row(measurement, attachments: dict) -> str:
                 f'download="{entry["filename"]}">Télécharger</a>')
     return (
         '<tr class="ar-measure-row" data-zone-id="'
-        + html.escape(measurement.zone_id or "") + '">'
+        + html.escape(measurement.zone_id or "")
+        + f'" data-measurement-id="{entry["id"]}">'
         f'<td>{html.escape(entry["label"])}</td>'
         f'<td>{html.escape(entry["type"])}</td>'
         f'<td>{html.escape(entry["notes"] or "")}</td>'
