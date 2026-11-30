@@ -353,7 +353,10 @@ exemple, une image capturée par l'appareil accompagne chaque mesure.
   données ; « Retirer » détache l'image de la base sans jamais supprimer le
   fichier du disque.
 - **Visionneuse** : double-clic ou « Voir… » ouvre une fenêtre indépendante
-  zoom/pan (molette = zoom, glisser = déplacer) avec navigation entre les
+  zoom/pan (molette = zoom centré sur le curseur, boutons « + » / « − »,
+  raccourcis Ctrl++ / Ctrl+- / Ctrl+0, glisser = déplacer) ; le zoom manuel
+  survit au redimensionnement de la fenêtre et « Ajuster la vue » remet
+  l'image à sa taille ajustée, avec navigation entre les
   images (◀ Précédente / Suivante ▶), rotation de l'affichage par pas de 90°
   (« Rotation gauche/droite » — l'image suit la taille de la fenêtre, jamais
   le fichier modifié), libellé, notes et état du fichier, et

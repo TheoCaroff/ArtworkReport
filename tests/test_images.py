@@ -344,6 +344,59 @@ def test_image_viewer_rotation_and_auto_fit(app, tmp_path):
     window.close()
 
 
+def test_image_viewer_zoom_persists_and_controls(app, tmp_path):
+    """Wheel/buttons zoom in the attached-image viewer survives a window
+    resize (auto_fit only refits until the user zoomed manually); Ctrl+0
+    (and the « Ajuster la vue » button) restore the fitted view."""
+    from PySide6.QtGui import QImage, QKeySequence
+    from PySide6.QtWidgets import QPushButton
+
+    from artworkreport.gui.image_viewer import ImageViewerWindow
+
+    image = QImage(200, 150, QImage.Format_RGB32)
+    image.fill(0)
+    image_path = tmp_path / "meb.png"
+    image.save(str(image_path))
+    window = ImageViewerWindow(
+        "Test", [{"id": "i-000000000001", "path": str(image_path),
+                  "label": "MEB", "notes": "", "filename": "meb.png",
+                  "state": "resolved"}]
+    )
+    viewer = window._viewer
+    viewer.fit_in_view()
+    fitted = viewer.transform().m11()
+
+    viewer.zoom_by(2.0)
+    zoomed = viewer.transform().m11()
+    assert zoomed > fitted
+    # a window resize keeps the manual zoom
+    window.resize(window.width() + 60, window.height() + 40)
+    assert abs(viewer.transform().m11() - zoomed) < 1e-12
+
+    # the +/- buttons zoom, "Ajuster la vue" refits
+    buttons = window.findChildren(QPushButton)
+    plus = next(b for b in buttons if b.text() == "+")
+    minus = next(b for b in buttons if b.text() == "\u2212")
+    fit_button = next(b for b in buttons if b.text() == "Ajuster la vue")
+    plus.click()
+    assert viewer.transform().m11() > zoomed
+    minus.click()
+    assert abs(viewer.transform().m11() - zoomed) < 1e-9
+    fit_button.click()
+    assert abs(viewer.transform().m11() - fitted) < 1e-9
+    assert viewer._user_zoomed is False
+
+    # keyboard shortcuts are registered (Ctrl++ / Ctrl+- / Ctrl+0)
+    shortcuts = {
+        sc.toString()
+        for a in window.actions() for sc in a.shortcuts()
+    }
+    assert QKeySequence(QKeySequence.ZoomIn).toString() in shortcuts
+    assert QKeySequence(QKeySequence.ZoomOut).toString() in shortcuts
+    assert "Ctrl+0" in shortcuts
+    window.close()
+
+
 def test_zone_panel_block_wiring(app, project):
     from artworkreport.gui.zone_panel import ZonePanel
 

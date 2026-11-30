@@ -56,6 +56,7 @@ class PhotoViewer(QGraphicsView):
         self._point_visible: dict[str, bool] = {}
         self._highlighted_point: str | None = None
         self._placing_measurement: str | None = None
+        self._user_zoomed = False
         self._points_visible = True
         self._drag_moved = False
         self._press_scene_pos: QPointF | None = None
@@ -91,10 +92,13 @@ class PhotoViewer(QGraphicsView):
         scene = self.scene()
         if scene is not None and not scene.itemsBoundingRect().isEmpty():
             self.fitInView(scene.itemsBoundingRect(), Qt.KeepAspectRatio)
+        self._user_zoomed = False
 
     def zoom_by(self, factor: float) -> None:
         self.scale(factor, factor)
         self._zoom *= factor
+        if factor != 1.0:
+            self._user_zoomed = True
 
     def rotate_90(self, clockwise: bool = True) -> None:
         """Rotate the display by 90° (view transform only — non destructive:
@@ -104,7 +108,13 @@ class PhotoViewer(QGraphicsView):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if getattr(self, "auto_fit", False) and self._pixmap_item is not None:
+        # auto_fit (standalone viewers): follow the window size UNTIL the
+        # user zoomed manually — a manual zoom must survive a window resize.
+        if (
+            getattr(self, "auto_fit", False)
+            and not self._user_zoomed
+            and self._pixmap_item is not None
+        ):
             self.fit_in_view()
 
     def wheelEvent(self, event) -> None:
