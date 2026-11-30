@@ -143,23 +143,20 @@ def test_status_group_titles_are_translated(tmp_path, monkeypatch):
     assert "Mesures traitées" in doc_fr
 
 
-def test_export_draws_measurement_points_and_filters_by_photo(tmp_path):
-    """The HTML report draws the measurement localization points (clickable,
-    highlighting their measurement row) and never draws a zone on a photo
-    other than its own (each photo has its own resolution)."""
+def test_export_draws_zones_only_and_filters_by_photo(tmp_path):
+    """The HTML report draws the ZONES only (never the measurement
+    localization points) and never draws a zone on a photo other than
+    its own (each photo has its own resolution)."""
     panel = _make_panel(tmp_path)
     zone = panel.zones[0]
     zone.photo_id = panel.photos[0].id
     panel.measurements[0].point = {"x": 42.0, "y": 17.0}
     document = build_export_document(panel, tmp_path)
 
-    # measurement rows carry their id (used by the point click highlight)
-    assert 'data-measurement-id="m-' in document
-    # the bootstrap draws the points and reacts to their click
-    assert "data-measurement" in document
-    assert "measureClick" in document
+    # the measurement localization point is NOT drawn
+    assert "data-measurement" not in document
+    assert "measureClick" not in document
     # zones are filtered per photo; circle radii follow the displayed scale
     assert "zone.photo_id !== photoId" in document
     assert "10 * scale" in document
-    assert "6 * scale" in document
     assert 'window.addEventListener("resize", draw)' in document

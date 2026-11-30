@@ -157,11 +157,10 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   `_screen_tolerance(px)` (px écran → px image). Les zones rectangulaires
   sont tracées à la souris (presser-glisser-relâcher, mode "rectangle" du
   viewer) puis émises comme zone polygonale à 4 sommets — aucun format ni
-  export spécifique. L'export HTML dessine les points de mesure (cercles
-  cliquables, `data-measurement-id` sur les lignes du tableau), filtre les
-  zones par photo (`data-photo-id`) et calcule les rayons en pixels écran
-  (`10 * scale`, `6 * scale` où scale = naturalWidth / clientWidth,
-  redraw au resize).
+  export spécifique. L'export HTML ne dessine QUE les zones (jamais les
+  points de mesure), les filtre par photo (`data-photo-id`) et calcule
+  les rayons en pixels écran (`10 * scale` où
+  scale = naturalWidth / clientWidth, redraw au resize).
 - **Moteur JS partagé** : toutes les transformations d'affichage (unités,
   normalisation, double échelle, arc-en-ciel 350–850 nm) sont en JavaScript
   dans `artworkreport_spectra.js` — jamais en Python — pour que l'export HTML

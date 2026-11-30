@@ -138,11 +138,9 @@ navigateur, sans installation, sans serveur ni connexion Internet
 - la **visualisation** : photo du panneau à gauche, spectres à droite
   (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
   d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
-  les zones cliquables sont dessinées sur leur seule photo et les
-  **points de mesure apparaissent** (disques verts cliquables : cliquer un
-  point surligne sa mesure dans le tableau) ; cercles et traits gardent
-  une taille apparente constante quelle que soit la résolution de la
-  photo ;
+  les **zones cliquables** sont dessinées sur leur seule photo, cercles
+  et traits gardant une taille apparente constante quelle que soit la
+  résolution de la photo (les points de mesure n'y figurent pas) ;
 - l'**arbre des zones** : cocher ou décocher filtre les courbes affichées ;
   cliquer une zone sur la photo la met en évidence ;
 - les **mesures** regroupées par statut (traitées avant brutes), chaque
