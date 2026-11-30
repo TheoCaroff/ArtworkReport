@@ -224,3 +224,111 @@ def test_free_type_key_from_label():
     assert instrument_types.type_key_for_label("Raman brut") == "raman_raw"
     assert instrument_types.type_key_for_label("Épaisseur") == "epaisseur"
     assert instrument_types.label_for_key("epaisseur") == "epaisseur"
+
+
+def test_import_blocks_from_builtin_profiles():
+    from artworkreport.profile_service import import_blocks, load_builtin_profiles
+
+    blocks = import_blocks(load_builtin_profiles())
+    assert [(b.key, b.label, b.analysis) for b in blocks] == [
+        ("oas_processed_joint", "OAS traité (_joint)", "oas"),
+        ("oas_raw", "OAS brut", "oas"),
+        ("raman_processed_glass", "Raman traité verre", "raman"),
+        ("raman_processed_alteration", "Raman traité altération", "raman"),
+        ("raman_raw", "Raman brut", "raman"),
+        ("xrf_raw_20kev", "XRF brut 20 keV", "xrf"),
+        ("xrf_raw_50kev", "XRF brut 50 keV", "xrf"),
+        ("xrf_processed_20kev", "XRF traité 20 keV", "xrf"),
+        ("xrf_processed_50kev", "XRF traité 50 keV", "xrf"),
+    ]
+
+
+def test_user_profile_declares_its_import_block(tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n'
+        "    analysis: raman\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    blocks = import_blocks(factory.profiles)
+    assert sum(b.key == "oas_raw" for b in blocks) == 1
+    ir = next(b for b in blocks if b.key == "ir_raw")
+    assert (ir.label, ir.analysis) == ("Infrarouge brut", "raman")
+    from artworkreport.plots.payload import analysis_types
+
+    assert "ir_raw" in analysis_types(factory)["raman"]
+
+
+def test_user_profile_without_import_section_gets_own_block(tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    (tmp_path / "custom.profile.yaml").write_text(
+        "profile:\n"
+        "  id: custom_thing\n"
+        "  version: \"1.0\"\n"
+        "  status: processed\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    block = next(b for b in import_blocks(factory.profiles) if b.key == "custom_thing")
+    assert (block.label, block.analysis) == ("custom_thing", "")
+
+
+def test_import_blocks_rejects_malformed_section():
+    import pytest
+
+    from artworkreport.errors import ProfileError
+    from artworkreport.profile_service import Profile, import_blocks
+
+    with pytest.raises(ProfileError):
+        import_blocks({"bad@1.0": Profile("bad", "1.0", {"id": "bad", "import": "x"})})
+    with pytest.raises(ProfileError):
+        import_blocks({
+            "bad@1.0": Profile(
+                "bad", "1.0", {"id": "bad", "import": {"blocks": [{"label": "x"}]}}
+            )
+        })
+
+
+def test_import_by_types_labels_from_profiles(zones_panel, tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    data_dir = tmp_path / "ir"
+    data_dir.mkdir()
+    rows = "\n".join(f"{100.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    (data_dir / "CDV_Bleu_A_ir.txt").write_text(
+        "Data from test\n" + rows + "\n", encoding="utf-8", newline=""
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n',
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {"ir_raw": str(data_dir)}
+    )
+    assert report["ir_raw"]["label"] == "Infrarouge brut"
+    assert report["ir_raw"]["imported"] == ["CDV_Bleu_A_ir.txt"]
+    assert panel.measurements[0].type == "ir_raw"
+    assert panel.measurements[0].status == "raw"
+    assert any(b.key == "ir_raw" for b in import_blocks(factory.profiles))

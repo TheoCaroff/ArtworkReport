@@ -237,12 +237,15 @@ Raman) et l'export HTML autonome afficheront exactement les mêmes courbes
 
 ## Types de données instrumentales
 
-Les blocs proposés : Raman brut, Raman traité verre, Raman traité
-altération, OAS brut (une seule ligne, couvrant TVIS et TNIR),
-OAS traité (_joint), XRF brut 20/50 keV, XRF traité 20/50 keV ;
-la composition chimique est prévue mais
-non encore prise en charge. Des champs libres (noms de types à la carte)
-sont ajoutables à la demande.
+Les blocs proposés sont **déclarés par les profils de lecture** : chaque
+profil YAML porte une section facultative `import:` (clé, libellé et
+famille d'analyse `xrf`/`oas`/`raman`) ; les profils partageant une même
+clé partagent une ligne, et un profil sans section crée la sienne (clé =
+`id`). Les profils embarqués couvrent Raman brut, Raman traité verre,
+Raman traité altération, OAS brut (une seule ligne, couvrant TVIS et
+TNIR), OAS traité (_joint), XRF brut 20/50 keV et XRF traité 20/50 keV.
+Des champs libres (noms de types à la carte) restent ajoutables à la
+demande.
 
 Dans l'interface (Outils → « Importer les données par type… ») chaque bloc
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
@@ -253,7 +256,8 @@ fichier déjà présent (SHA-256). Le compte-rendu reste court : seuls les
 types dont un dossier a été rempli apparaissent, avec le nombre de mesures
 importées ; seuls les noms ambigus et les formats non reconnus sont listés
 (un fichier reconnu dont le nom ne correspond à aucune zone est simplement
-ignoré).
+ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
+`analysis` (XRF, OAS, Raman) ; un bloc sans famille n'a pas de courbe.
 
 ## Zones : retouche et visibilité
 
@@ -405,7 +409,13 @@ Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
 `ReaderFactory(user_profile_dirs=[...])` : reconnaissance par extension,
 première ligne, tokens de nom de fichier et sonde de colonnes ; encodage,
 séparateur, décimales, entêtes, métadonnées, grandeurs/unités et
-représentation déclarés sans toucher au code.
+représentation déclarés sans toucher au code. Chaque profil peut aussi
+déclarer, dans une section facultative `import:`, le bloc d'import auquel
+il se rattache (`key`, `label`, `analysis`) : les profils partageant une
+même clé partagent une ligne de l'import par type, et un profil sans
+section crée la sienne (clé = `id`). Les chemins restent saisis dans
+l'interface et stockés dans le panneau (`instrument_roots`), jamais dans
+le YAML.
 
 ### Quand un profil change, les mesures suivent
 

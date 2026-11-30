@@ -24,3 +24,7 @@ profile:
     y: {kind: intensity, unit: counts}
   representation: spectrum
   status: raw
+  import:
+    key: raman_raw
+    label: "Raman brut"
+    analysis: raman

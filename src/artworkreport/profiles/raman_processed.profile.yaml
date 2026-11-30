@@ -21,3 +21,11 @@ profile:
     y: {kind: intensity, unit: u.a}
   representation: spectrum
   status: processed
+  import:
+    blocks:
+      - key: raman_processed_glass
+        label: "Raman traité verre"
+        analysis: raman
+      - key: raman_processed_alteration
+        label: "Raman traité altération"
+        analysis: raman

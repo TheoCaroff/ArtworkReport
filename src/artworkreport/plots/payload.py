@@ -18,16 +18,19 @@ from __future__ import annotations
 import re
 
 from artworkreport.model.panel import Measurement, Panel
+from artworkreport.profile_service import import_blocks
 from artworkreport.services import spectrum_data
 
 PAYLOAD_FORMAT = "artworkreport-spectra"
 PAYLOAD_VERSION = 1
 
-# Analysis window -> measurement.type keys that belong to it.
+# Default analysis window -> measurement.type keys that belong to it.
 # The keys cover both the legacy generic names ("xrf", "raman",
 # "optical_*") and the catalogue keys actually stored by the automatic
 # import ("raman_raw", "oas_raw_tvis", "xrf_processed_20kev", ...).
-ANALYSIS_TYPES: dict[str, set[str]] = {
+# The live table is `analysis_types()`: these defaults extended with the
+# blocks declared by the profiles currently loaded (``import.analysis``).
+DEFAULT_ANALYSIS_TYPES: dict[str, set[str]] = {
     "xrf": {
         "xrf",
         "xrf_raw_20kev", "xrf_raw_50kev",
@@ -47,6 +50,20 @@ ANALYSIS_TYPES: dict[str, set[str]] = {
 DEFAULT_EXCITATION_NM = 532.0
 
 
+def analysis_types(factory=None) -> dict[str, set[str]]:
+    """Live analysis table: defaults plus the blocks declared by the
+    profiles currently loaded (built-ins and user profiles alike)."""
+    table = {family: set(keys) for family, keys in DEFAULT_ANALYSIS_TYPES.items()}
+    profiles = factory.profiles if factory is not None else None
+    if profiles is None:
+        from artworkreport.profile_service import load_builtin_profiles
+        profiles = load_builtin_profiles()
+    for block in import_blocks(profiles):
+        if block.analysis in table:
+            table[block.analysis].add(block.key)
+    return table
+
+
 def build_analysis_payload(
     panel: Panel,
     measurements,
@@ -63,7 +80,8 @@ def build_analysis_payload(
     given. The result is JSON-serializable and handed verbatim to
     ``ArtworkReportSpectra.render`` on the JavaScript side.
     """
-    wanted = ANALYSIS_TYPES.get(analysis_type)
+    table = analysis_types(factory)
+    wanted = table.get(analysis_type)
     if wanted is None:
         raise ValueError(f"Unknown analysis type {analysis_type!r}")
 
@@ -80,6 +98,7 @@ def build_analysis_payload(
                 zone_names.get(measurement.zone_id, ""),
                 factory,
                 excitation_nm,
+                analysis_type,
             )
         )
     payload = {
@@ -100,6 +119,7 @@ def _series_entry(
     zone_name: str,
     factory,
     excitation_nm: float,
+    analysis_type: str,
 ) -> dict:
     # Raman: the laser excitation is editable per measurement (default 532 nm)
     series_excitation = getattr(measurement, "excitation_nm", None) or excitation_nm
@@ -122,7 +142,7 @@ def _series_entry(
             "ok": False,
             "error": result.get("error", ""),
             "warnings": [],
-            "options": _capabilities(measurement, result),
+            "options": _capabilities(measurement, result, analysis_type),
         }
 
     entry = {
@@ -131,7 +151,7 @@ def _series_entry(
         "x": _series(result["x"]),
         "y": _series(result["y"]),
         "warnings": list(result.get("warnings") or []),
-        "options": _capabilities(measurement, result),
+        "options": _capabilities(measurement, result, analysis_type),
     }
     if entry["options"]["channels"]:
         entry["options"]["channels"]["points"] = entry["options"]["channels"].get("points") or []
@@ -153,14 +173,15 @@ def _label(measurement: Measurement) -> str:
     return measurement.source_file.filename
 
 
-def _capabilities(measurement: Measurement, result: dict) -> dict:
+def _capabilities(measurement: Measurement, result: dict, analysis_type: str) -> dict:
     """Which display options JavaScript may offer for this series.
 
     ``axes`` are the proposed x-axis modes, first item = default.
     ``y_modes`` are the proposed ordinate modes, first item = default.
     ``channels`` describes the XRF keV<->canal mapping when it can be
     reconstructed; the JS engine turns the calibration points into the
-    channel axis.
+    channel axis. The analysis family is the one that selected the
+    measurement, so profile-declared types behave like built-ins.
     """
     if not result.get("ok"):
         return {"axes": [], "y_modes": [], "channels": None, "channel_axis": False}
@@ -178,7 +199,7 @@ def _capabilities(measurement: Measurement, result: dict) -> dict:
     channel_axis = False
 
     wavelength_like = "wavelength" in x_kind or x_unit == "nm"
-    if measurement.type in ANALYSIS_TYPES["oas"]:
+    if analysis_type == "oas":
         if wavelength_like:
             axes = ["nm", "cm^-1", "eV"]
         else:
@@ -191,7 +212,7 @@ def _capabilities(measurement: Measurement, result: dict) -> dict:
         else:
             # y not convertible (e.g. raw counts): native ordinate only
             y_modes = [y_unit or native]
-    elif measurement.type in ANALYSIS_TYPES["raman"]:
+    elif analysis_type == "raman":
         if "raman" in x_kind or x_unit.startswith("cm"):
             axes = ["cm^-1", "nm"]
         elif x_unit == "nm":

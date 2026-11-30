@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pathlib
 
 import pytest
 
@@ -457,18 +458,84 @@ def test_import_types_dialog_single_oas_raw_row(app, sample_project):
     oas_rows = [row for row in dialog.rows if row.key.startswith("oas_raw")]
     assert len(oas_rows) == 1
     row = oas_rows[0]
-    assert len(row.keys) == 2
-    assert all(k.startswith("oas_raw") for k in row.keys)
+    assert row.keys == ["oas_raw"]
 
     shared = str(panel_dir / "donnees_oas")
     row.add_directory(shared)
     collected = dialog.collect()
-    assert collected[row.keys[0]] == [shared]
-    assert collected[row.keys[1]] == [shared]
+    assert collected["oas_raw"] == [shared]
 
     row.clear_directories()
-    assert dialog.collect()[row.keys[0]] is None
-    assert dialog.collect()[row.keys[1]] is None
+    assert dialog.collect()["oas_raw"] is None
+
+
+def test_import_types_dialog_merges_legacy_oas_keys(app, sample_project, tmp_path):
+    from artworkreport.gui.import_types import ImportTypesDialog
+
+    panel_dir, photo = sample_project
+    panel = panel_service.create_panel("Legacy")
+    legacy_dir = tmp_path / "oas_legacy"
+    legacy_dir.mkdir()
+    chimie_dir = tmp_path / "chimie"
+    chimie_dir.mkdir()
+    panel_service.register_instrument_root(panel, "oas_raw_tvis", legacy_dir, panel_dir)
+    panel_service.register_instrument_root(panel, "oas_raw_tnir", legacy_dir, panel_dir)
+    panel_service.register_instrument_root(
+        panel, "chemical_composition", chimie_dir, panel_dir
+    )
+
+    dialog = ImportTypesDialog(panel, panel_dir)
+    oas_rows = [row for row in dialog.rows if row.key.startswith("oas_raw")]
+    assert len(oas_rows) == 1
+    row = oas_rows[0]
+    assert row.keys == ["oas_raw", "oas_raw_tnir", "oas_raw_tvis"]
+    assert [
+        pathlib.Path(p).resolve() for p in row.directories()
+    ] == [legacy_dir.resolve()]
+
+    updated = str(tmp_path / "oas_nouveau")
+    row.add_directory(updated)
+    collected = dialog.collect()
+    assert [
+        pathlib.Path(p).resolve() for p in collected["oas_raw"]
+    ] == [legacy_dir.resolve(), (tmp_path / "oas_nouveau").resolve()]
+    assert collected["oas_raw_tvis"] == collected["oas_raw"]
+    assert collected["oas_raw_tnir"] == collected["oas_raw"]
+
+    composition = next(r for r in dialog.rows if r.key == "chemical_composition")
+    assert composition.label == "Composition chimique"
+
+
+def test_import_types_dialog_rows_come_from_profiles(app, sample_project, tmp_path):
+    from artworkreport.gui.import_types import ImportTypesDialog
+    from artworkreport.readers.reader_factory import ReaderFactory
+
+    panel_dir, photo = sample_project
+    panel = panel_service.create_panel("Profils")
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n'
+        "    analysis: raman\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+
+    dialog = ImportTypesDialog(panel, panel_dir, factory)
+    ir_rows = [row for row in dialog.rows if row.key == "ir_raw"]
+    assert len(ir_rows) == 1
+    assert ir_rows[0].label == "Infrarouge brut"
+    assert ir_rows[0].keys == ["ir_raw"]
+    assert any(row.key == "oas_raw" for row in dialog.rows)
+
+    no_factory_dialog = ImportTypesDialog(panel, panel_dir)
+    assert any(row.key == "ir_raw" for row in no_factory_dialog.rows) is False
 
 
 def test_delete_measurement_from_zone_panel(app, sample_project):

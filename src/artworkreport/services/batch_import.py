@@ -270,7 +270,13 @@ def import_by_types(
                     "needs_manual": [{"file", "reason"}], "unrecognized": [...],
                     "dir": [str, ...]|None, "skipped": bool}}
     """
+    from artworkreport.profile_service import import_blocks
     from artworkreport.services import file_integrity, instrument_types
+
+    profile_labels = {
+        block.key: block.label
+        for block in import_blocks(getattr(factory, "profiles", {}) or {})
+    }
 
     def _as_dir_list(value) -> list[pathlib.Path]:
         if value is None:
@@ -294,7 +300,7 @@ def import_by_types(
     for key in sorted(type_dirs):
         roots = _as_dir_list(type_dirs[key])
         entry: dict = {
-            "label": instrument_types.label_for_key(key),
+            "label": profile_labels.get(key) or instrument_types.label_for_key(key),
             "dir": [str(root) for root in roots] or None,
             "skipped": not roots,
             "imported": [],

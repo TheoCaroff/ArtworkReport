@@ -22,3 +22,7 @@ profile:
     y: {kind: transmittance, unit: "%T"}
   representation: spectrum
   status: raw
+  import:
+    key: oas_raw
+    label: "OAS brut"
+    analysis: oas

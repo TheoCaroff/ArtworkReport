@@ -21,3 +21,7 @@ profile:
     y: {kind: transmittance, unit: "%T"}
   representation: spectrum
   status: processed
+  import:
+    key: oas_processed_joint
+    label: "OAS traité (_joint)"
+    analysis: oas

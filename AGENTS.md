@@ -65,7 +65,8 @@ src/artworkreport/
 │   │                           dans un dossier de données choisi, profils
 │   │                           embarqués matérialisés, .panel.json reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
-├── profile_service.py          chargement/classification des profils YAML
+├── profile_service.py          chargement/classification des profils YAML,
+│                               blocs d'import déclarés par leur section `import:`
 ├── readers/
 │   ├── generic.py              lecteur générique piloté par profil
 │   ├── reader_factory.py       facade lecture (builtin + profils utilisateur)
@@ -198,7 +199,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   `QWebEngineView`/`QWebEnginePage` directement (les vues sont créées
   paresseusement et les tests les simulent par `object()`/stubs).
 - **Profil de lecture** : la lecture est pilotée par YAML ; les lecteurs
-  complexes (MCA) peuvent rester codés en main.
+  complexes (MCA) peuvent rester codés en main. Chaque profil peut déclarer
+  une section `import:` (`key`, `label`, `analysis`) : `import_blocks()`
+  (profile_service) construit les lignes du dialogue d'import par type, et
+  `analysis_types()` (plots/payload) étend dynamiquement la table
+  `DEFAULT_ANALYSIS_TYPES` qui route les types vers les fenêtres d'analyse
+  XRF/OAS/Raman — ne jamais réintroduire une table statique dans les
+  appelants (`main_window`, `html_export`).
 
 ## Tests
 

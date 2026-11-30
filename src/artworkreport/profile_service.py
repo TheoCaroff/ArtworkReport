@@ -33,6 +33,66 @@ class Profile:
         return dict(self.raw)
 
 
+@dataclasses.dataclass(frozen=True)
+class ImportBlock:
+    """One block of the per-type import dialog, declared by the
+    ``import:`` section of one or more reading profiles."""
+
+    key: str
+    label: str
+    analysis: str = ""   # xrf | oas | raman; empty = no analysis window
+
+
+def _import_entries(profile: Profile, raw: Any) -> list[dict]:
+    if not isinstance(raw, dict):
+        raise ProfileError(
+            f"Profile {profile.key}: 'import' must be a mapping"
+        )
+    entries = raw.get("blocks")
+    if entries is None:
+        key = str(raw.get("key", profile.id))
+        return [{"key": key, "label": raw.get("label", key),
+                 "analysis": raw.get("analysis", "")}]
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and entry.get("key") for entry in entries
+    ):
+        raise ProfileError(
+            f"Profile {profile.key}: 'import.blocks' must be a list of "
+            "{key, label} mappings"
+        )
+    return entries
+
+
+def import_blocks(profiles: dict[str, Profile]) -> list[ImportBlock]:
+    """Import blocks declared by the ``import:`` section of the profiles.
+
+    Profiles sharing the same block key share one dialog row; a profile
+    without an ``import:`` section contributes its own block, keyed by its
+    id. The first occurrence of a key wins for label and analysis; the
+    order follows the profiles dict (built-ins first, then user profiles).
+    """
+    blocks: list[ImportBlock] = []
+    seen: dict[str, ImportBlock] = {}
+    for profile in profiles.values():
+        raw = profile.raw.get("import")
+        if raw is None:
+            entries = [{"key": profile.id, "label": profile.id,
+                        "analysis": ""}]
+        else:
+            entries = _import_entries(profile, raw)
+        for entry in entries:
+            key = str(entry["key"])
+            block = ImportBlock(
+                key,
+                str(entry.get("label") or key),
+                str(entry.get("analysis") or ""),
+            )
+            if key not in seen:
+                seen[key] = block
+                blocks.append(block)
+    return blocks
+
+
 def _require(profile: dict, field: str, source: pathlib.Path) -> Any:
     if field not in profile:
         raise ProfileError(f"Profile {source}: missing field 'profile.{field}'")

@@ -21,3 +21,11 @@ profile:
     y: {kind: counts, unit: counts}
   representation: spectrum
   status: raw
+  import:
+    blocks:
+      - key: xrf_raw_20kev
+        label: "XRF brut 20 keV"
+        analysis: xrf
+      - key: xrf_raw_50kev
+        label: "XRF brut 50 keV"
+        analysis: xrf

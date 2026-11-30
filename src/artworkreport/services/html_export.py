@@ -20,7 +20,7 @@ import shutil
 
 from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
-from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
+from artworkreport.plots.payload import analysis_types, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
 from artworkreport.profile_service import (
     definition_to_yaml,
@@ -63,9 +63,9 @@ def build_export_document(
     data = {
         "panel": panel.to_dict(),
         "photos": _photos_data(panel, panel_dir, include_attachments),
-        "attachments": _attachments_data(panel, panel_dir, include_attachments),
+        "attachments": _attachments_data(panel, panel_dir, include_attachments, factory),
         "images": _images_data(panel, panel_dir, images_mode, output_dir),
-        "spectra": _spectra_payloads(panel, panel_dir),
+        "spectra": _spectra_payloads(panel, panel_dir, factory),
         "profiles": _embedded_profiles(panel, factory),
     }
     return _render_page(panel, manifest, data)
@@ -337,11 +337,14 @@ def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dic
     return result
 
 
-def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
+def _attachments_data(
+    panel: Panel, panel_dir, include_attachments: bool, factory=None,
+) -> list[dict]:
+    table = analysis_types(factory)
     result = []
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
-        family = _family_of(measurement.type) or _("Autres")
+        family = _family_of(measurement.type, table) or _("Autres")
         family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
             family, family
         )
@@ -370,17 +373,18 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
     return result
 
 
-def _spectra_payloads(panel: Panel, panel_dir) -> dict:
+def _spectra_payloads(panel: Panel, panel_dir, factory=None) -> dict:
     """One shared-engine payload per analysis family present."""
+    table = analysis_types(factory)
     payloads = {}
     for family in _ANALYSIS_SECTIONS:
         key = family[0]
         measurements = [
-            m for m in panel.measurements if _family_of(m.type) == key
+            m for m in panel.measurements if _family_of(m.type, table) == key
         ]
         if measurements:
             payloads[key] = build_analysis_payload(
-                panel, measurements, panel_dir, key
+                panel, measurements, panel_dir, key, factory
             )
     return payloads
 
@@ -405,8 +409,8 @@ _ANALYSIS_SECTIONS = (
 )
 
 
-def _family_of(measurement_type: str) -> str:
-    for family, keys in ANALYSIS_TYPES.items():
+def _family_of(measurement_type: str, table: dict) -> str:
+    for family, keys in table.items():
         if measurement_type in keys:
             return family
     return ""

@@ -45,10 +45,10 @@ from artworkreport.i18n import (
 )
 from artworkreport.persistence import panel_repository
 from artworkreport.plots.payload import (
-    ANALYSIS_TYPES,
     DEFAULT_EXCITATION_NM,
     PAYLOAD_FORMAT,
     PAYLOAD_VERSION,
+    analysis_types,
     build_analysis_payload,
 )
 from artworkreport.readers.reader_factory import ReaderFactory
@@ -1405,7 +1405,7 @@ class MainWindow(QMainWindow):
         self, context: PanelContext, analysis_key: str
     ) -> list:
         """Measurements of ONE object displayed by an analysis window."""
-        wanted = ANALYSIS_TYPES.get(analysis_key, set())
+        wanted = analysis_types(context.factory).get(analysis_key, set())
         result = []
         for measurement in context.panel.measurements:
             if measurement.type not in wanted:
@@ -1929,7 +1929,9 @@ class MainWindow(QMainWindow):
         if self.panel is None:
             QMessageBox.information(self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau.")))
             return
-        dialog = ImportTypesDialog(self.panel, self.panel_dir or ".", self)
+        dialog = ImportTypesDialog(
+            self.panel, self.panel_dir or ".", self.factory, self
+        )
         if not dialog.exec():
             return
         type_dirs = dialog.collect()
@@ -1965,7 +1967,7 @@ class MainWindow(QMainWindow):
                 # no directory filled for this type: not shown at all
                 continue
             line = _(_("• {label} : {n} mesure(s) importée(s)")).format(
-                label=entry['label'], n=len(entry['imported'])
+                label=_(entry['label']), n=len(entry['imported'])
             )
             if entry.get("images_imported"):
                 line += _(_(", {n} image(s) attachée(s)")).format(

@@ -31,3 +31,11 @@ profile:
     y: {kind: counts, unit: counts}
   representation: spectrum
   status: processed
+  import:
+    blocks:
+      - key: xrf_processed_20kev
+        label: "XRF traité 20 keV"
+        analysis: xrf
+      - key: xrf_processed_50kev
+        label: "XRF traité 50 keV"
+        analysis: xrf
