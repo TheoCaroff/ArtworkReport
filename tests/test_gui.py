@@ -1313,3 +1313,72 @@ def test_zone_resize_then_escape_keeps_committed_geometry(app, sample_project):
     item_a = window.viewer._zone_items[zone_a.id]
     assert [QPointF(p).x() for p in item_a.polygon()] == committed["x"]
     window.close()
+
+
+def test_vertex_delete_and_insert_survive_escape(app, sample_project):
+    """Bug: right-click vertex deletion (committed to the model) came
+    back on the screen when leaving the edit mode with Escape — the
+    Escape backup was not refreshed on the deletion/insertion commits."""
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Vdel")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone = panel_service.add_zone(
+        window.panel, "Vdel_Bleu_A", "Bleu",
+        coordinates={"x": [10, 50, 50, 10], "y": [10, 10, 40, 40]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+    viewer = window.viewer
+    assert viewer.enter_edit_mode(zone.id) is True
+    emitted = []
+    viewer.zone_resized.connect(lambda *args: emitted.append(args))
+
+    # right-click the handle of vertex 1 (50, 10): the vertex is deleted
+    handle_pos = viewer._handles[1].pos()
+    QTest.mouseClick(
+        viewer.viewport(), Qt.RightButton,
+        pos=viewer.mapFromScene(handle_pos),
+    )
+    assert len(viewer._edit_polygon()) == 3
+    assert len(emitted) == 1
+
+    # Escape leaves the edit mode: the deleted vertex must NOT come back
+    event = viewer
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    viewer.keyPressEvent(QKeyEvent(
+        QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier
+    ))
+    assert viewer.is_editing() is False
+    shown = viewer._zone_items[zone.id].polygon()
+    assert shown.count() == 3
+    coordinates = window.panel.zones[0].coordinates
+    assert coordinates["x"] == [10.0, 50.0, 10.0]
+    assert coordinates["y"] == [10.0, 40.0, 40.0]
+
+    # same for an inserted vertex: re-enter edit mode, right-click the
+    # (10,10)-(50,40) edge midpoint (the real path commits the insertion)
+    assert viewer.enter_edit_mode(zone.id) is True
+    QTest.mouseClick(
+        viewer.viewport(), Qt.RightButton,
+        pos=viewer.mapFromScene(QPointF(30, 25)),
+    )
+    assert len(viewer._edit_polygon()) == 4
+    assert len(emitted) == 2
+    viewer.keyPressEvent(QKeyEvent(
+        QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier
+    ))
+    assert viewer._zone_items[zone.id].polygon().count() == 4
+    final_x = window.panel.zones[0].coordinates["x"]
+    final_y = window.panel.zones[0].coordinates["y"]
+    assert [round(v, 1) for v in final_x] == [10.0, 30.0, 50.0, 10.0]
+    assert [round(v, 1) for v in final_y] == [10.0, 25.1, 40.0, 40.0]
+    window.close()

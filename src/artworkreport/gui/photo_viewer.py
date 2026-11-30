@@ -194,19 +194,11 @@ class PhotoViewer(QGraphicsView):
                 index = self._handle_at(scene_pos)
                 if index is not None:
                     self._delete_vertex(index)
-                    polygon = self._edit_polygon()
-                    if polygon is not None:
-                        self.zone_resized.emit(
-                            self._edit_zone, [QPointF(p) for p in polygon]
-                        )
+                    self._commit_edit_geometry()
                     event.accept()
                     return
                 if self._insert_vertex_on_edge(scene_pos):
-                    polygon = self._edit_polygon()
-                    if polygon is not None:
-                        self.zone_resized.emit(
-                            self._edit_zone, [QPointF(p) for p in polygon]
-                        )
+                    self._commit_edit_geometry()
                     event.accept()
                     return
         if self._mode and event.button() == Qt.LeftButton and self._pixmap_item:
@@ -248,16 +240,20 @@ class PhotoViewer(QGraphicsView):
         self._press_scene_pos = None
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         if moved:
-            polygon = self._edit_polygon()
-            if polygon is not None:
-                self.zone_resized.emit(
-                    self._edit_zone, [QPointF(p) for p in polygon]
-                )
-                # The geometry is now committed to the model (the main
-                # window wrote it): Escape must cancel back to THIS state,
-                # not to the pre-edit geometry (which would show the old
-                # contour until the next refresh).
-                self._edit_backup = [QPointF(p) for p in polygon]
+            self._commit_edit_geometry()
+
+    def _commit_edit_geometry(self) -> None:
+        """Commit the live geometry of the edited zone: emit it (the main
+        window writes it to the model) and make it the Escape-restore
+        state. EVERY commit path goes through here — drag, vertex
+        deletion, vertex insertion — so Escape can never bring back a
+        geometry that is no longer the model's."""
+        polygon = self._edit_polygon()
+        if polygon is None:
+            return
+        points = [QPointF(p) for p in polygon]
+        self.zone_resized.emit(self._edit_zone, points)
+        self._edit_backup = points
 
     def mouseReleaseEvent(self, event) -> None:
         if (self._mode == "rectangle" and self._rect_start is not None
