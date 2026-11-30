@@ -71,6 +71,38 @@ def remember_window_state(state: bytes) -> None:
     _write(data)
 
 
+def open_panels() -> list[str]:
+    """Paths of every panel open at the previous session (in opening
+    order); empty when the session predates the multi-object management."""
+    value = _read().get("open_panels")
+    if not isinstance(value, list):
+        return []
+    return [v for v in value if isinstance(v, str) and v]
+
+
+def remember_open_panels(paths) -> None:
+    """Remember every panel open at closing (in opening order)."""
+    data = _read()
+    data["open_panels"] = [str(path) for path in paths]
+    _write(data)
+
+
+def active_panel_path() -> str | None:
+    """Path of the ACTIVE panel at the previous session, when known."""
+    value = _read().get("active_panel")
+    return value if isinstance(value, str) and value else None
+
+
+def remember_active_panel(path) -> None:
+    """Remember (or forget with ``None``) the active panel path."""
+    data = _read()
+    if path:
+        data["active_panel"] = str(path)
+    else:
+        data.pop("active_panel", None)
+    _write(data)
+
+
 def analysis_windows() -> list[str]:
     """Analysis windows (xrf / oas / raman) open at the last closing."""
     value = _read().get("analysis_windows")

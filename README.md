@@ -78,22 +78,47 @@ l'export HTML). Au lancement, la disposition par défaut donne
 1/6 de la largeur à la Liste objet, 4/6 à la photo et 1/6 à la colonne droite
 (Zone d'analyse + Mesure).
 
-Dans l'interface : Outils → « Importer les données par type… » pour
-déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
+Dans l'interface : Outils → « Importer les données par type… » pourdéclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
 Menu **Fichier → « Exporter le rapport HTML… »** : génère le rapport
 autonome décrit dans la section suivante. Menu **Fichier → « Importer
 un rapport HTML… »** : reconstruit un objet exploitable depuis un
-rapport exporté (voir « Réimport du rapport HTML »).
+rapport exporté (voir « Réimport du rapport HTML ») ; l'objet importé
+**s'ajoute aux objets déjà ouverts** et devient l'objet actif.
+
+## Objets multiples (v1.2)
+
+Plusieurs objets peuvent être ouverts en même temps :
+
+- **Liste objet** : chaque objet ouvert apparaît comme une racine
+  « Objet : nom » portant ses groupes, zones et points ; les cases à
+  cocher de chaque branche pilotent la visibilité de son seul objet.
+- **Fenêtre de vue par objet** : la fenêtre où apparaît l'image d'un
+  objet porte **le nom de l'objet** ; à l'ouverture d'un nouvel objet,
+  sa vue est **groupée en onglet** avec la fenêtre de vue déjà ouverte
+  (détachable ensuite comme n'importe quelle fenêtre ancrable).
+- **Objet actif** : l'objet sélectionné dans la liste (ou dont une
+  zone/mesure est sélectionnée, ou dont une courbe est cliquée) est
+  l'objet actif ; les fenêtres « Zone d'analyse » et « Mesure », les
+  menus Zone/Outils, l'export HTML et les fenêtres d'analyse
+  s'appliquent à lui. **L'import HTML concerne l'objet actif.**
+- **Session** : tous les objets ouverts sont rouverts au lancement
+  suivant, l'objet actif retrouvant sa place.
+
+C'est le premier pas de la gestion multi-panneau : la superposition de
+courbes venant d'objets différents dans une même fenêtre d'analyse est
+prévue ensuite.
 
 ## Session (v1.1)
 
 - **Dernier objet rouvert automatiquement** : à l'ouverture, le programme
   recharge silencieusement le dernier objet étudié ; sans session (premier
   lancement, fichier déplacé ou supprimé) la fenêtre démarre vide, sans
-  erreur.
+  erreur. Depuis la v1.2, **tous les objets ouverts au moment de la
+  fermeture** sont rouverts (pas seulement le dernier), avec leur objet
+  actif.
 - **Disposition des fenêtres mémorisée** : l'arrangement des fenêtres
   ancrables est sauvegardé à la fermeture et restauré au lancement suivant ;
   **Affichage → « Rétablir la disposition par défaut »** remet l'agencement
@@ -381,10 +406,13 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
-- **Multi-panneau** : travailler sur plusieurs panneaux en même temps
-  (superposition de courbes venant d'œuvres différentes — côté application
-  uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier
-  pas en place : la racine « Objet : nom » dans l'arbre des zones.
+- **Multi-panneau** : premier pas livré (v1.2) — plusieurs objets ouverts
+  en même temps, une branche par objet dans l'arbre, une fenêtre de vue
+  par objet (titre = nom de l'objet, groupée en onglets par défaut),
+  import HTML en objet supplémentaire, session multi-objets. Reste à
+  venir : la superposition de courbes venant d'œuvres différentes dans
+  une même fenêtre d'analyse (côté application uniquement, l'export HTML
+  ne comprenant qu'un panneau à la fois).
 - **Interface multilingue** (livré) : le français est la langue source
   (chaînes littérales du code) et l'anglais est fourni par le catalogue
   `_TRANSLATIONS` du module `artworkreport/i18n.py`. La langue est détectée

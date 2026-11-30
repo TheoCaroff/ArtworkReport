@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from artworkreport.gui.dock_titlebar import DockTitleBar
 from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+from artworkreport.gui.panel_context import PanelContext
 from artworkreport.gui.analysis_window import (
     OasAnalysisWindow,
     RamanAnalysisWindow,
@@ -43,7 +44,13 @@ from artworkreport.i18n import (
     set_language,
 )
 from artworkreport.persistence import panel_repository
-from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
+from artworkreport.plots.payload import (
+    ANALYSIS_TYPES,
+    DEFAULT_EXCITATION_NM,
+    PAYLOAD_FORMAT,
+    PAYLOAD_VERSION,
+    build_analysis_payload,
+)
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport import profile_service, window_session
 from artworkreport.services import (
@@ -59,24 +66,26 @@ from artworkreport.services import (
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.panel = None
-        self.panel_dir = None
-        self.factory = ReaderFactory()
-        self.current_photo_id = None
+        # Multi-object management: one context per open object, one of
+        # them ACTIVE. The legacy single-object attributes (self.panel,
+        # self.panel_dir, self.factory, self.viewer, self.current_photo_id)
+        # remain available as properties bound to the active context.
+        self.contexts: list[PanelContext] = []
+        self._active: PanelContext | None = None
+        self._default_factory = ReaderFactory()
+        self._extra_view_actions: list = []
 
         self.setWindowTitle("ArtworkReport")
         self.resize(1200, 800)
 
-        self.viewer = PhotoViewer()
-        self.viewer.zone_drawn.connect(self.on_zone_drawn)
-        self.viewer.zone_resized.connect(self.on_zone_resized)
-        self.viewer.zone_clicked.connect(self.on_viewer_zone_clicked)
-        self.viewer.measurement_point_placed.connect(self.on_measurement_point_placed)
-        self.viewer.measurement_point_clicked.connect(self.on_measurement_point_clicked)
+        # Idle viewer: hosted by the base viewer dock while no object
+        # uses it; the first open object claims it (viewer + dock), the
+        # following ones get their own dock.
+        self._idle_viewer = PhotoViewer()
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.viewer)
+        layout.addWidget(self._idle_viewer)
 
         self.zone_tree = QTreeWidget()
         self.zone_tree.setHeaderLabel(_(_('Objet, zones  ☑ = visible')))
@@ -97,6 +106,10 @@ class MainWindow(QMainWindow):
         self.setDockNestingEnabled(True)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.panel_dock)
 
+        # Base viewer dock: claimed by the first open object, which renames
+        # it after the object; the following objects get their own dock,
+        # tabified with this one.
+        self._base_dock_free = True
         self.viewer_dock = QDockWidget(_(_('Visuel du panneau')), self)
         self.viewer_dock.setObjectName("viewerDock")
         self.viewer_dock.setWidget(central)
@@ -179,6 +192,11 @@ class MainWindow(QMainWindow):
         # opened panel are restored. The deferred timer lets the window
         # finish its show/layout cycle before the panel loads.
         self._default_window_state = self.saveState()
+        # Objects of the previous session are reopened BEFORE the Qt state
+        # restore: like the analysis windows, a viewer dock only finds its
+        # saved place back (tabs included) if it already exists with its
+        # objectName when restoreState runs. Photos load deferred.
+        self._preopen_session_contexts()
         # Analysis windows are recreated BEFORE the Qt state restore: a
         # docked one only gets its place back if it already exists (with
         # its objectName) when restoreState runs. Floating ones are shown
@@ -189,6 +207,275 @@ class MainWindow(QMainWindow):
         self._saved_state_applied = self._restore_saved_window_state()
         self._show_reopened_analysis_windows()
         QTimer.singleShot(0, self._open_last_panel)
+
+    # ---------- multi-object management (contexts) ----------
+
+    # The historic single-object attributes remain available: they are
+    # bound to the ACTIVE object, so every handler written before the
+    # multi-object management keeps working unchanged.
+
+    @property
+    def panel(self):
+        return self._active.panel if self._active is not None else None
+
+    @panel.setter
+    def panel(self, value):
+        if value is None:
+            if self._active is not None:
+                self._active.panel = None
+            return
+        if self._active is None:
+            self._create_context(value, None)
+        else:
+            self._active.panel = value
+            self._sync_context_title(self._active)
+            self._update_title()
+
+    @property
+    def panel_dir(self):
+        return self._active.panel_dir if self._active is not None else None
+
+    @panel_dir.setter
+    def panel_dir(self, value):
+        if self._active is not None:
+            self._active.panel_dir = value
+
+    @property
+    def factory(self):
+        if self._active is not None:
+            return self._active.factory
+        return self._default_factory
+
+    @factory.setter
+    def factory(self, value):
+        if self._active is not None:
+            self._active.factory = value
+        else:
+            self._default_factory = value
+
+    @property
+    def viewer(self):
+        if self._active is not None and self._active.viewer is not None:
+            return self._active.viewer
+        return self._idle_viewer
+
+    @viewer.setter
+    def viewer(self, value):
+        if self._active is not None:
+            self._active.viewer = value
+
+    @property
+    def current_photo_id(self):
+        return self._active.current_photo_id if self._active is not None else None
+
+    @current_photo_id.setter
+    def current_photo_id(self, value):
+        if self._active is not None:
+            self._active.current_photo_id = value
+
+    def _create_context(self, panel, panel_dir) -> PanelContext:
+        """Register a newly opened object and give it its viewer dock."""
+        context = PanelContext(panel=panel, panel_dir=panel_dir,
+                               factory=self._default_factory)
+        self._attach_viewer_dock(context)
+        self.contexts.append(context)
+        if self._active is None:
+            self._active = context
+        return context
+
+    def _context_title(self, context: PanelContext) -> str:
+        if context.panel is not None:
+            return context.panel.name
+        return _(_('Visuel du panneau'))
+
+    def _sync_context_title(self, context: PanelContext) -> None:
+        """The object view window carries the name of the object."""
+        if context.viewer_dock is None:
+            return
+        context.viewer_dock.setWindowTitle(self._context_title(context))
+        context.viewer_dock.toggleViewAction().setText(
+            context.viewer_dock.windowTitle()
+        )
+
+    def _attach_viewer_dock(self, context: PanelContext) -> None:
+        """Give the context its photo viewer and its dock window: the first
+        object claims the base dock, the following ones get their own dock,
+        tabified with the already-open one."""
+        if self._base_dock_free:
+            context.viewer = self._idle_viewer
+            self._idle_viewer = None
+            context.viewer_dock = self.viewer_dock
+            self._base_dock_free = False
+            context.viewer_dock.show()
+        else:
+            context.viewer = PhotoViewer()
+            holder = QWidget()
+            holder_layout = QVBoxLayout(holder)
+            holder_layout.setContentsMargins(0, 0, 0, 0)
+            holder_layout.addWidget(context.viewer)
+            dock = QDockWidget(self._context_title(context), self)
+            dock.setObjectName(f"viewerDock{context.panel.id}")
+            dock.setWidget(holder)
+            dock.setTitleBarWidget(DockTitleBar(dock))
+            anchor = self.viewer_dock
+            if self._active is not None and self._active.viewer_dock is not None:
+                anchor = self._active.viewer_dock
+            self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock)
+            # Default behaviour: the image of a newly opened object groups
+            # with the view window already open (tabbed docking).
+            self.tabifyDockWidget(anchor, dock)
+            dock.raise_()
+            action = dock.toggleViewAction()
+            action.setText(dock.windowTitle())
+            self.view_menu.insertAction(self._view_docks_separator, action)
+            self._extra_view_actions.append(action)
+            context.viewer_dock = dock
+        self._connect_viewer(context)
+        self._sync_context_title(context)
+
+    def _connect_viewer(self, context: PanelContext) -> None:
+        """Wire one viewer's signals so they activate their own object
+        before reaching the historic handlers (which work on the active
+        context)."""
+        context.viewer.zone_drawn.connect(
+            lambda shape, points, c=context:
+                self._viewer_zone_drawn(c, shape, points)
+        )
+        context.viewer.zone_resized.connect(
+            lambda zone_id, points, c=context:
+                self._viewer_zone_resized(c, zone_id, points)
+        )
+        context.viewer.zone_clicked.connect(
+            lambda zone_id, c=context: self._viewer_zone_clicked(c, zone_id)
+        )
+        context.viewer.measurement_point_placed.connect(
+            lambda measurement_id, x, y, c=context:
+                self._viewer_point_placed(c, measurement_id, x, y)
+        )
+        context.viewer.measurement_point_clicked.connect(
+            lambda measurement_id, c=context:
+                self._viewer_point_clicked(c, measurement_id)
+        )
+
+    def _viewer_zone_drawn(self, context, shape, points):
+        self._activate(context)
+        self.on_zone_drawn(shape, points)
+
+    def _viewer_zone_resized(self, context, zone_id, points):
+        self._activate(context)
+        self.on_zone_resized(zone_id, points)
+
+    def _viewer_zone_clicked(self, context, zone_id):
+        self._activate(context)
+        self.on_viewer_zone_clicked(zone_id)
+
+    def _viewer_point_placed(self, context, measurement_id, x, y):
+        self._activate(context)
+        self.on_measurement_point_placed(measurement_id, x, y)
+
+    def _viewer_point_clicked(self, context, measurement_id):
+        self._activate(context)
+        self.on_measurement_point_clicked(measurement_id)
+
+    def _activate(self, context: PanelContext | None) -> None:
+        """Make an object the active one (rebound side panels, title)."""
+        if context is None or context is self._active:
+            return
+        self._active = context
+        if context.panel is not None and context.panel_dir is not None:
+            self.zone_panel.setup(context.panel, context.panel_dir, context.factory)
+            self.measures_panel.setup(context.panel, context.panel_dir, context.factory)
+            self.zone_panel.set_zone(None)
+            self.measures_panel.set_zone(None)
+        if context.viewer_dock is not None:
+            context.viewer_dock.raise_()
+        self._update_title()
+        self.schedule_analysis_refresh()
+
+    def _close_context(self, context: PanelContext) -> None:
+        """Remove one open object: its viewer dock goes away, the base dock
+        returns to its empty state when it was the one claimed."""
+        if context not in self.contexts:
+            return
+        self.contexts.remove(context)
+        if context.viewer_dock is self.viewer_dock:
+            previous = self.viewer_dock.widget()
+            if previous is not None:
+                previous.setParent(None)
+                previous.deleteLater()
+            self._idle_viewer = PhotoViewer()
+            holder = QWidget()
+            holder_layout = QVBoxLayout(holder)
+            holder_layout.setContentsMargins(0, 0, 0, 0)
+            holder_layout.addWidget(self._idle_viewer)
+            self.viewer_dock.setWidget(holder)
+            self.viewer_dock.setWindowTitle(_(_('Visuel du panneau')))
+            self.viewer_dock.toggleViewAction().setText(
+                self.viewer_dock.windowTitle()
+            )
+            self._base_dock_free = True
+            if any(
+                c.viewer_dock is not None and c.viewer_dock is not self.viewer_dock
+                for c in self.contexts
+            ):
+                self.viewer_dock.hide()
+        elif context.viewer_dock is not None:
+            action = context.viewer_dock.toggleViewAction()
+            if action in self._extra_view_actions:
+                self._extra_view_actions.remove(action)
+                self.view_menu.removeAction(action)
+            self.removeDockWidget(context.viewer_dock)
+        if self._active is context:
+            self._active = None
+            for candidate in self.contexts:
+                if candidate.panel is not None:
+                    self._activate(candidate)
+                    break
+        if not self.contexts:
+            self.viewer_dock.show()
+        self.refresh_zone_tree()
+        self._update_title()
+        self.schedule_analysis_refresh()
+
+    def close_panel(self) -> None:
+        """Close the active object (its base stays untouched on disk)."""
+        context = self._active
+        if context is None or context.panel is None:
+            return
+        answer = QMessageBox.question(
+            self, _(_("Fermer l'objet")),
+            _(_("Fermer l'objet « {name} » ?\n"
+                 "Les modifications non enregistrées seront perdues.")).format(
+                    name=context.panel.name
+                 ),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        name = context.panel.name
+        self._close_context(context)
+        self.statusBar().showMessage(
+            _(_("Objet fermé : {name}")).format(name=name)
+        )
+
+    def _context_for_panel(self, panel_id: str) -> PanelContext | None:
+        for context in self.contexts:
+            if context.panel is not None and context.panel.id == panel_id:
+                return context
+        return None
+
+    def _context_for_zone(self, zone_id: str) -> PanelContext | None:
+        for context in self.contexts:
+            if context.panel is not None and context.panel.zone(zone_id) is not None:
+                return context
+        return None
+
+    def _context_for_measurement(self, measurement_id: str) -> PanelContext | None:
+        for context in self.contexts:
+            if context.panel is not None \
+                    and context.panel.measurement(measurement_id) is not None:
+                return context
+        return None
 
     # ---------- session (last panel, window layout) ----------
 
@@ -203,54 +490,120 @@ class MainWindow(QMainWindow):
             return False
         return self.restoreState(state)
 
-    def _open_last_panel(self) -> None:
-        """Silently reopen the panel of the previous session.
+    def _session_panel_paths(self) -> list[str]:
+        """Panel paths saved by the previous session (multi-object aware,
+        falling back to the historic single-panel key)."""
+        paths = window_session.open_panels()
+        if not paths:
+            last = window_session.last_panel_path()
+            paths = [last] if last else []
+        return paths
 
-        Nothing found (first launch, moved or deleted file): the window
-        simply starts empty, without any error.
+    def _preopen_session_contexts(self) -> None:
+        """Create (hidden, photo-free) the contexts of the previous session
+        BEFORE the Qt state restore: like the analysis windows, the viewer
+        docks only find their saved place back if they already exist."""
+        for path in self._session_panel_paths():
+            try:
+                self._open_panel_path(path, activate=False, load_photo=False)
+            except Exception:
+                continue
+
+    def _open_last_panel(self) -> None:
+        """Silently reopen the objects of the previous session.
+
+        Nothing found (first launch, moved or deleted files): the window
+        simply starts empty, without any error. Contexts created before
+        the Qt state restore only get their photo loaded here.
         """
-        path = window_session.last_panel_path()
-        if not path or not pathlib.Path(path).exists():
-            return
-        try:
-            self.panel = panel_repository.load(path)
-        except Exception as error:
-            self.panel = None
-            self.statusBar().showMessage(
-                _("Impossible de rouvrir le dernier objet : {error}").format(
-                    error=error
-                )
+        if not self.contexts:
+            for path in self._session_panel_paths():
+                try:
+                    self._open_panel_path(path, activate=False, load_photo=False)
+                except Exception:
+                    continue
+        for context in list(self.contexts):
+            self._finish_context_load(context)
+        active_path = window_session.active_panel_path()
+        if active_path:
+            for context in self.contexts:
+                if context.source_path == active_path:
+                    self._activate(context)
+                    break
+        if self._active is not None and self._active.panel is not None \
+                and self._active.panel_dir is not None:
+            self.zone_panel.setup(
+                self._active.panel, self._active.panel_dir, self._active.factory
             )
-            return
-        self.panel_dir = pathlib.Path(path).parent
-        file_integrity.clear_scan_cache()
-        self._refresh_factory()
-        try:
-            panel_service.refresh_measurement_profiles(self.panel, self.factory)
-        except Exception:
-            pass
-        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
-        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+            self.measures_panel.setup(
+                self._active.panel, self._active.panel_dir, self._active.factory
+            )
         self.refresh_zone_tree()
         self._update_title()
+        opened = [c.panel.name for c in self.contexts if c.panel is not None]
+        if not opened:
+            return
+        if len(opened) == 1:
+            message = _("Dernier objet rouvert : « {name} »").format(name=opened[0])
+        else:
+            message = _("{n} objets rouverts : {names}").format(
+                n=len(opened), names=", ".join(opened)
+            )
+        self.statusBar().showMessage(message)
+
+    def _open_panel_path(self, path, *, activate: bool = True,
+                         load_photo: bool = True) -> PanelContext:
+        """Open one panel file as a new object (or focus it when already
+        open); returns its context."""
+        for context in self.contexts:
+            if context.source_path == str(path):
+                if activate:
+                    self._activate(context)
+                return context
+        panel = panel_repository.load(path)
+        context = self._create_context(panel, pathlib.Path(path).parent)
+        context.source_path = str(path)
+        # Fresh state for this object: the per-directory filename indexes
+        # used by file resolution are rebuilt lazily.
+        file_integrity.clear_scan_cache()
+        context.factory = self._build_factory(panel, context.panel_dir)
+        try:
+            panel_service.refresh_measurement_profiles(context.panel, context.factory)
+        except Exception:
+            pass
+        if load_photo:
+            self._finish_context_load(context)
+        if activate:
+            self._activate(context)
+        return context
+
+    def _finish_context_load(self, context: PanelContext) -> None:
+        """Load the main photo of a context (deferred at startup)."""
+        if context.panel is None or context.photo_loaded:
+            return
         main_photo = next(
-            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
-            self.panel.photos[0] if self.panel.photos else None,
+            (p for p in context.panel.photos if p.id == context.panel.main_photo_id),
+            context.panel.photos[0] if context.panel.photos else None,
         )
-        self.current_photo_id = main_photo.id if main_photo else None
+        context.current_photo_id = main_photo.id if main_photo else None
         if main_photo:
-            self._load_photo_display(main_photo)
-        self.statusBar().showMessage(
-            _("Dernier objet rouvert : « {name} »").format(name=self.panel.name)
-        )
+            self._load_photo_display(context, main_photo)
+        context.photo_loaded = True
 
     def _restore_default_layout(self) -> None:
-        """Put every dock back to the factory arrangement (1/6 - 4/6 - 1/6)."""
+        """Put every dock back to the factory arrangement (1/6 - 4/6 - 1/6);
+        the object views regroup as tabs on the base viewer dock."""
         self.restoreState(self._default_window_state)
         self._saved_state_applied = False
         self._apply_default_dock_sizes()
         for dock in (self.viewer_dock, self.panel_dock,
                      self.properties_dock, self.measures_dock):
+            dock.show()
+        for context in self.contexts:
+            dock = context.viewer_dock
+            if dock is None or dock is self.viewer_dock:
+                continue
+            self.tabifyDockWidget(self.viewer_dock, dock)
             dock.show()
         self.statusBar().showMessage(
             _("Disposition par défaut rétablie.")
@@ -327,15 +680,27 @@ class MainWindow(QMainWindow):
         window.show()
 
     def closeEvent(self, event) -> None:
-        # Remember the session: last panel path, dock arrangement, and
-        # which analysis windows were open (with their geometry), so the
-        # next start reopens the same context.
-        if self.panel is not None and self.panel_dir is not None:
-            window_session.remember_last_panel(
-                self.panel_dir / f"{self.panel.name}.panel.json"
+        # Remember the session: every open object (in opening order), the
+        # active one, the dock arrangement, and which analysis windows were
+        # open (with their geometry), so the next start reopens the same
+        # context.
+        open_paths = [
+            str(context.panel_dir / f"{context.panel.name}.panel.json")
+            for context in self.contexts
+            if context.panel is not None and context.panel_dir is not None
+        ]
+        window_session.remember_open_panels(open_paths)
+        active_path = None
+        if (
+            self._active is not None and self._active.panel is not None
+            and self._active.panel_dir is not None
+        ):
+            active_path = str(
+                self._active.panel_dir
+                / f"{self._active.panel.name}.panel.json"
             )
-        else:
-            window_session.remember_last_panel(None)
+        window_session.remember_active_panel(active_path)
+        window_session.remember_last_panel(active_path)
         open_analysis = [
             key for key, window in self.analysis_windows.items()
             if window.isVisible()
@@ -366,6 +731,9 @@ class MainWindow(QMainWindow):
         act_save.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
         act_save.triggered.connect(self.save_panel)
         self.file_menu.addAction(act_save)
+        act_close = QAction(_(_("Fermer l'objet")), self)
+        act_close.triggered.connect(self.close_panel)
+        self.file_menu.addAction(act_close)
         act_export_html = QAction(_(_('Exporter le rapport HTML…')), self)
         act_export_html.triggered.connect(self.export_html_report)
         self.file_menu.addAction(act_export_html)
@@ -387,7 +755,9 @@ class MainWindow(QMainWindow):
             toggle = dock.toggleViewAction()
             toggle.setText(dock.windowTitle())
             self.view_menu.addAction(toggle)
-        self.view_menu.addSeparator()
+        # Extra viewer docks (one per additional open object) insert their
+        # toggle action before this separator, next to the base ones.
+        self._view_docks_separator = self.view_menu.addSeparator()
         # Floating analysis windows (XRF / OAS / Raman), created on demand.
         self._analysis_actions = {}
         for key, title in (
@@ -466,7 +836,7 @@ class MainWindow(QMainWindow):
         act_types.triggered.connect(self.import_by_types_action)
         self.tools_menu.addAction(act_types)
         act_fit = QAction(_("Ajuster la vue"), self)
-        act_fit.triggered.connect(self.viewer.fit_in_view)
+        act_fit.triggered.connect(lambda: self.viewer.fit_in_view())
         self.tools_menu.addAction(act_fit)
 
     def _change_language(self, lang: str, checked: bool) -> None:
@@ -481,8 +851,19 @@ class MainWindow(QMainWindow):
             )
 
     def _update_title(self) -> None:
-        name = self.panel.name if self.panel else _("sans objet")
-        self.setWindowTitle(f"ArtworkReport — {name}")
+        context = self._active
+        if context is None or context.panel is None:
+            self.setWindowTitle(f"ArtworkReport — {_('sans objet')}")
+            return
+        opened = sum(1 for c in self.contexts if c.panel is not None)
+        if opened > 1:
+            self.setWindowTitle(
+                _(_("ArtworkReport — {name} (+{n})")).format(
+                    name=context.panel.name, n=opened - 1
+                )
+            )
+        else:
+            self.setWindowTitle(f"ArtworkReport — {context.panel.name}")
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -505,12 +886,12 @@ class MainWindow(QMainWindow):
         )
         if not directory:
             return
-        self.panel = panel_service.create_panel(name.strip())
-        self.panel_dir = pathlib.Path(directory)
-        self.current_photo_id = None
+        panel = panel_service.create_panel(name.strip())
+        context = self._create_context(panel, pathlib.Path(directory))
+        self._activate(context)
         self.refresh_zone_tree()
-        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
-        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.zone_panel.setup(context.panel, context.panel_dir, context.factory)
+        self.measures_panel.setup(context.panel, context.panel_dir, context.factory)
         self._update_title()
         self.statusBar().showMessage(_("Objet créé — ajoutez une photo pour commencer."))
         self.add_photo()
@@ -523,41 +904,30 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.panel = panel_repository.load(path)
+            context = self._open_panel_path(path)
         except Exception as error:
             QMessageBox.critical(self, _(_('Ouverture impossible')), str(error))
             return
-        self.panel_dir = pathlib.Path(path).parent
-        # Fresh state for this session: the per-directory filename indexes
-        # used by file resolution are rebuilt lazily (a earlier session's
-        # cache must never survive a reload — files may have moved).
-        file_integrity.clear_scan_cache()
-        self._refresh_factory()
         # Profile files may have changed since the last session: re-apply
         # their declarations to the stored measurements (status, quantities).
         try:
-            adapted = panel_service.refresh_measurement_profiles(self.panel, self.factory)
+            adapted = panel_service.refresh_measurement_profiles(
+                context.panel, context.factory
+            )
         except Exception as error:
             adapted = 0
             self.statusBar().showMessage(
                 _(_("Adaptation aux profils impossible : {error}")).format(error=error)
             )
-        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
-        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+        self.zone_panel.setup(context.panel, context.panel_dir, context.factory)
+        self.measures_panel.setup(context.panel, context.panel_dir, context.factory)
         self.refresh_zone_tree()
         self._update_title()
-        main_photo = next(
-            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
-            self.panel.photos[0] if self.panel.photos else None,
-        )
-        self.current_photo_id = main_photo.id if main_photo else None
-        if main_photo:
-            self._load_photo_display(main_photo)
         self.statusBar().showMessage(
             _(_("Objet « {name} » — {nzones} zones, {nmeasures} mesures")).format(
-                name=self.panel.name,
-                nzones=len(self.panel.zones),
-                nmeasures=len(self.panel.measurements),
+                name=context.panel.name,
+                nzones=len(context.panel.zones),
+                nmeasures=len(context.panel.measurements),
             )
             + (_(_(" — {n} mesure(s) adaptée(s) aux profils récents")).format(n=adapted) if adapted else "")
         )
@@ -678,26 +1048,29 @@ class MainWindow(QMainWindow):
         self._show_imported_panel(result)
 
     def _show_imported_panel(self, result) -> None:
-        """Open the panel rebuilt from an HTML import, like a normal open."""
-        self.panel = result.panel
-        self.panel_dir = result.panel_path.parent
+        """Open the panel rebuilt from an HTML import: it is ADDED to the
+        open objects (never silently replaces another one) and becomes the
+        active one. An empty placeholder context is reused when present."""
+        context = self._active
+        if context is None or context.panel is not None:
+            context = self._create_context(result.panel, result.panel_path.parent)
+        else:
+            context.panel = result.panel
+            context.panel_dir = result.panel_path.parent
+            self._sync_context_title(context)
+        context.source_path = str(result.panel_path)
         file_integrity.clear_scan_cache()
-        self._refresh_factory()
+        context.factory = self._build_factory(context.panel, context.panel_dir)
         try:
-            panel_service.refresh_measurement_profiles(self.panel, self.factory)
+            panel_service.refresh_measurement_profiles(context.panel, context.factory)
         except Exception:
             pass
-        self.zone_panel.setup(self.panel, self.panel_dir, self.factory)
-        self.measures_panel.setup(self.panel, self.panel_dir, self.factory)
+        self._finish_context_load(context)
+        self._activate(context)
+        self.zone_panel.setup(context.panel, context.panel_dir, context.factory)
+        self.measures_panel.setup(context.panel, context.panel_dir, context.factory)
         self.refresh_zone_tree()
         self._update_title()
-        main_photo = next(
-            (p for p in self.panel.photos if p.id == self.panel.main_photo_id),
-            self.panel.photos[0] if self.panel.photos else None,
-        )
-        self.current_photo_id = main_photo.id if main_photo else None
-        if main_photo:
-            self._load_photo_display(main_photo)
         self.statusBar().showMessage(
             _(_("Objet importé depuis {name} — {nfiles} fichier(s) extrait(s)"
                 ", {nmissing} à relocaliser")).format(
@@ -707,20 +1080,20 @@ class MainWindow(QMainWindow):
             )
         )
 
-    def _refresh_factory(self) -> None:
-        """Rebuild the reader factory, adding the profile definitions
-        embedded in the panel (an imported panel carries its own user
-        profiles, written next to it as YAML files)."""
+    def _build_factory(self, panel, panel_dir) -> ReaderFactory:
+        """Build the reader factory of one object, adding the profile
+        definitions embedded in the panel (an imported object carries its
+        own user profiles, written next to it as YAML files)."""
         definitions = {
             key: value
-            for key, value in (self.panel.read_profiles or {}).items()
+            for key, value in (panel.read_profiles or {}).items()
             if profile_service.is_definition(value)
         }
         directory = (
-            profile_service.materialize_definitions(definitions, self.panel_dir)
+            profile_service.materialize_definitions(definitions, panel_dir)
             if definitions else None
         )
-        self.factory = ReaderFactory(
+        return ReaderFactory(
             user_profile_dirs=[str(directory)] if directory else None
         )
 
@@ -734,11 +1107,12 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        photo = panel_service.add_photo(self.panel, path, self.panel_dir)
-        if self.panel.main_photo_id is None:
-            panel_service.set_main_photo(self.panel, photo.id)
-        self.current_photo_id = photo.id
-        self._load_photo_display(photo)
+        context = self._active
+        photo = panel_service.add_photo(context.panel, path, context.panel_dir)
+        if context.panel.main_photo_id is None:
+            panel_service.set_main_photo(context.panel, photo.id)
+        context.current_photo_id = photo.id
+        self._load_photo_display(context, photo)
         self.statusBar().showMessage(
             _(_("Photo référencée : {filename}")).format(
                 filename=photo.file.filename
@@ -747,15 +1121,18 @@ class MainWindow(QMainWindow):
 
     # ---------- photo & drawing ----------
 
-    def _load_photo_display(self, photo: Photo) -> None:
+    def _load_photo_display(self, context: PanelContext, photo: Photo) -> None:
         path, state = file_integrity.resolve_ref(
-            photo.file, self.panel_dir or ".",
-            file_integrity.resolve_search_dirs(self.panel, self.panel_dir or "."),
-            self.panel.data_roots if self.panel else [],
+            photo.file, context.panel_dir or ".",
+            file_integrity.resolve_search_dirs(
+                context.panel, context.panel_dir or "."
+            ),
+            context.panel.data_roots,
         )
-        loaded = self.viewer.load_photo(path) if path is not None else False
+        loaded = context.viewer.load_photo(path) if path is not None else False
+        context.photo_loaded = True
         if loaded:
-            self.refresh_overlays()
+            self._refresh_overlays(context)
         else:
             self.statusBar().showMessage(
                 _(_("Photo introuvable ({filename}) — utilisez Outils → Relocaliser")).format(
@@ -797,18 +1174,30 @@ class MainWindow(QMainWindow):
     # ---------- overlays (zones + measurement points) ----------
 
     def refresh_overlays(self) -> None:
-        """Redraw zones and measurement localization points on the photo."""
-        if self.panel is None or self.current_photo_id is None:
-            return
-        self.viewer.display_zones(self.panel.zones, self.current_photo_id)
-        self.viewer.display_measurement_points(self._measurement_points(), self.current_photo_id)
+        """Redraw zones and measurement localization points on the photo of
+        the active object."""
+        self._refresh_overlays()
 
-    def _measurement_points(self) -> list[dict]:
+    def _refresh_overlays(self, context: PanelContext | None = None) -> None:
+        """Redraw zones and measurement localization points on the photo
+        of one context (the active one by default)."""
+        context = context if context is not None else self._active
+        if context is None or context.panel is None or context.current_photo_id is None:
+            return
+        context.viewer.display_zones(context.panel.zones, context.current_photo_id)
+        context.viewer.display_measurement_points(
+            self._measurement_points(context), context.current_photo_id
+        )
+
+    def _measurement_points(self, context: PanelContext | None = None) -> list[dict]:
+        context = context if context is not None else self._active
+        if context is None or context.panel is None:
+            return []
         points = []
-        for measurement in self.panel.measurements:
+        for measurement in context.panel.measurements:
             if measurement.point is None:
                 continue
-            zone = self.panel.zone(measurement.zone_id)
+            zone = context.panel.zone(measurement.zone_id)
             points.append({
                 "id": measurement.id,
                 "name": measurement.name or measurement.type,
@@ -929,11 +1318,14 @@ class MainWindow(QMainWindow):
 
     def refresh_analysis_windows(self) -> None:
         """Push a fresh payload to each visible analysis window; hidden
-        windows are refreshed when they are shown again."""
-        if self.panel is None:
-            return
+        windows are refreshed when they are shown again. With no open
+        object the windows are cleared."""
+        has_data = any(context.panel is not None for context in self.contexts)
         for key, window in self.analysis_windows.items():
             if not window.isVisible():
+                continue
+            if not has_data:
+                window.set_payload(self._empty_payload(key))
                 continue
             try:
                 payload = self._analysis_payload(key)
@@ -942,20 +1334,46 @@ class MainWindow(QMainWindow):
                 continue
             window.set_payload(payload)
 
+    @staticmethod
+    def _empty_payload(analysis_key: str) -> dict:
+        payload = {
+            "format": PAYLOAD_FORMAT,
+            "version": PAYLOAD_VERSION,
+            "analysis": analysis_key,
+            "series": [],
+        }
+        if analysis_key == "raman":
+            payload["excitation_nm"] = DEFAULT_EXCITATION_NM
+        return payload
+
     def _analysis_measurements(self, analysis_key: str) -> list:
-        """Measurements displayed by one analysis window.
+        """Measurements displayed by one analysis window, gathered from
+        EVERY open object (multi-object display).
 
         Simple rule (agreed with the user): a CHECKED zone in the tree shows
         ALL its measurements of the analysis type, except the ones attached
         to a UNCHECKED measurement point (checkbox on the point row).
         """
+        result = []
+        for context in self.contexts:
+            if context.panel is None:
+                continue
+            result.extend(
+                self._context_analysis_measurements(context, analysis_key)
+            )
+        return result
+
+    def _context_analysis_measurements(
+        self, context: PanelContext, analysis_key: str
+    ) -> list:
+        """Measurements of ONE object displayed by an analysis window."""
         wanted = ANALYSIS_TYPES.get(analysis_key, set())
         result = []
-        for measurement in self.panel.measurements:
+        for measurement in context.panel.measurements:
             if measurement.type not in wanted:
                 continue
-            zone = self.panel.zone(measurement.zone_id)
-            if zone is None or not self.viewer.is_zone_visible(zone.id):
+            zone = context.panel.zone(measurement.zone_id)
+            if zone is None or not context.viewer.is_zone_visible(zone.id):
                 continue
             if measurement.point is not None and not measurement.visible:
                 continue  # the point is unchecked: keep it hidden
@@ -963,13 +1381,47 @@ class MainWindow(QMainWindow):
         return result
 
     def _analysis_payload(self, analysis_key: str) -> dict:
-        return build_analysis_payload(
-            self.panel,
-            self._analysis_measurements(analysis_key),
-            self.panel_dir or ".",
-            analysis_key,
-            self.factory,
-        )
+        """Combined payload of every open object contributing measurements
+        to one analysis window; when several objects contribute, the curve
+        labels are prefixed with the object name."""
+        built = []
+        for context in self.contexts:
+            if context.panel is None:
+                continue
+            measurements = self._context_analysis_measurements(context, analysis_key)
+            if not measurements:
+                continue
+            built.append(
+                (
+                    context,
+                    build_analysis_payload(
+                        context.panel,
+                        measurements,
+                        context.panel_dir or ".",
+                        analysis_key,
+                        context.factory,
+                    ),
+                )
+            )
+        multi = len(built) > 1
+        series = []
+        for context, payload in built:
+            for entry in payload.get("series", []):
+                if multi:
+                    entry = dict(entry)
+                    entry["label"] = _(_("{obj} — {label}")).format(
+                        obj=context.panel.name, label=entry.get("label", "")
+                    )
+                series.append(entry)
+        payload = {
+            "format": PAYLOAD_FORMAT,
+            "version": PAYLOAD_VERSION,
+            "analysis": analysis_key,
+            "series": series,
+        }
+        if analysis_key == "raman":
+            payload["excitation_nm"] = DEFAULT_EXCITATION_NM
+        return payload
 
     def open_measurement_viewer(self, measurement_id: str | None) -> None:
         if not measurement_id or self.panel is None:
@@ -1070,58 +1522,64 @@ class MainWindow(QMainWindow):
     def refresh_zone_tree(self) -> None:
         self._updating_tree = True
         self.zone_tree.clear()
-        if self.panel is None:
+        contexts = [c for c in self.contexts if c.panel is not None]
+        if not contexts:
             self._updating_tree = False
             return
         checkable = (
             Qt.ItemIsEnabled | Qt.ItemIsUserCheckable
         )
-        # Panel root: one checkbox to show/hide every zone of the panel. A step
-        # towards multi-panel handling, where a branch per panel is expected.
-        root = QTreeWidgetItem(
-            [_(_("Objet : {name}")).format(name=self.panel.name)]
-        )
-        root.setData(0, Qt.UserRole, ("panel", self.panel.id))
-        root.setFlags(Qt.ItemIsEnabled | checkable)
-        root.setCheckState(0, Qt.Checked)
-        self.zone_tree.addTopLevelItem(root)
-        groups: dict[str, dict[str, list]] = {}
-        for zone in self.panel.zones:
-            groups.setdefault(
-                zone.color_group or _(_("(sans groupe)")), {}
-            ).setdefault(
-                zone.color_subgroup or "", []
-            ).append(zone)
-        for group, subgroups in sorted(groups.items()):
-            group_item = QTreeWidgetItem([group])
-            group_item.setFlags(Qt.ItemIsEnabled | checkable)
-            group_item.setCheckState(0, Qt.Checked)
-            root.addChild(group_item)
-            for subgroup, zones in sorted(subgroups.items()):
-                parent = group_item
-                if subgroup:
-                    parent = QTreeWidgetItem([subgroup])
-                    parent.setFlags(Qt.ItemIsEnabled | checkable)
-                    parent.setCheckState(0, Qt.Checked)
-                    group_item.addChild(parent)
-                for zone in sorted(zones, key=lambda z: z.name):
-                    item = QTreeWidgetItem([zone.name])
-                    item.setData(0, Qt.UserRole, zone.id)
-                    item.setFlags(Qt.ItemIsEnabled | checkable)
-                    item.setCheckState(
-                        0, Qt.Checked if self.viewer.is_zone_visible(zone.id) else Qt.Unchecked
-                    )
-                    parent.addChild(item)
-                    for measurement in self._zone_measurements(zone.id):
-                        child = QTreeWidgetItem(
-                            [self._measurement_point_label(measurement)]
+        # One root per open object: one checkbox to show/hide every zone of
+        # that object (a branch per panel, as expected by the multi-object
+        # management).
+        for context in contexts:
+            root = QTreeWidgetItem(
+                [_(_("Objet : {name}")).format(name=context.panel.name)]
+            )
+            root.setData(0, Qt.UserRole, ("panel", context.panel.id))
+            root.setFlags(Qt.ItemIsEnabled | checkable)
+            root.setCheckState(0, Qt.Checked)
+            self.zone_tree.addTopLevelItem(root)
+            groups: dict[str, dict[str, list]] = {}
+            for zone in context.panel.zones:
+                groups.setdefault(
+                    zone.color_group or _(_("(sans groupe)")), {}
+                ).setdefault(
+                    zone.color_subgroup or "", []
+                ).append(zone)
+            for group, subgroups in sorted(groups.items()):
+                group_item = QTreeWidgetItem([group])
+                group_item.setFlags(Qt.ItemIsEnabled | checkable)
+                group_item.setCheckState(0, Qt.Checked)
+                root.addChild(group_item)
+                for subgroup, zones in sorted(subgroups.items()):
+                    parent = group_item
+                    if subgroup:
+                        parent = QTreeWidgetItem([subgroup])
+                        parent.setFlags(Qt.ItemIsEnabled | checkable)
+                        parent.setCheckState(0, Qt.Checked)
+                        group_item.addChild(parent)
+                    for zone in sorted(zones, key=lambda z: z.name):
+                        item = QTreeWidgetItem([zone.name])
+                        item.setData(0, Qt.UserRole, zone.id)
+                        item.setFlags(Qt.ItemIsEnabled | checkable)
+                        item.setCheckState(
+                            0,
+                            Qt.Checked
+                            if context.viewer.is_zone_visible(zone.id)
+                            else Qt.Unchecked,
                         )
-                        child.setData(0, Qt.UserRole, ("measurement", measurement.id))
-                        child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
-                        child.setCheckState(
-                            0, Qt.Checked if measurement.visible else Qt.Unchecked
-                        )
-                        item.addChild(child)
+                        parent.addChild(item)
+                        for measurement in self._zone_measurements(context, zone.id):
+                            child = QTreeWidgetItem(
+                                [self._measurement_point_label(measurement)]
+                            )
+                            child.setData(0, Qt.UserRole, ("measurement", measurement.id))
+                            child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+                            child.setCheckState(
+                                0, Qt.Checked if measurement.visible else Qt.Unchecked
+                            )
+                            item.addChild(child)
         self.zone_tree.expandAll()
         self.zone_tree.blockSignals(True)
         for index in range(self.zone_tree.topLevelItemCount()):
@@ -1129,13 +1587,13 @@ class MainWindow(QMainWindow):
         self.zone_tree.blockSignals(False)
         self._updating_tree = False
 
-    def _zone_measurements(self, zone_id: str):
+    def _zone_measurements(self, context: PanelContext, zone_id: str):
         """Only the measurement points created by the user (a localization
         point placed on the photo) appear in the zone tree."""
-        if self.panel is None:
+        if context.panel is None:
             return []
         return [
-            m for m in self.panel.measurements
+            m for m in context.panel.measurements
             if m.zone_id == zone_id and m.point is not None
         ]
 
@@ -1188,8 +1646,30 @@ class MainWindow(QMainWindow):
         else:
             item.setCheckState(0, Qt.PartiallyChecked)
 
+    def _item_context(self, item: QTreeWidgetItem) -> PanelContext | None:
+        """The object a tree item belongs to (climbs up to the root when the
+        item itself carries no owner, e.g. a group/subgroup row)."""
+        data = item.data(0, Qt.UserRole)
+        if isinstance(data, tuple) and len(data) == 2:
+            if data[0] == "panel":
+                return self._context_for_panel(data[1])
+            if data[0] == "measurement":
+                return self._context_for_measurement(data[1])
+        if isinstance(data, str) and data:
+            return self._context_for_zone(data)
+        parent = item.parent()
+        while parent is not None:
+            data = parent.data(0, Qt.UserRole)
+            if isinstance(data, tuple) and len(data) == 2 and data[0] == "panel":
+                return self._context_for_panel(data[1])
+            parent = parent.parent()
+        return None
+
     def on_tree_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
-        if self._updating_tree or self.panel is None:
+        if self._updating_tree:
+            return
+        context = self._item_context(item)
+        if context is None or context.panel is None:
             return
         self._updating_tree = True
         try:
@@ -1197,9 +1677,9 @@ class MainWindow(QMainWindow):
             data = item.data(0, Qt.UserRole)
             if isinstance(data, tuple) and len(data) == 2 and data[0] == "measurement":
                 panel_service.update_measurement(
-                    self.panel, data[1], visible=visible
+                    context.panel, data[1], visible=visible
                 )
-                self.viewer.set_point_visible(data[1], visible)
+                context.viewer.set_point_visible(data[1], visible)
                 self.schedule_analysis_refresh()
                 return
             zone_id = item.data(0, Qt.UserRole)
@@ -1209,13 +1689,13 @@ class MainWindow(QMainWindow):
                 # modified, so re-checking restores the previous points state).
                 for child, child_zone in self._zone_items_below(item):
                     child.setCheckState(0, item.checkState(0))
-                    self.viewer.set_zone_visible(child_zone, visible)
+                    context.viewer.set_zone_visible(child_zone, visible)
             elif zone_id:
-                self.viewer.set_zone_visible(zone_id, visible)
+                context.viewer.set_zone_visible(zone_id, visible)
             else:
                 for child, child_zone in self._zone_items_below(item):
                     child.setCheckState(0, item.checkState(0))
-                    self.viewer.set_zone_visible(
+                    context.viewer.set_zone_visible(
                         child_zone, item.checkState(0) == Qt.Checked
                     )
             for index in range(self.zone_tree.topLevelItemCount()):
@@ -1227,14 +1707,26 @@ class MainWindow(QMainWindow):
     def on_tree_clicked(self, item: QTreeWidgetItem, column: int) -> None:
         data = item.data(0, Qt.UserRole)
         if isinstance(data, tuple) and len(data) == 2 and data[0] == "measurement":
+            context = self._context_for_measurement(data[1])
+            if context is not None:
+                self._activate(context)
             measurement = self.panel.measurement(data[1]) if self.panel else None
             if measurement is not None:
                 self._select_zone(measurement.zone_id)
                 self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
             return
+        if isinstance(data, tuple) and len(data) == 2 and data[0] == "panel":
+            # Clicking an object root makes it the active object.
+            context = self._context_for_panel(data[1])
+            if context is not None:
+                self._activate(context)
+            return
         if isinstance(data, str) and data:
             # Group items (no data) and the panel root are not selectable zones.
+            context = self._context_for_zone(data)
+            if context is not None:
+                self._activate(context)
             self._select_zone(data)
 
     def on_viewer_zone_clicked(self, zone_id: str) -> None:
@@ -1243,10 +1735,14 @@ class MainWindow(QMainWindow):
     def on_curve_clicked(self, measurement_id: str, zone_id: str = "") -> None:
         """A Plotly curve was clicked in an analysis window: select the
         corresponding measurement and zone everywhere (Zone d'analyse,
-        Mesures, photo, zone tree)."""
-        if self.panel is None:
+        Mesures, photo, zone tree) and make its object the active one."""
+        context = self._context_for_measurement(measurement_id)
+        if context is None and zone_id:
+            context = self._context_for_zone(zone_id)
+        if context is None or context.panel is None:
             return
-        measurement = self.panel.measurement(measurement_id)
+        self._activate(context)
+        measurement = context.panel.measurement(measurement_id)
         if measurement is None:
             # Unknown/legacy id: fall back to the zone carried by the curve.
             if zone_id:
@@ -1328,6 +1824,10 @@ class MainWindow(QMainWindow):
                 self, _("Aucune zone"), _("Sélectionnez d'abord une zone dans l'arbre.")
             )
             return
+        context = self._context_for_zone(zone_id)
+        if context is None:
+            return
+        self._activate(context)
         zone = self.panel.zone(zone_id)
         if zone is None:
             return
@@ -1461,6 +1961,10 @@ class MainWindow(QMainWindow):
                 self, _("Aucune zone"), _("Sélectionnez d'abord une zone dans l'arbre.")
             )
             return
+        context = self._context_for_zone(zone_id)
+        if context is None:
+            return
+        self._activate(context)
         zone = self.panel.zone(zone_id)
         if zone is None:
             return
@@ -1519,7 +2023,7 @@ class MainWindow(QMainWindow):
         )
         self.current_photo_id = main_photo.id if main_photo else None
         if main_photo:
-            self._load_photo_display(main_photo)
+            self._load_photo_display(self._active, main_photo)
         self.refresh_zone_tree()
         self.schedule_analysis_refresh()
         # Persist the recovered paths right away: without saving, the next

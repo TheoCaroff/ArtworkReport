@@ -251,6 +251,15 @@ _TRANSLATIONS: dict[str, str] = {
         "Last object reopened: « {name} »",
     "Impossible de rouvrir le dernier objet : {error}":
         "Cannot reopen the last object: {error}",
+    "{n} objets rouverts : {names}":
+        "{n} objects reopened: {names}",
+    "Fermer l'objet": "Close object",
+    "Fermer l'objet « {name} » ?\n"
+        "Les modifications non enregistrées seront perdues.":
+        "Close object « {name} »?\nUnsaved changes will be lost.",
+    "Objet fermé : {name}": "Object closed: {name}",
+    "ArtworkReport — {name} (+{n})": "ArtworkReport — {name} (+{n})",
+    "{obj} — {label}": "{obj} — {label}",
     "sans objet": "no object",
     'Objet « {name} » — {nzones} zones, {nmeasures} mesures': 'Object « {name} » — {nzones} zones, {nmeasures} measurements',
     'Photo introuvable ({filename}) — utilisez Outils → Relocaliser': 'Picture not found ({filename}) — use Tools → Relocate',
