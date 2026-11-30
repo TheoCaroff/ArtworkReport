@@ -273,9 +273,10 @@ ignoré).
   le **clic gauche** glisse une poignée pour déplacer un sommet, le **clic
   droit sur une poignée supprime ce sommet** (jamais en dessous d'un
   triangle), un **clic droit sur le contour entre deux sommets insère un
-  nouveau sommet** à cet endroit, **Échap annule** (les poignées disparaissent
-  et la géométrie d'origine est restaurée). La géométrie est écrite dans
-  la base (journalisée) après enregistrement du panneau.
+  nouveau sommet** à cet endroit. **Chaque relâchement de poignée applique
+  la géométrie** (écrite dans la base, journalisée — pensez à enregistrer) ;
+  **Échap sort du mode d'édition** en annulant seulement les retouches pas
+  encore appliquées — l'affichage reste toujours en accord avec la base.
 - **Masquer / afficher** : chaque ligne de l'arbre zones
   (zone, sous-groupe, groupe) porte une case à cocher ; décocher masque la
   zone sur la photo, cocher la réaffiche, les groupes propagent aux

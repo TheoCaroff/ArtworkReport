@@ -253,6 +253,11 @@ class PhotoViewer(QGraphicsView):
                 self.zone_resized.emit(
                     self._edit_zone, [QPointF(p) for p in polygon]
                 )
+                # The geometry is now committed to the model (the main
+                # window wrote it): Escape must cancel back to THIS state,
+                # not to the pre-edit geometry (which would show the old
+                # contour until the next refresh).
+                self._edit_backup = [QPointF(p) for p in polygon]
 
     def mouseReleaseEvent(self, event) -> None:
         if (self._mode == "rectangle" and self._rect_start is not None

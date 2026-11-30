@@ -1887,7 +1887,11 @@ class MainWindow(QMainWindow):
         panel_service.record(
             self.panel, f"zone {zone.id} geometry updated ({len(points)} vertices)"
         )
-        self.refresh_overlays()
+        if not self.viewer.is_editing():
+            # While the edit session is open, the live item already shows
+            # the committed geometry: rebuilding the overlays would swap
+            # the item (and its red outline) from under the drag session.
+            self.refresh_overlays()
         self.viewer.highlight_zone(zone_id)
         self.statusBar().showMessage(
             _(_("Contour de « {name} » mis à jour — pensez à enregistrer.")).format(

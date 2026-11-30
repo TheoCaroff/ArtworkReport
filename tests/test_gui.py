@@ -339,7 +339,10 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     assert len(polygon) == 4
     assert len(viewer._handles) == 4
 
-    # Escape cancels: original geometry restored and handles disappear
+    # Escape cancels the UNCOMMITTED retouch (the vertex deletion above
+    # was never emitted) and leaves the edit mode: the display goes back
+    # to the last COMMITTED geometry — the 5-vertex state the drag wrote
+    # to the model — never to a state diverging from the model.
     event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.KeyboardModifier.NoModifier)
     viewer.keyPressEvent(event)
     assert viewer.is_editing() is False
@@ -348,12 +351,12 @@ def test_zone_edit_click_removes_vertex_edge_inserts_escape_cancels(app, sample_
     assert [(round(restored[0].x()), round(restored[0].y())),
             (round(restored[1].x()), round(restored[1].y())),
             (round(restored[2].x()), round(restored[2].y())),
-            (round(restored[3].x()), round(restored[3].y()))] == [
-        (10, 10), (50, 10), (50, 40), (10, 40)
+            (round(restored[3].x()), round(restored[3].y())),
+            (round(restored[4].x()), round(restored[4].y()))] == [
+        (10, 10), (30, 10), (50, 10), (50, 40), (10, 40)
     ]
     coordinates = window.panel.zones[0].coordinates
-    # nothing NEW is saved on Escape: the model still holds exactly what
-    # the completed drag emitted earlier (5 vertices), no further change
+    # display and model agree after the Escape
     assert coordinates["x"] == [10.0, 30.0, 50.0, 50.0, 10.0]
     assert coordinates["y"] == [10.0, 10.0, 10.0, 40.0, 40.0]
     window.close()
@@ -1246,4 +1249,69 @@ def test_rectangle_zone_drawing(app, sample_project, monkeypatch):
     QTest.keyClick(viewport, Qt.Key_Escape)
     QTest.mouseRelease(viewport, Qt.LeftButton, pos=to_view(50, 50))
     assert len(emitted) == 1
+    window.close()
+
+
+def test_zone_resize_then_escape_keeps_committed_geometry(app, sample_project):
+    """Bug: after a handle drag (geometry committed to the model), Escape
+    showed the PRE-EDIT contour again — the change seemed lost until
+    another zone was resized. Escape must leave the display on the last
+    COMMITTED geometry."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QGraphicsPolygonItem
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Esc")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, photo, panel_dir)
+    window.current_photo_id = photo_ref.id
+    window.viewer.load_photo(photo)
+    zone_a = panel_service.add_zone(
+        window.panel, "Esc_Bleu_A", "Bleu",
+        coordinates={"x": [50, 150, 100], "y": [50, 60, 150]},
+        photo_id=photo_ref.id,
+    )
+    zone_b = panel_service.add_zone(
+        window.panel, "Esc_Vert_B", "Vert",
+        coordinates={"x": [200, 300, 250], "y": [50, 60, 150]},
+        photo_id=photo_ref.id,
+    )
+    window.viewer.display_zones(window.panel.zones, photo_ref.id)
+    window.refresh_zone_tree()
+
+    window._select_zone(zone_a.id)
+    window.resize_selected_zone()
+    assert window.viewer.is_editing()
+
+    viewport = window.viewer.viewport()
+    target = window.viewer._handles[0].pos()
+    QTest.mousePress(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(target))
+    moved = QPointF(target.x() + 40, target.y() + 30)
+    QTest.mouseMove(viewport, pos=window.viewer.mapFromScene(moved))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(moved))
+
+    committed = window.panel.zone(zone_a.id).coordinates
+    assert committed["x"][0] != 50  # the drag was committed to the model
+
+    # Escape leaves the edit session: the DISPLAY must match the committed
+    # geometry (not the pre-edit backup).
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert not window.viewer.is_editing()
+    item = window.viewer._zone_items[zone_a.id]
+    shown = [QPointF(p) for p in item.polygon()]
+    assert [p.x() for p in shown] == committed["x"]
+    assert [p.y() for p in shown] == committed["y"]
+
+    # resizing another zone does not resurrect the old contour either
+    window._select_zone(zone_b.id)
+    window.resize_selected_zone()
+    target_b = window.viewer._handles[0].pos()
+    QTest.mousePress(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(target_b))
+    moved_b = QPointF(target_b.x() + 20, target_b.y() + 20)
+    QTest.mouseMove(viewport, pos=window.viewer.mapFromScene(moved_b))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=window.viewer.mapFromScene(moved_b))
+    item_a = window.viewer._zone_items[zone_a.id]
+    assert [QPointF(p).x() for p in item_a.polygon()] == committed["x"]
     window.close()
