@@ -601,12 +601,16 @@ class MainWindow(QMainWindow):
         )
         if not target:
             return
-        html_export.write_html_export(
-            self.panel, self.panel_dir, target,
-            include_attachments=options["include_attachments"],
-            images_mode=options["images_mode"],
-            factory=self.factory,
-        )
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            html_export.write_html_export(
+                self.panel, self.panel_dir, target,
+                include_attachments=options["include_attachments"],
+                images_mode=options["images_mode"],
+                factory=self.factory,
+            )
+        finally:
+            QApplication.restoreOverrideCursor()
         self.statusBar().showMessage(
             _(_("Rapport HTML exporté : {target}")).format(target=target)
         )

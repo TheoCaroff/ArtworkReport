@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import base64
 import datetime
+import filecmp
+import functools
 import html
 import json
 import mimetypes
@@ -27,7 +29,6 @@ from artworkreport.profile_service import (
     load_builtin_profiles,
 )
 from artworkreport.services import file_integrity
-from artworkreport.services.file_integrity import resolve_ref
 
 EXPORT_FORMAT = "artworkreport-html-export"
 EXPORT_VERSION = 1
@@ -35,7 +36,7 @@ EXPORT_VERSION = 1
 
 def build_export_document(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None,
+    images_mode: str = "embedded", factory=None, output_dir=None,
 ) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
@@ -44,10 +45,12 @@ def build_export_document(
     listed in the attachments section. ``images_mode`` drives the zone
     and measurement pictures: "embedded" (base64 in the page),
     "separate" (files copied to a pieces/ folder next to the HTML) or
-    "none" (references listed only). When ``factory`` is given, the
-    definitions of the non-builtin reading profiles used by the panel
-    are embedded too (``profiles`` block), so an import on another
-    machine reads the data exactly as this export does.
+    "none" (references listed only). ``output_dir`` is the folder that
+    will receive the HTML file: the separate pieces/ folder is created
+    there (next to the panel directory when not given). When ``factory``
+    is given, the definitions of the non-builtin reading profiles used
+    by the panel are embedded too (``profiles`` block), so an import on
+    another machine reads the data exactly as this export does.
     """
     manifest = {
         "format": EXPORT_FORMAT,
@@ -62,7 +65,7 @@ def build_export_document(
         "panel": panel.to_dict(),
         "photos": _photos_data(panel, panel_dir, include_attachments),
         "attachments": _attachments_data(panel, panel_dir, include_attachments),
-        "images": _images_data(panel, panel_dir, images_mode),
+        "images": _images_data(panel, panel_dir, images_mode, output_dir),
         "spectra": _spectra_payloads(panel, panel_dir),
         "profiles": _embedded_profiles(panel, factory),
     }
@@ -89,7 +92,7 @@ def _embedded_profiles(panel: Panel, factory) -> dict[str, str]:
     return embedded
 
 
-def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
+def _images_data(panel: Panel, panel_dir, mode: str, output_dir=None) -> list[dict]:
     """Collect the pictures attached to zones and measurements.
 
     Each item carries the owner (zone or measurement) so the page can
@@ -105,7 +108,7 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "label": image.label,
                 "notes": image.notes,
                 "filename": image.file.filename,
-                "src": _image_src(panel, image.file, panel_dir, mode),
+                "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
             })
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
@@ -119,17 +122,20 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "label": image.label,
                 "notes": image.notes,
                 "filename": image.file.filename,
-                "src": _image_src(panel, image.file, panel_dir, mode),
+                "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
             })
     return items
 
 
-def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
+def _image_src(panel: Panel, ref, panel_dir, mode: str,
+               output_dir=None) -> str | None:
     """Resolve one image reference to a displayable source.
 
     "embedded" returns a base64 data URI; "separate" copies the file to
-    a pieces/ folder next to the future HTML and returns the relative
-    path; "none" returns None (reference listed, picture not exported).
+    a pieces/ folder next to the future HTML (``output_dir``) and
+    returns the relative path — two different files sharing a name get
+    distinct copies (name_2.ext…), an identical file is reused;
+    "none" returns None (reference listed, picture not exported).
     """
     resolved, state = file_integrity.resolve_ref(
         ref, panel_dir,
@@ -141,12 +147,26 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
     if mode == "embedded":
         return _data_uri(resolved, _photo_mime(resolved))
     if mode == "separate":
-        pieces = pathlib.Path(panel_dir).parent / "pieces"
-        pieces.mkdir(exist_ok=True)
+        pieces = (
+            pathlib.Path(output_dir) if output_dir
+            else pathlib.Path(panel_dir).parent
+        ) / "pieces"
+        pieces.mkdir(parents=True, exist_ok=True)
         target = pieces / resolved.name
+        relative = f"pieces/{resolved.name}"
+        if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
+            index = 2
+            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+            while candidate.exists() and not filecmp.cmp(
+                resolved, candidate, shallow=False
+            ):
+                index += 1
+                candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+            target = candidate
+            relative = f"pieces/{target.name}"
         if not target.exists():
             shutil.copyfile(resolved, target)
-        return f"pieces/{resolved.name}"
+        return relative
     return None
 
 
@@ -155,7 +175,8 @@ def write_html_export(
     images_mode: str = "embedded", factory=None,
 ) -> pathlib.Path:
     """Build the export document (with the dialog options) and write it
-    atomically to ``path``."""
+    atomically to ``path``; the separate pieces/ folder is created next
+    to it."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -165,6 +186,7 @@ def write_html_export(
             include_attachments=include_attachments,
             images_mode=images_mode,
             factory=factory,
+            output_dir=path.parent,
         ),
         encoding="utf-8",
     )
@@ -173,18 +195,17 @@ def write_html_export(
 
 
 def _resolved_size(ref, panel_dir, panel) -> int:
-    """Size in bytes of a referenced file, 0 when it cannot be resolved."""
-    path, state = resolve_ref(
-        ref, panel_dir,
-        file_integrity.resolve_search_dirs(panel, panel_dir),
-        panel.data_roots,
-    )
-    if state != file_integrity.FileRef.RESOLVED or path is None:
-        return 0
+    """Size in bytes of a referenced file, WITHOUT hashing or directory
+    walks (instant estimate): the file is taken where the reference says
+    it is; a relocated file falls back to the size stored at enrolment
+    (``byte_size``)."""
+    candidate = pathlib.Path(panel_dir) / ref.relative
     try:
-        return path.stat().st_size
+        if candidate.is_file():
+            return candidate.stat().st_size
     except OSError:
-        return 0
+        pass
+    return int(getattr(ref, "byte_size", 0) or 0)
 
 
 def estimate_export_sizes(
@@ -198,7 +219,9 @@ def estimate_export_sizes(
     ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
     (plotly.js + display engine, always present) and ``total`` (the
     estimated HTML size: fixed parts plus the base64 footprint of the
-    embedded data). Unresolvable files count for 0.
+    embedded data). No file is hashed and no directory is walked: files
+    in place are measured directly, relocated ones use the size stored
+    at enrolment — the estimate stays instantaneous even on big trees.
     """
     photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
     attachments = (

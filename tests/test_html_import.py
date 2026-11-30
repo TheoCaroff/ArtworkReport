@@ -295,13 +295,12 @@ def test_export_separate_mode_writes_pieces_and_reimports(tmp_path):
     project = tmp_path / "projet"
     project.mkdir()
     panel = _make_panel(project)
-    export = tmp_path / "Ba25.html"
-    export.write_text(
-        build_export_document(panel, project, images_mode="separate"),
-        encoding="utf-8",
-    )
-    assert (tmp_path / "pieces" / "zone_detail.png").exists()
-    assert (tmp_path / "pieces" / "mesure_capture.png").exists()
+    export = write_html_export(panel, project, tmp_path / "export" / "Ba25.html",
+                               images_mode="separate")
+    pieces = tmp_path / "export" / "pieces"
+    assert (pieces / "zone_detail.png").exists()
+    assert (pieces / "mesure_capture.png").exists()
+    assert not (tmp_path / "pieces").exists()
     content = export.read_text(encoding="utf-8")
     assert '<img src="data:image/png;base64' not in content
     assert "pieces/zone_detail.png" in content
@@ -318,6 +317,54 @@ def test_export_separate_mode_writes_pieces_and_reimports(tmp_path):
     )
     assert measure_image is not None
     assert measure_image.read_bytes() == b"\x89PNG-fake-measure-image"
+
+
+def test_export_separate_mode_keeps_same_name_different_files(tmp_path):
+    project = tmp_path / "projet"
+    project.mkdir()
+    panel = Panel(name="Ba25")
+    zone = Zone(id="", name="Rouge A")
+    panel.zones.append(zone)
+    first = project / "image.png"
+    first.write_bytes(b"first-image-content")
+    second = project / "autre" / "image.png"
+    second.parent.mkdir()
+    second.write_bytes(b"different-image-content")
+    zone.images.append(ImageRef(id="", file=make_file_ref(first, project)))
+    zone.images.append(ImageRef(id="", file=make_file_ref(second, project)))
+
+    export = write_html_export(
+        panel, project, tmp_path / "export" / "Ba25.html",
+        images_mode="separate",
+    )
+    pieces = tmp_path / "export" / "pieces"
+    assert (pieces / "image.png").read_bytes() == b"first-image-content"
+    assert (pieces / "image_2.png").read_bytes() == b"different-image-content"
+    content = export.read_text(encoding="utf-8")
+    assert "pieces/image.png" in content
+    assert "pieces/image_2.png" in content
+
+    out = tmp_path / "import"
+    result = html_import.import_html_report(
+        export, base_path=out / "Ba25.panel.json", data_dir=out / "donnees",
+    )
+    images = result.panel.zones[0].images
+    assert sorted(
+        _resolved(result.panel, out, image.file).read_bytes()
+        for image in images
+    ) == [b"different-image-content", b"first-image-content"]
+
+
+def test_estimate_uses_the_stored_size_without_touching_the_tree(tmp_path):
+    from artworkreport.services import html_export
+
+    panel = _make_panel(tmp_path)
+    source = tmp_path / "Ba25_A-xrf.mca"
+    stored = source.stat().st_size
+    source.unlink()  # déplacé ailleurs : l'estimation ne doit rien chercher
+    sizes = html_export.estimate_export_sizes(panel, tmp_path)
+    assert sizes["attachments"] == stored
+    assert sizes["photo"] == (tmp_path / "photo.jpg").stat().st_size
 
 
 def test_export_none_mode_lists_references_only(tmp_path):
