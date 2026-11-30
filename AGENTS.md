@@ -58,7 +58,12 @@ src/artworkreport/
 │   ├── spectrum_data.py        séries de mesures → données de tracé (spectres)
 │   ├── html_export.py          export HTML autonome : page unique autoportante,
 │   │                           manifeste ar-manifest + bloc ar-data, zips côté
-│   │                           client, page bilingue (fr/en)
+│   │                           client, page bilingue (fr/en) ; embarque les
+│   │                           définitions des profils non natifs du panneau
+│   ├── html_import.py          réimport d'un export HTML : manifeste contrôlé,
+│   │                           fichiers embarqués extraits (SHA-256 vérifié)
+│   │                           dans un dossier de données choisi, profils
+│   │                           embarqués matérialisés, .panel.json reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML
 ├── readers/
@@ -81,6 +86,9 @@ src/artworkreport/
     ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
     ├── image_block.py          bloc « images » réutilisable (zones et mesures)
     ├── import_types.py         assistant « Importer les données par type… »
+    ├── export_html_dialog.py   options d'export HTML : mode des images
+    │                           (embarqué/pieces/seules) + pièces jointes,
+    │                           estimation de la taille du rapport
     └── dock_titlebar.py        barres de titre : verrouiller, indocable, détacher
 ```
 
@@ -136,7 +144,9 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (160 tests + 1 skip à la v1.1). Technique pour les bibliothèques
+  (184 tests + 1 skip conditionnel à la date de ce fichier : la
+   vérification `node --check` du bootstrap est sautée si Node.js
+   est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
   1. télécharger les `.deb` Debian (amd64, trixie) nécessaires — libgl1,
      libglib2.0-0t64, libxkbcommon0, libfontconfig1, libfreetype6,
@@ -204,10 +214,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et
    par type côté client, sommaire), service `services/html_export.py`,
-   menu Fichier → « Exporter le rapport HTML… ». Reste à venir sur ce
-   chantier : boîte de dialogue des modes d'export des images
-   (embarqué/séparé/aucun, estimation des tailles) et réimport du HTML
-   dans la GUI (blocs `ar-manifest`/`ar-data` déjà en place).
+   menu Fichier → « Exporter le rapport HTML… ». **Réimport livré** :
+   `services/html_import.py` + menu Fichier → « Importer un rapport HTML… »
+   (fichiers extraits dans un dossier de données choisi, SHA-256 vérifiés,
+   profils non natifs embarqués puis matérialisés à côté du panneau,
+   conflit de base existante soumis à confirmation). **Dialogue des
+   modes d'export livré** (`gui/export_html_dialog.py`) : mode des
+   images (embarqué/séparé `pieces/`/références seules), pièces
+   jointes, estimation de taille instantanée (page mesurée à vide +
+   données×4/3, aucune donnée n'étant écrite deux fois).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
    d'œuvres différentes (application uniquement). Racine « Objet » dans
    l'arbre déjà en place.
@@ -241,6 +256,19 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   lance avec `set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
 - L'arbre des zones n'affiche que les points **créés** par l'utilisateur ;
   masquer une zone masque ses points ; la case de la racine pilotée tout.
+- **Export HTML — données en un seul exemplaire** : les payloads (photo,
+  fichiers, images) ne sont écrits que dans le bloc `ar-data` ; les
+  balises rendues portent des attributs (`data-photo-id`,
+  `data-ar-image="<index>"`, `data-ar-download="<id mesure>"`) que le
+  bootstrap remplit au chargement. L'estimation du dialogue
+  (`estimate_export_sizes`) en tient compte : total = page (rendu à
+  vide, sans I/O) + données×4/3 ; les séries des spectres n'y sont pas.
+- **Réimport HTML** : la lecture est refaite depuis les fichiers extraits
+  avec les profils courants — le bloc `spectra` de l'export n'est jamais
+  réimporté. `MainWindow._refresh_factory()` reconstruit la factory à
+  chaque ouverture en matérialisant les définitions embarquées dans
+  `panel.read_profiles` (valeur = texte YAML avec racine `profile:`) ; une
+  valeur égale à sa clé reste l'ancien registre clé→clé.
 - **i18n — deux pièges costs que l'i18n a révélés** :
   1. `path, _ = QFileDialog...` dans une fonction qui appelle aussi la
      traduction `_()` : l'assignation fait de `_` une variable locale

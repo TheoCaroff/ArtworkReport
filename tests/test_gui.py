@@ -984,3 +984,131 @@ def test_close_event_saves_session(app, tmp_path, monkeypatch):
     data = window_session.last_panel_path()
     assert data and data.endswith("ObjetFermé.panel.json")
     assert window_session.window_state_b64()
+
+
+def test_import_html_report_rebuilds_the_panel(app, tmp_path, monkeypatch):
+    """Fichier > Importer un rapport HTML : le panneau exporté est reconstruit."""
+    from PySide6.QtWidgets import QFileDialog
+
+    from artworkreport.services import html_export
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(
+        window.panel, panel_dir / "photo.png", panel_dir
+    )
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+    export_path = tmp_path / "export" / "Ba25.html"
+    html_export.write_html_export(window.panel, panel_dir, export_path)
+    panel_id = window.panel.id
+    window.panel = None
+    window.panel_dir = None
+
+    target = tmp_path / "import" / "Ba25.panel.json"
+    data_dir = tmp_path / "import" / "donnees"
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName",
+        staticmethod(lambda *a, **k: (str(export_path), "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName",
+        staticmethod(lambda *a, **k: (str(target), "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory",
+        staticmethod(lambda *a, **k: str(data_dir)),
+    )
+
+    window.import_html_report()
+
+    assert window.panel is not None
+    assert window.panel.id == panel_id
+    assert target.exists()
+    assert window.current_photo_id == photo_ref.id
+    reloaded = panel_repository.load(target)
+    assert reloaded.id == panel_id
+    window.close()
+
+
+def test_export_html_dialog_modes_and_estimate(app, tmp_path):
+    from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(window.panel, panel_dir / "photo.png", panel_dir)
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+
+    dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
+    assert dialog.images_mode() == "embedded"
+    assert dialog.include_attachments() is True
+    assert "Taille totale estimée" in dialog.estimate_label.text()
+
+    dialog.radio_separate.setChecked(True)
+    assert dialog.images_mode() == "separate"
+    assert "pieces/" in dialog.estimate_label.text()
+
+    dialog.radio_none.setChecked(True)
+    dialog.attachments_box.setChecked(False)
+    assert dialog.images_mode() == "none"
+    assert dialog.include_attachments() is False
+    assert dialog.options() == {
+        "include_attachments": False,
+        "images_mode": "none",
+    }
+    window.close()
+
+
+def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
+    """Export through the real GUI method with the dialog options."""
+    from PySide6.QtWidgets import QDialog
+
+    from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    image = QImage(120, 90, QImage.Format_RGB32)
+    image.fill(0)
+    image.save(str(panel_dir / "photo.png"))
+
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Ba25")
+    window.panel_dir = panel_dir
+    photo_ref = panel_service.add_photo(
+        window.panel, panel_dir / "photo.png", panel_dir
+    )
+    panel_service.set_main_photo(window.panel, photo_ref.id)
+
+    dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
+    dialog.radio_none.setChecked(True)
+    dialog.attachments_box.setChecked(False)
+    # exec() opens a modal loop: simulate the user clicking OK.
+    dialog.exec = lambda: QDialog.DialogCode.Accepted
+    monkeypatch.setattr(
+        "artworkreport.gui.main_window.ExportHtmlDialog",
+        lambda *a, **k: dialog,
+    )
+    monkeypatch.setattr(
+        "artworkreport.gui.main_window.QFileDialog.getSaveFileName",
+        staticmethod(lambda *a, **k: (str(tmp_path / "out.html"), "")),
+    )
+
+    window.export_html_report()
+
+    content = (tmp_path / "out.html").read_text(encoding="utf-8")
+    assert '<img src="data:image/png;base64' not in content
+    assert "data:application/octet-stream;base64" not in content
+    window.close()

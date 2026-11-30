@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import pathlib
+import re
 from typing import Any
 
 import yaml
@@ -166,3 +167,42 @@ def classify(path: pathlib.Path, profiles: dict[str, Profile]) -> Profile | None
         if score is not None and (best is None or score > best[0]):
             best = (score, profile)
     return best[1] if best else None
+
+
+def is_definition(text: object) -> bool:
+    """Tell whether a ``read_profiles`` value is an embedded YAML definition.
+
+    Panels written before profile embedding store plain keys (the value is
+    the key itself); an embedded definition is a YAML document with a
+    ``profile`` root carrying at least an ``id``.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return False
+    try:
+        document = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return False
+    return (
+        isinstance(document, dict)
+        and isinstance(document.get("profile"), dict)
+        and "id" in document["profile"]
+    )
+
+
+def definition_to_yaml(profile: Profile) -> str:
+    """Serialise a profile as YAML text for embedding (export, panel)."""
+    return yaml.safe_dump(profile.raw, allow_unicode=True, sort_keys=False)
+
+
+def materialize_definitions(definitions: dict[str, str], directory) -> pathlib.Path | None:
+    """Write embedded profile definitions as YAML files in ``directory``
+    (created if needed) so a ReaderFactory can load them as user profiles.
+    Returns the directory, or None when there is nothing to write."""
+    if not definitions:
+        return None
+    directory = pathlib.Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for key, text in definitions.items():
+        safe = re.sub(r"[^\w.@-]+", "_", str(key))
+        (directory / f"{safe}.yaml").write_text(text, encoding="utf-8")
+    return directory

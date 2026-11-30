@@ -84,7 +84,9 @@ et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
 Menu **Fichier → « Exporter le rapport HTML… »** : génère le rapport
-autonome décrit dans la section suivante.
+autonome décrit dans la section suivante. Menu **Fichier → « Importer
+un rapport HTML… »** : reconstruit un objet exploitable depuis un
+rapport exporté (voir « Réimport du rapport HTML »).
 
 ## Session (v1.1)
 
@@ -124,7 +126,29 @@ navigateur, sans installation, sans serveur ni connexion Internet
 Deux blocs JSON embarqués (`ar-manifest`, `ar-data`) décrivent l'export et
 le panneau complet : le fichier exporté reste une source de données
 structurée, indépendante du logiciel, exploitable pour un réimport
-ultérieur.
+ultérieur. Les définitions des profils de lecture non natifs utilisés
+par le panneau sont également embarquées, afin qu'un import sur une
+autre machine relise les données exactement comme cet export. Les
+données embarquées (photo, fichiers, images) ne figurent **qu'une
+seule fois** dans le fichier, dans le bloc `ar-data` : le JavaScript
+de la page alimente les images et les liens de téléchargement à
+l'affichage, ce qui divise d'un tiers la taille du rapport.
+
+## Réimport du rapport HTML
+
+Menu **Fichier → « Importer un rapport HTML… »** : un export HTML
+redevient un objet de travail. L'application vérifie le format et la
+version du fichier, reconstruit le panneau complet (identifiants
+permanents, zones, mesures, points, commentaires) et extrait les
+fichiers embarqués — photo du panneau, fichiers de mesures, images des
+zones et mesures — dans un **dossier de données choisi à l'import**,
+chacun étant vérifié par son SHA-256. Les profils de lecture embarqués
+sont matérialisés à côté des données et relisent les spectres
+exactement comme à l'export. Les éléments non embarqués (export fait
+sans pièces jointes ou sans images) restent à relocaliser, signalés
+explicitement, jamais rattachés en silence. Si une base du même objet
+existe déjà à l'emplacement choisi, le remplacement est demandé
+(l'ancienne version est conservée en `.bak`).
 
 ## Fenêtres d'analyse (XRF / OAS / Raman)
 
@@ -357,10 +381,6 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
-- **Export HTML, suite** : boîte de dialogue d'export avec choix du mode
-des images des zones et mesures (embarqué / dossier `pieces/` séparé /
-références seules, avec estimation des tailles) et réimport du fichier
-exporté dans l'application.
 - **Multi-panneau** : travailler sur plusieurs panneaux en même temps
   (superposition de courbes venant d'œuvres différentes — côté application
   uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier

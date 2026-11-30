@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import filecmp
 import html
 import json
 import mimetypes
@@ -21,6 +22,11 @@ from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
+from artworkreport.profile_service import (
+    definition_to_yaml,
+    is_definition,
+    load_builtin_profiles,
+)
 from artworkreport.services import file_integrity
 
 EXPORT_FORMAT = "artworkreport-html-export"
@@ -29,7 +35,7 @@ EXPORT_VERSION = 1
 
 def build_export_document(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded",
+    images_mode: str = "embedded", factory=None, output_dir=None,
 ) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
@@ -38,7 +44,12 @@ def build_export_document(
     listed in the attachments section. ``images_mode`` drives the zone
     and measurement pictures: "embedded" (base64 in the page),
     "separate" (files copied to a pieces/ folder next to the HTML) or
-    "none" (references listed only).
+    "none" (references listed only). ``output_dir`` is the folder that
+    will receive the HTML file: the separate pieces/ folder is created
+    there (next to the panel directory when not given). When ``factory``
+    is given, the definitions of the non-builtin reading profiles used
+    by the panel are embedded too (``profiles`` block), so an import on
+    another machine reads the data exactly as this export does.
     """
     manifest = {
         "format": EXPORT_FORMAT,
@@ -53,13 +64,34 @@ def build_export_document(
         "panel": panel.to_dict(),
         "photos": _photos_data(panel, panel_dir, include_attachments),
         "attachments": _attachments_data(panel, panel_dir, include_attachments),
-        "images": _images_data(panel, panel_dir, images_mode),
+        "images": _images_data(panel, panel_dir, images_mode, output_dir),
         "spectra": _spectra_payloads(panel, panel_dir),
+        "profiles": _embedded_profiles(panel, factory),
     }
     return _render_page(panel, manifest, data)
 
 
-def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
+def _embedded_profiles(panel: Panel, factory) -> dict[str, str]:
+    """YAML definitions of the non-builtin profiles used by the panel.
+
+    Definitions already embedded in the panel (imported panels carry
+    theirs) travel unchanged; plain keys are resolved through ``factory``
+    when it is provided. Builtin profiles ship with the package and are
+    never embedded.
+    """
+    builtin = set(load_builtin_profiles())
+    embedded: dict[str, str] = {}
+    for key, value in (panel.read_profiles or {}).items():
+        if value != key and is_definition(value):
+            embedded[key] = value
+        elif key not in builtin and factory is not None:
+            profile = factory.profiles.get(key)
+            if profile is not None:
+                embedded[key] = definition_to_yaml(profile)
+    return embedded
+
+
+def _images_data(panel: Panel, panel_dir, mode: str, output_dir=None) -> list[dict]:
     """Collect the pictures attached to zones and measurements.
 
     Each item carries the owner (zone or measurement) so the page can
@@ -75,7 +107,8 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "label": image.label,
                 "notes": image.notes,
                 "filename": image.file.filename,
-                "src": _image_src(panel, image.file, panel_dir, mode),
+                "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
+                "index": len(items),
             })
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
@@ -89,17 +122,21 @@ def _images_data(panel: Panel, panel_dir, mode: str) -> list[dict]:
                 "label": image.label,
                 "notes": image.notes,
                 "filename": image.file.filename,
-                "src": _image_src(panel, image.file, panel_dir, mode),
+                "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
+                "index": len(items),
             })
     return items
 
 
-def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
+def _image_src(panel: Panel, ref, panel_dir, mode: str,
+               output_dir=None) -> str | None:
     """Resolve one image reference to a displayable source.
 
     "embedded" returns a base64 data URI; "separate" copies the file to
-    a pieces/ folder next to the future HTML and returns the relative
-    path; "none" returns None (reference listed, picture not exported).
+    a pieces/ folder next to the future HTML (``output_dir``) and
+    returns the relative path — two different files sharing a name get
+    distinct copies (name_2.ext…), an identical file is reused;
+    "none" returns None (reference listed, picture not exported).
     """
     resolved, state = file_integrity.resolve_ref(
         ref, panel_dir,
@@ -111,23 +148,170 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str) -> str | None:
     if mode == "embedded":
         return _data_uri(resolved, _photo_mime(resolved))
     if mode == "separate":
-        pieces = pathlib.Path(panel_dir).parent / "pieces"
-        pieces.mkdir(exist_ok=True)
+        pieces = (
+            pathlib.Path(output_dir) if output_dir
+            else pathlib.Path(panel_dir).parent
+        ) / "pieces"
+        pieces.mkdir(parents=True, exist_ok=True)
         target = pieces / resolved.name
+        relative = f"pieces/{resolved.name}"
+        if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
+            index = 2
+            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+            while candidate.exists() and not filecmp.cmp(
+                resolved, candidate, shallow=False
+            ):
+                index += 1
+                candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+            target = candidate
+            relative = f"pieces/{target.name}"
         if not target.exists():
             shutil.copyfile(resolved, target)
-        return f"pieces/{resolved.name}"
+        return relative
     return None
 
 
-def write_html_export(panel: Panel, panel_dir, path) -> pathlib.Path:
-    """Build the export document and write it atomically to ``path``."""
+def write_html_export(
+    panel: Panel, panel_dir, path, *, include_attachments: bool = True,
+    images_mode: str = "embedded", factory=None,
+) -> pathlib.Path:
+    """Build the export document (with the dialog options) and write it
+    atomically to ``path``; the separate pieces/ folder is created next
+    to it."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(build_export_document(panel, panel_dir), encoding="utf-8")
+    tmp.write_text(
+        build_export_document(
+            panel, panel_dir,
+            include_attachments=include_attachments,
+            images_mode=images_mode,
+            factory=factory,
+            output_dir=path.parent,
+        ),
+        encoding="utf-8",
+    )
     tmp.replace(path)
     return path
+
+
+def _resolved_size(ref, panel_dir, panel) -> int:
+    """Size in bytes of a referenced file, WITHOUT hashing or directory
+    walks (instant estimate): the file is taken where the reference says
+    it is; a relocated file falls back to the size stored at enrolment
+    (``byte_size``)."""
+    candidate = pathlib.Path(panel_dir) / ref.relative
+    try:
+        if candidate.is_file():
+            return candidate.stat().st_size
+    except OSError:
+        pass
+    return int(getattr(ref, "byte_size", 0) or 0)
+
+
+def _page_overhead(panel: Panel) -> int:
+    """Size of the rendered page WITHOUT any embedded payload: CSS, HTML
+    structure, photo and picture placeholders, measures table, plotly.js
+    and the display engine (pure string building, no file access). The
+    embedded payloads live only in the ar-data block: the total is this
+    page plus ONCE their base64 footprint."""
+    photos = [
+        {"id": p.id, "role": p.role, "filename": p.file.filename,
+         "sha256": "", "data_uri": None}
+        for p in panel.photos
+    ]
+    attachments = [
+        {"measurement_id": m.id,
+         "label": m.name or m.source_file.filename,
+         "filename": m.source_file.filename, "sha256": "",
+         "data_uri": None, "zone": "", "folder": ""}
+        for m in panel.measurements
+    ]
+    images = []
+    for zone in panel.zones:
+        for image in zone.images:
+            images.append({
+                "owner_type": "zone", "owner_id": zone.id,
+                "owner_name": zone.name, "label": image.label,
+                "notes": image.notes, "filename": image.file.filename,
+                "src": None, "index": len(images),
+            })
+    for measurement in panel.measurements:
+        for image in measurement.images:
+            images.append({
+                "owner_type": "measurement", "owner_id": measurement.id,
+                "owner_name": measurement.name
+                    or measurement.source_file.filename,
+                "zone_name": "", "label": image.label,
+                "notes": image.notes, "filename": image.file.filename,
+                "src": None, "index": len(images),
+            })
+    data = {
+        "panel": panel.to_dict(),
+        "photos": photos,
+        "attachments": attachments,
+        "images": images,
+        "spectra": {},
+    }
+    manifest = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION}
+    return len(_render_page(panel, manifest, data).encode("utf-8"))
+
+
+def estimate_export_sizes(
+    panel: Panel, panel_dir, *, include_attachments: bool = True,
+    images_mode: str = "embedded", factory=None,
+) -> dict:
+    """Byte sizes of the data sections of the future export.
+
+    Returns ``photo``, ``attachments`` and ``images`` (bytes of the files
+    that would be embedded in the page), ``pieces`` (the separate
+    ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
+    (plotly.js + display engine, for display) and ``page`` (the rendered
+    page WITHOUT payloads — already includes the fixed scripts) and
+    ``total`` (the estimated HTML size). The payloads are embedded ONCE
+    (in the ar-data block; the page tags are filled by JavaScript at
+    display time), so the base64 footprint is counted once. No file is
+    hashed and no directory is walked: files in place are measured
+    directly, relocated ones use the size stored at enrolment — the
+    estimate stays instantaneous even on big trees. The JSON of the
+    spectra series (rebuilt from the files at export time) is not
+    included.
+    """
+    photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
+    attachments = (
+        sum(_resolved_size(m.source_file, panel_dir, panel)
+            for m in panel.measurements)
+        if include_attachments else 0
+    )
+    images = (
+        images_bytes_total(panel, panel_dir)
+        if images_mode == "embedded" else 0
+    )
+    pieces = images_bytes_total(panel, panel_dir) \
+        if images_mode == "separate" else 0
+    fixed = len(plotly_js_source().encode("utf-8")) + \
+        len(engine_js_source().encode("utf-8"))
+    page = _page_overhead(panel)
+    data = photo + attachments + images
+    return {
+        "photo": photo,
+        "attachments": attachments,
+        "images": images,
+        "pieces": pieces,
+        "fixed": fixed,
+        "page": page,
+        "total": page + data * 4 // 3,
+    }
+
+
+def images_bytes_total(panel: Panel, panel_dir) -> int:
+    """Total bytes of every zone/measurement picture that can be resolved."""
+    return (
+        sum(_resolved_size(i.file, panel_dir, panel)
+            for z in panel.zones for i in z.images)
+        + sum(_resolved_size(i.file, panel_dir, panel)
+              for m in panel.measurements for i in m.images)
+    )
 
 
 def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
@@ -300,6 +484,29 @@ _BOOTSTRAP_JS = """
     var data = JSON.parse(
         document.getElementById("ar-data").textContent
     );
+    // The embedded payloads live ONLY in ar-data: fill the rendered
+    // tags (photo, zone/measurement pictures, download links) from it.
+    (data.photos || []).forEach(function (p) {
+        if (!p.data_uri) return;
+        var wrap = document.querySelector('[data-photo-id="' + p.id + '"]');
+        if (wrap) {
+            var img = wrap.querySelector("img");
+            if (img) { img.src = p.data_uri; }
+        }
+    });
+    (data.images || []).forEach(function (im) {
+        if (!im.src) return;
+        var img = document.querySelector(
+            'img[data-ar-image="' + im.index + '"]'
+        );
+        if (img) { img.src = im.src; }
+    });
+    (data.attachments || []).forEach(function (a) {
+        if (!a.data_uri) return;
+        document.querySelectorAll(
+            'a[data-ar-download="' + a.measurement_id + '"]'
+        ).forEach(function (link) { link.href = a.data_uri; });
+    });
     var spectra = data.spectra || {};
     var currentTab = null;
     var treeReady = false;
@@ -882,7 +1089,7 @@ def _images_html(items: list[dict]) -> str:
             )
             if item["src"]:
                 parts.append(
-                    f'<figure><img src="{item["src"]}" '
+                    f'<figure><img data-ar-image="{item["index"]}" '
                     f'alt="{caption}">'
                     f"<figcaption>{caption}"
                     f"{(' — ' + html.escape(item['notes'])) if item['notes'] else ''}"
@@ -911,8 +1118,7 @@ def _photos_html(photos: list[dict]) -> str:
             '<div class="ar-photo-wrap" data-photo-id="'
             f'{photo["id"]}">'
             '<div class="ar-photo-box">'
-            f'<img class="ar-photo" alt="{caption}" '
-            f'src="{photo["data_uri"]}">'
+            f'<img class="ar-photo" alt="{caption}">'
             "</div>"
             "</div>"
         )
@@ -920,7 +1126,6 @@ def _photos_html(photos: list[dict]) -> str:
 
 
 def _spectra_html(spectra: dict) -> str:
-    parts = []
     tabs = []
     panels = []
     for key, chart_title in _ANALYSIS_SECTIONS:
@@ -1004,7 +1209,7 @@ def _measurement_row(measurement, attachments: dict) -> str:
     link = ""
     attachment = attachments.get(entry["id"]) or {}
     if attachment.get("data_uri"):
-        link = (f'<a href="{attachment["data_uri"]}" '
+        link = (f'<a data-ar-download="{entry["id"]}" href="#" '
                 f'download="{entry["filename"]}">Télécharger</a>')
     return (
         '<tr class="ar-measure-row" data-zone-id="'
