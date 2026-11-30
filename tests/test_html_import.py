@@ -276,7 +276,7 @@ def test_estimate_export_sizes_matches_the_files(tmp_path):
     assert sizes["page"] > 0
     assert sizes["total"] == sizes["page"] + (
         photo_size + source_size + images_size
-    ) * 8 // 3
+    ) * 4 // 3
 
 
 def test_estimate_matches_the_real_document_size(tmp_path):
@@ -301,7 +301,7 @@ def test_estimate_export_sizes_follows_the_options(tmp_path):
     assert sizes["images"] == 0
     assert sizes["photo"] == (tmp_path / "photo.jpg").stat().st_size
     assert sizes["total"] == (
-        sizes["page"] + sizes["photo"] * 8 // 3
+        sizes["page"] + sizes["photo"] * 4 // 3
     )
 
 
@@ -412,3 +412,40 @@ def test_write_html_export_forwards_the_dialog_options(tmp_path):
     assert "data:application/octet-stream;base64" not in content
     assert "zone_detail.png" in content
 
+
+
+def test_payloads_appear_only_once_in_the_document(tmp_path):
+    """The embedded payloads live only in the ar-data block: the rendered
+    page (tags) refers to them and the bootstrap fills them at display."""
+    import re
+
+    panel = _make_panel(tmp_path)
+    document = build_export_document(panel, tmp_path)
+    photo_uri = re.search(
+        r'data:image/jpeg;base64,[A-Za-z0-9+/=]+', document
+    ).group(0)
+    assert document.count(photo_uri) == 1
+    without_data = re.sub(
+        r'<script id="ar-data" type="application/json">.*?</script>',
+        "", document, flags=re.DOTALL,
+    )
+    assert "data:image/jpeg" not in without_data
+    assert 'data-ar-image="0"' in document
+    assert 'data-ar-download="' in document
+    assert '<img class="ar-photo" alt="' in document
+
+
+def test_bootstrap_javascript_is_syntactically_valid(tmp_path):
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None:
+        pytest.skip("node indisponible")
+    from artworkreport.services.html_export import _BOOTSTRAP_JS
+
+    script = tmp_path / "bootstrap.js"
+    script.write_text(_BOOTSTRAP_JS, encoding="utf-8")
+    result = subprocess.run(
+        ["node", "--check", str(script)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr

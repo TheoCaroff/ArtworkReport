@@ -252,6 +252,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   lance avec `set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
 - L'arbre des zones n'affiche que les points **créés** par l'utilisateur ;
   masquer une zone masque ses points ; la case de la racine pilotée tout.
+- **Export HTML — données en un seul exemplaire** : les payloads (photo,
+  fichiers, images) ne sont écrits que dans le bloc `ar-data` ; les
+  balises rendues portent des attributs (`data-photo-id`,
+  `data-ar-image="<index>"`, `data-ar-download="<id mesure>"`) que le
+  bootstrap remplit au chargement. L'estimation du dialogue
+  (`estimate_export_sizes`) en tient compte : total = page (rendu à
+  vide, sans I/O) + données×4/3 ; les séries des spectres n'y sont pas.
 - **Réimport HTML** : la lecture est refaite depuis les fichiers extraits
   avec les profils courants — le bloc `spectra` de l'export n'est jamais
   réimporté. `MainWindow._refresh_factory()` reconstruit la factory à

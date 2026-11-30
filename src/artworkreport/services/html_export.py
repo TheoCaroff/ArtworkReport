@@ -109,6 +109,7 @@ def _images_data(panel: Panel, panel_dir, mode: str, output_dir=None) -> list[di
                 "notes": image.notes,
                 "filename": image.file.filename,
                 "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
+                "index": len(items),
             })
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
@@ -123,6 +124,7 @@ def _images_data(panel: Panel, panel_dir, mode: str, output_dir=None) -> list[di
                 "notes": image.notes,
                 "filename": image.file.filename,
                 "src": _image_src(panel, image.file, panel_dir, mode, output_dir),
+                "index": len(items),
             })
     return items
 
@@ -210,15 +212,46 @@ def _resolved_size(ref, panel_dir, panel) -> int:
 
 def _page_overhead(panel: Panel) -> int:
     """Size of the rendered page WITHOUT any embedded payload: CSS, HTML
-    structure, measures table, plotly.js and the display engine (pure
-    string building, no file access). Every embedded payload is written
-    TWICE in the final file (the ar-data JSON block and the rendered
-    tag); the total is this page plus twice their base64 footprint."""
+    structure, photo and picture placeholders, measures table, plotly.js
+    and the display engine (pure string building, no file access). The
+    embedded payloads live only in the ar-data block: the total is this
+    page plus ONCE their base64 footprint."""
+    photos = [
+        {"id": p.id, "role": p.role, "filename": p.file.filename,
+         "sha256": "", "data_uri": None}
+        for p in panel.photos
+    ]
+    attachments = [
+        {"measurement_id": m.id,
+         "label": m.name or m.source_file.filename,
+         "filename": m.source_file.filename, "sha256": "",
+         "data_uri": None, "zone": "", "folder": ""}
+        for m in panel.measurements
+    ]
+    images = []
+    for zone in panel.zones:
+        for image in zone.images:
+            images.append({
+                "owner_type": "zone", "owner_id": zone.id,
+                "owner_name": zone.name, "label": image.label,
+                "notes": image.notes, "filename": image.file.filename,
+                "src": None, "index": len(images),
+            })
+    for measurement in panel.measurements:
+        for image in measurement.images:
+            images.append({
+                "owner_type": "measurement", "owner_id": measurement.id,
+                "owner_name": measurement.name
+                    or measurement.source_file.filename,
+                "zone_name": "", "label": image.label,
+                "notes": image.notes, "filename": image.file.filename,
+                "src": None, "index": len(images),
+            })
     data = {
         "panel": panel.to_dict(),
-        "photos": [],
-        "attachments": [],
-        "images": [],
+        "photos": photos,
+        "attachments": attachments,
+        "images": images,
         "spectra": {},
     }
     manifest = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION}
@@ -236,13 +269,14 @@ def estimate_export_sizes(
     ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
     (plotly.js + display engine, for display) and ``page`` (the rendered
     page WITHOUT payloads — already includes the fixed scripts) and
-    ``total`` (the estimated HTML size). Each embedded payload is
-    written twice (ar-data JSON block + rendered tag), hence the base64
-    footprint counted twice. No file is hashed and no directory is
-    walked: files in place are measured directly, relocated ones use the
-    size stored at enrolment — the estimate stays instantaneous even on
-    big trees. The JSON of the spectra series (rebuilt from the files at
-    export time) is not included.
+    ``total`` (the estimated HTML size). The payloads are embedded ONCE
+    (in the ar-data block; the page tags are filled by JavaScript at
+    display time), so the base64 footprint is counted once. No file is
+    hashed and no directory is walked: files in place are measured
+    directly, relocated ones use the size stored at enrolment — the
+    estimate stays instantaneous even on big trees. The JSON of the
+    spectra series (rebuilt from the files at export time) is not
+    included.
     """
     photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
     attachments = (
@@ -267,7 +301,7 @@ def estimate_export_sizes(
         "pieces": pieces,
         "fixed": fixed,
         "page": page,
-        "total": page + data * 8 // 3,
+        "total": page + data * 4 // 3,
     }
 
 
@@ -451,6 +485,29 @@ _BOOTSTRAP_JS = """
     var data = JSON.parse(
         document.getElementById("ar-data").textContent
     );
+    // The embedded payloads live ONLY in ar-data: fill the rendered
+    // tags (photo, zone/measurement pictures, download links) from it.
+    (data.photos || []).forEach(function (p) {
+        if (!p.data_uri) return;
+        var wrap = document.querySelector('[data-photo-id="' + p.id + '"]');
+        if (wrap) {
+            var img = wrap.querySelector("img");
+            if (img) { img.src = p.data_uri; }
+        }
+    });
+    (data.images || []).forEach(function (im) {
+        if (!im.src) return;
+        var img = document.querySelector(
+            'img[data-ar-image="' + im.index + '"]'
+        );
+        if (img) { img.src = im.src; }
+    });
+    (data.attachments || []).forEach(function (a) {
+        if (!a.data_uri) return;
+        document.querySelectorAll(
+            'a[data-ar-download="' + a.measurement_id + '"]'
+        ).forEach(function (link) { link.href = a.data_uri; });
+    });
     var spectra = data.spectra || {};
     var currentTab = null;
     var treeReady = false;
@@ -1033,7 +1090,7 @@ def _images_html(items: list[dict]) -> str:
             )
             if item["src"]:
                 parts.append(
-                    f'<figure><img src="{item["src"]}" '
+                    f'<figure><img data-ar-image="{item["index"]}" '
                     f'alt="{caption}">'
                     f"<figcaption>{caption}"
                     f"{(' — ' + html.escape(item['notes'])) if item['notes'] else ''}"
@@ -1062,8 +1119,7 @@ def _photos_html(photos: list[dict]) -> str:
             '<div class="ar-photo-wrap" data-photo-id="'
             f'{photo["id"]}">'
             '<div class="ar-photo-box">'
-            f'<img class="ar-photo" alt="{caption}" '
-            f'src="{photo["data_uri"]}">'
+            f'<img class="ar-photo" alt="{caption}">'
             "</div>"
             "</div>"
         )
@@ -1155,7 +1211,7 @@ def _measurement_row(measurement, attachments: dict) -> str:
     link = ""
     attachment = attachments.get(entry["id"]) or {}
     if attachment.get("data_uri"):
-        link = (f'<a href="{attachment["data_uri"]}" '
+        link = (f'<a data-ar-download="{entry["id"]}" href="#" '
                 f'download="{entry["filename"]}">Télécharger</a>')
     return (
         '<tr class="ar-measure-row" data-zone-id="'

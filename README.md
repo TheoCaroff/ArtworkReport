@@ -128,7 +128,11 @@ le panneau complet : le fichier exporté reste une source de données
 structurée, indépendante du logiciel, exploitable pour un réimport
 ultérieur. Les définitions des profils de lecture non natifs utilisés
 par le panneau sont également embarquées, afin qu'un import sur une
-autre machine relise les données exactement comme cet export.
+autre machine relise les données exactement comme cet export. Les
+données embarquées (photo, fichiers, images) ne figurent **qu'une
+seule fois** dans le fichier, dans le bloc `ar-data` : le JavaScript
+de la page alimente les images et les liens de téléchargement à
+l'affichage, ce qui divise d'un tiers la taille du rapport.
 
 ## Réimport du rapport HTML
 
