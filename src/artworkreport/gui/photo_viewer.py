@@ -54,6 +54,7 @@ class PhotoViewer(QGraphicsView):
         self._point_items: dict[str, QGraphicsItem] = {}
         self._point_zones: dict[str, str] = {}
         self._point_visible: dict[str, bool] = {}
+        self._highlighted_point: str | None = None
         self._placing_measurement: str | None = None
         self._points_visible = True
         self._drag_moved = False
@@ -323,6 +324,32 @@ class PhotoViewer(QGraphicsView):
             pen.setColor(QColor(80, 160, 255) if key != zone_id else QColor(255, 60, 60))
             item.setPen(pen)
 
+    def highlight_point(self, measurement_id: str | None) -> None:
+        """Highlight the localization point of the selected measurement
+        (red marker + label); ``None`` clears the highlight."""
+        self._highlighted_point = measurement_id
+        self._apply_point_highlight()
+
+    def _apply_point_highlight(self) -> None:
+        """Reapply the point highlight (after a redraw as well: the markers
+        are rebuilt by ``display_measurement_points``)."""
+        for key, item in self._point_items.items():
+            is_label = key.endswith("#label")
+            base = key[:-len("#label")] if is_label else key
+            selected = base == self._highlighted_point
+            if is_label:
+                item.setBrush(
+                    QColor(255, 60, 60) if selected else QColor(20, 120, 50)
+                )
+                continue
+            item.setBrush(
+                QColor(255, 60, 60, 230) if selected else QColor(40, 180, 80, 200)
+            )
+            pen = item.pen()
+            pen.setWidthF(2.0 if selected else 0.0)
+            pen.setColor(QColor(255, 60, 60) if selected else QColor(20, 120, 50))
+            item.setPen(pen)
+
     # ---------- zone resize (edit mode) ----------
 
     def enter_edit_mode(self, zone_id: str) -> bool:
@@ -540,6 +567,7 @@ class PhotoViewer(QGraphicsView):
             self._point_zones[point["id"]] = point.get("zone_id", "")
             self._point_visible[point["id"]] = bool(point.get("visible", True))
         self._apply_point_visibility()
+        self._apply_point_highlight()
 
     def set_points_visible(self, visible: bool) -> None:
         self._points_visible = visible

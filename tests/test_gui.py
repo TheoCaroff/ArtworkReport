@@ -1112,3 +1112,33 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
     assert '<img src="data:image/png;base64' not in content
     assert "data:application/octet-stream;base64" not in content
     window.close()
+
+
+def test_selected_zone_and_point_highlighted_in_tree(app, sample_project):
+    """The row of the selected zone (or of the measurement point when one
+    is placed) is highlighted in the object list as soon as the selection
+    is displayed in « Zone d'analyse » / « Mesure »."""
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    zone, measurement = _panel_with_zone_and_measurement(window, panel_dir, photo, "Hlgt")
+    panel_service.update_measurement(window.panel, measurement.id, x=10.0, y=12.0)
+    window.refresh_zone_tree()
+
+    # Zone selected: ITS row is the highlighted one.
+    window._select_zone(zone.id)
+    assert window._highlighted_tree_item.text(0) == zone.name
+    assert window.viewer._highlighted_point is None
+
+    # The measurement now has a placed point: clicking it (photo, curve or
+    # tree) highlights the POINT row, not the zone row.
+    window.on_measurement_point_clicked(measurement.id)
+    assert window._highlighted_tree_item.text(0) == \
+        window._measurement_point_label(measurement)
+    assert window.viewer._highlighted_point == measurement.id
+
+    # Selecting the zone again clears the point highlight (both in the
+    # tree and on the photo).
+    window._select_zone(zone.id)
+    assert window._highlighted_tree_item.text(0) == zone.name
+    assert window.viewer._highlighted_point is None
+    window.close()

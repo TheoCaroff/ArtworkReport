@@ -9,7 +9,7 @@ import sys
 import traceback
 
 from PySide6.QtCore import QByteArray, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -133,7 +133,9 @@ class MainWindow(QMainWindow):
         self.properties_dock.setTitleBarWidget(DockTitleBar(self.properties_dock))
 
         self.measures_panel = MeasurementPanel()
-        self.zone_panel.measurement_selected.connect(self.measures_panel.select_measurement)
+        self.zone_panel.measurement_selected.connect(
+            self._on_zone_panel_measurement_selected
+        )
         self.zone_panel.measurement_added.connect(self.on_measurement_added)
         self.zone_panel.open_measurement.connect(self.open_measurement_viewer)
         self.measures_panel.measurement_removed.connect(self.on_measurement_removed)
@@ -1231,6 +1233,7 @@ class MainWindow(QMainWindow):
             return
         panel_service.clear_measurement_point(self.panel, measurement_id)
         self.refresh_overlays()
+        self.viewer.highlight_point(None)
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.measures_panel.select_measurement(measurement_id)
@@ -1247,6 +1250,7 @@ class MainWindow(QMainWindow):
         self.zone_panel.refresh_measurements()
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        self._highlight_measurement(measurement_id)
         self.schedule_analysis_refresh()
         self.statusBar().showMessage(
             _(_("Point de mesure placé ({x:.0f}, {y:.0f}) — pensez à enregistrer.")).format(x=x, y=y)
@@ -1261,7 +1265,32 @@ class MainWindow(QMainWindow):
         self._select_zone(measurement.zone_id)
         self.zone_panel.select_measurement(measurement_id)
         self.measures_panel.select_measurement(measurement_id)
+        self._highlight_measurement(measurement_id)
+        self._highlight_tree_for_measurement(measurement_id)
         # The analysis windows are driven by the Panneau window only.
+
+    def _highlight_measurement(self, measurement_id: str) -> None:
+        """Highlight what the user selected on the photo: the localization
+        point of the measurement when it exists, the zone otherwise."""
+        if self.panel is None:
+            return
+        measurement = self.panel.measurement(measurement_id)
+        if measurement is None:
+            return
+        if measurement.point is not None:
+            self.viewer.highlight_zone(None)
+            self.viewer.highlight_point(measurement_id)
+        else:
+            self.viewer.highlight_point(None)
+            self.viewer.highlight_zone(measurement.zone_id)
+
+    def _on_zone_panel_measurement_selected(self, measurement_id: str | None) -> None:
+        """A measurement picked in « Zone d'analyse »: show it in « Mesure »
+        and highlight its point (or its zone) on the photo."""
+        self.measures_panel.select_measurement(measurement_id)
+        if measurement_id:
+            self._highlight_measurement(measurement_id)
+            self._highlight_tree_for_measurement(measurement_id)
 
     # ---------- analysis windows (XRF / OAS / Raman) ----------
 
@@ -1521,6 +1550,7 @@ class MainWindow(QMainWindow):
 
     def refresh_zone_tree(self) -> None:
         self._updating_tree = True
+        self._clear_tree_highlight()
         self.zone_tree.clear()
         contexts = [c for c in self.contexts if c.panel is not None]
         if not contexts:
@@ -1715,6 +1745,8 @@ class MainWindow(QMainWindow):
                 self._select_zone(measurement.zone_id)
                 self.zone_panel.select_measurement(data[1])
                 self.measures_panel.select_measurement(data[1])
+                self._highlight_measurement(data[1])
+                self._highlight_tree_for_measurement(data[1])
             return
         if isinstance(data, tuple) and len(data) == 2 and data[0] == "panel":
             # Clicking an object root makes it the active object.
@@ -1750,11 +1782,9 @@ class MainWindow(QMainWindow):
             return
         # Same propagation as a click on the point in the photo viewer.
         self.on_measurement_point_clicked(measurement_id)
-        point_item = self._tree_item_for_measurement(measurement_id)
-        if point_item is not None:
-            # Prefer the point entry when it exists (it is the leaf the
-            # user sees in the tree); otherwise the zone stays selected.
-            self.zone_tree.setCurrentItem(point_item)
+        # Prefer the point entry when it exists (it is the leaf the user
+        # sees in the tree); otherwise the zone stays highlighted.
+        self._highlight_tree_for_measurement(measurement_id)
 
     def _tree_item_for_measurement(self, measurement_id: str, item=None):
         root_item = item or self.zone_tree.invisibleRootItem()
@@ -1767,16 +1797,57 @@ class MainWindow(QMainWindow):
                 return found
         return None
 
+    # Yellow highlight of the selected row in the object list (tree rows
+    # are checkable, not natively selectable: the highlight is drawn by
+    # hand so it stays visible even without keyboard focus).
+    _TREE_HIGHLIGHT = QColor(255, 224, 138)
+
+    def _highlight_tree_item(self, item: QTreeWidgetItem | None) -> None:
+        """Highlight ONE row of the object list (clears the previous
+        highlight); the row is also made current."""
+        if item is None:
+            return
+        self._clear_tree_highlight()
+        item.setBackground(0, self._TREE_HIGHLIGHT)
+        font = item.font(0)
+        font.setBold(True)
+        item.setFont(0, font)
+        self.zone_tree.setCurrentItem(item)
+        self._highlighted_tree_item = item
+
+    def _clear_tree_highlight(self) -> None:
+        item = getattr(self, "_highlighted_tree_item", None)
+        if item is None:
+            return
+        self._highlighted_tree_item = None
+        try:
+            item.setBackground(0, QColor())
+            font = item.font(0)
+            font.setBold(False)
+            item.setFont(0, font)
+        except RuntimeError:
+            pass  # the row was rebuilt (tree refresh) in the meantime
+
+    def _highlight_tree_for_measurement(self, measurement_id: str) -> None:
+        """Highlight the row matching a displayed measurement: the point
+        entry when the measurement has a placed point, its zone otherwise."""
+        point_item = self._tree_item_for_measurement(measurement_id)
+        if point_item is not None:
+            self._highlight_tree_item(point_item)
+            return
+        measurement = self.panel.measurement(measurement_id) if self.panel else None
+        if measurement is not None:
+            self._highlight_tree_item(self._tree_item_for_zone(measurement.zone_id))
+
     def _select_zone(self, zone_id: str) -> None:
         if self.panel is None:
             return
         zone = self.panel.zone(zone_id)
         self.zone_panel.set_zone(zone)
         self.measures_panel.set_zone(zone)
+        self.viewer.highlight_point(None)
         self.viewer.highlight_zone(zone_id)
-        item = self._tree_item_for_zone(zone_id)
-        if item is not None:
-            self.zone_tree.setCurrentItem(item)
+        self._highlight_tree_item(self._tree_item_for_zone(zone_id))
 
     def _tree_item_for_zone(self, zone_id: str, item=None):
         root_item = item or self.zone_tree.invisibleRootItem()
@@ -1922,6 +1993,7 @@ class MainWindow(QMainWindow):
         )
 
     def on_measurement_removed(self, measurement_id: str) -> None:
+        self.viewer.highlight_point(None)
         self.refresh_zone_tree()
         self.zone_panel.refresh_measurements()
         self.schedule_analysis_refresh()
