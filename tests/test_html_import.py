@@ -14,7 +14,6 @@ from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services import file_integrity, html_import
 from artworkreport.services.file_integrity import make_file_ref
 from artworkreport.services.html_export import (
-    EXPORT_FORMAT,
     build_export_document,
     write_html_export,
 )

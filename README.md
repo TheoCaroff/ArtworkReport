@@ -381,10 +381,6 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
-- **Export HTML, suite** : boîte de dialogue d'export avec choix du mode
-des images des zones et mesures (embarqué / dossier `pieces/` séparé /
-références seules, avec estimation des tailles). Le réimport du fichier
-exporté est livré (Fichier → « Importer un rapport HTML… »).
 - **Multi-panneau** : travailler sur plusieurs panneaux en même temps
   (superposition de courbes venant d'œuvres différentes — côté application
   uniquement, l'export HTML ne comprenant qu'un panneau à la fois). Premier

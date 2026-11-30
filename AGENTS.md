@@ -144,7 +144,9 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (160 tests + 1 skip à la v1.1). Technique pour les bibliothèques
+  (184 tests + 1 skip conditionnel à la date de ce fichier : la
+   vérification `node --check` du bootstrap est sautée si Node.js
+   est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
   1. télécharger les `.deb` Debian (amd64, trixie) nécessaires — libgl1,
      libglib2.0-0t64, libxkbcommon0, libfontconfig1, libfreetype6,
@@ -216,9 +218,11 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    `services/html_import.py` + menu Fichier → « Importer un rapport HTML… »
    (fichiers extraits dans un dossier de données choisi, SHA-256 vérifiés,
    profils non natifs embarqués puis matérialisés à côté du panneau,
-   conflit de base existante soumis à confirmation). Reste à venir sur ce
-   chantier : boîte de dialogue des modes d'export des images
-   (embarqué/séparé/aucun, estimation des tailles).
+   conflit de base existante soumis à confirmation). **Dialogue des
+   modes d'export livré** (`gui/export_html_dialog.py`) : mode des
+   images (embarqué/séparé `pieces/`/références seules), pièces
+   jointes, estimation de taille instantanée (page mesurée à vide +
+   données×4/3, aucune donnée n'étant écrite deux fois).
 2. **Multi-panneau** : plusieurs panneaux ouverts, superposition de courbes
    d'œuvres différentes (application uniquement). Racine « Objet » dans
    l'arbre déjà en place.

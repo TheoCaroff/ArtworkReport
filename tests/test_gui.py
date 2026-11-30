@@ -1074,8 +1074,7 @@ def test_export_html_dialog_modes_and_estimate(app, tmp_path):
 
 def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
     """Export through the real GUI method with the dialog options."""
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QDialog, QFileDialog
+    from PySide6.QtWidgets import QDialog
 
     from artworkreport.gui.export_html_dialog import ExportHtmlDialog
 

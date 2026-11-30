@@ -12,7 +12,6 @@ from __future__ import annotations
 import base64
 import datetime
 import filecmp
-import functools
 import html
 import json
 import mimetypes
@@ -1127,7 +1126,6 @@ def _photos_html(photos: list[dict]) -> str:
 
 
 def _spectra_html(spectra: dict) -> str:
-    parts = []
     tabs = []
     panels = []
     for key, chart_title in _ANALYSIS_SECTIONS:
