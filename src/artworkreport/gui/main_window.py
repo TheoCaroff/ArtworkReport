@@ -1821,7 +1821,9 @@ class MainWindow(QMainWindow):
             return
         self._highlighted_tree_item = None
         try:
-            item.setBackground(0, QColor())
+            # BackgroundRole = None restores the style default; passing an
+            # invalid QColor would paint the row solid black.
+            item.setData(0, Qt.BackgroundRole, None)
             font = item.font(0)
             font.setBold(False)
             item.setFont(0, font)

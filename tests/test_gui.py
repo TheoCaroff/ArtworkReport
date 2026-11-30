@@ -1131,10 +1131,14 @@ def test_selected_zone_and_point_highlighted_in_tree(app, sample_project):
 
     # The measurement now has a placed point: clicking it (photo, curve or
     # tree) highlights the POINT row, not the zone row.
+    zone_item = window._tree_item_for_zone(zone.id)
     window.on_measurement_point_clicked(measurement.id)
     assert window._highlighted_tree_item.text(0) == \
         window._measurement_point_label(measurement)
     assert window.viewer._highlighted_point == measurement.id
+    # The zone row went back to the DEFAULT background (no solid black
+    # leftover from an invalid-QColor reset).
+    assert zone_item.background(0).style() == Qt.BrushStyle.NoBrush
 
     # Selecting the zone again clears the point highlight (both in the
     # tree and on the photo).
