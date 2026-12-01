@@ -126,11 +126,23 @@ def load_builtin_profiles() -> dict[str, Profile]:
 
 
 def load_user_profiles(directories) -> dict[str, Profile]:
+    """User profiles from the given directories.
+
+    Tolerant by design: a user directory may hold reading profiles AND
+    analysis families; files without a ``profile`` root are skipped."""
     profiles: dict[str, Profile] = {}
     for directory in directories or ():
         directory = pathlib.Path(directory)
+        if not directory.is_dir():
+            continue
         for path in sorted(directory.glob("*")):
-            if path.suffix in _EXTENSIONS:
+            if path.suffix not in _EXTENSIONS:
+                continue
+            try:
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                continue
+            if isinstance(document, dict) and "profile" in document:
                 profile = load_profile_file(path)
                 profiles[profile.key] = profile
     return profiles
@@ -266,6 +278,97 @@ def embedded_definitions(read_profiles: dict[str, str] | None) -> dict[str, str]
 def definition_to_yaml(profile: Profile) -> str:
     """Serialise a profile as YAML text for embedding (export, panel)."""
     return yaml.safe_dump(profile.raw, allow_unicode=True, sort_keys=False)
+
+
+# ---------- analysis families (declarative display definitions) ----------
+
+
+@dataclasses.dataclass(frozen=True)
+class AnalysisFamily:
+    """Declarative definition of one analysis window ("Analyse XXX").
+
+    ``x_modes``/``y_modes`` select among the display transforms already
+    implemented by the shared JS engine; ``features`` gate the optional
+    controls (rainbow, per-measurement excitation, channel axis)."""
+
+    id: str
+    label: str
+    x_modes: tuple[str, ...] = ("native",)
+    y_modes: tuple[str, ...] = ("native",)
+    default_x: str = ""
+    default_y: str = ""
+    features: dict[str, bool] = dataclasses.field(default_factory=dict)
+    order: int = 100
+    section_label: str = ""
+
+
+def load_family_file(path: str | pathlib.Path) -> AnalysisFamily:
+    path = pathlib.Path(path)
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ProfileError(f"Cannot read analysis family {path}: {exc}") from exc
+    if not isinstance(document, dict) or "analysis" not in document:
+        raise ProfileError(f"Analysis family {path}: no 'analysis' root key")
+    body = document["analysis"]
+    if not isinstance(body, dict) or "id" not in body or "label" not in body:
+        raise ProfileError(f"Analysis family {path}: missing 'id' or 'label'")
+    x_modes = tuple(str(mode) for mode in body.get("x_modes") or ("native",))
+    y_modes = tuple(str(mode) for mode in body.get("y_modes") or ("native",))
+    default = body.get("default") or {}
+    default_x = str(default.get("x") or (x_modes[0] if x_modes else "native"))
+    default_y = str(default.get("y") or (y_modes[0] if y_modes else "native"))
+    features = {
+        str(name): bool(value)
+        for name, value in (body.get("features") or {}).items()
+    }
+    return AnalysisFamily(
+        id=str(body["id"]),
+        label=str(body["label"]),
+        x_modes=x_modes,
+        y_modes=y_modes,
+        default_x=default_x,
+        default_y=default_y,
+        features=features,
+        order=int(body.get("order", 100)),
+        section_label=str(body.get("section_label") or ""),
+    )
+
+
+def _family_files(directory: pathlib.Path):
+    return sorted(
+        path for path in directory.glob("*") if path.suffix in _EXTENSIONS
+    )
+
+
+def load_builtin_families() -> dict[str, AnalysisFamily]:
+    directory = pathlib.Path(__file__).parent / "analyses"
+    families: dict[str, AnalysisFamily] = {}
+    for path in _family_files(directory):
+        family = load_family_file(path)
+        families[family.id] = family
+    return families
+
+
+def load_user_families(directories) -> dict[str, AnalysisFamily]:
+    """User analysis families from the given directories.
+
+    Tolerant by design: files without an ``analysis`` root (reading
+    profiles sharing the directory) are skipped."""
+    families: dict[str, AnalysisFamily] = {}
+    for directory in directories or ():
+        directory = pathlib.Path(directory)
+        if not directory.is_dir():
+            continue
+        for path in _family_files(directory):
+            try:
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                continue
+            if isinstance(document, dict) and "analysis" in document:
+                family = load_family_file(path)
+                families[family.id] = family
+    return families
 
 
 def materialize_definitions(definitions: dict[str, str], directory) -> pathlib.Path | None:

@@ -18,7 +18,12 @@ from __future__ import annotations
 import re
 
 from artworkreport.model.panel import Measurement, Panel
-from artworkreport.profile_service import import_blocks
+from artworkreport.profile_service import (
+    AnalysisFamily,
+    import_blocks,
+    load_builtin_families,
+    load_builtin_profiles,
+)
 from artworkreport.services import spectrum_data
 
 PAYLOAD_FORMAT = "artworkreport-spectra"
@@ -50,17 +55,25 @@ DEFAULT_ANALYSIS_TYPES: dict[str, set[str]] = {
 DEFAULT_EXCITATION_NM = 532.0
 
 
+def _family_table(factory=None) -> dict[str, AnalysisFamily]:
+    families = (
+        factory.families if factory is not None and getattr(factory, "families", None)
+        else load_builtin_families()
+    )
+    return families
+
+
 def analysis_types(factory=None) -> dict[str, set[str]]:
-    """Live analysis table: defaults plus the blocks declared by the
-    profiles currently loaded (built-ins and user profiles alike)."""
+    """Live analysis table: default families, families declared by the
+    loaded family files, and the blocks the profiles route to them."""
     table = {family: set(keys) for family, keys in DEFAULT_ANALYSIS_TYPES.items()}
-    profiles = factory.profiles if factory is not None else None
-    if profiles is None:
-        from artworkreport.profile_service import load_builtin_profiles
-        profiles = load_builtin_profiles()
+    families = _family_table(factory)
+    for family_id in families:
+        table.setdefault(family_id, set())
+    profiles = factory.profiles if factory is not None else load_builtin_profiles()
     for block in import_blocks(profiles):
-        if block.analysis in table:
-            table[block.analysis].add(block.key)
+        if block.analysis:
+            table.setdefault(block.analysis, set()).add(block.key)
     return table
 
 
@@ -80,10 +93,11 @@ def build_analysis_payload(
     given. The result is JSON-serializable and handed verbatim to
     ``ArtworkReportSpectra.render`` on the JavaScript side.
     """
-    table = analysis_types(factory)
-    wanted = table.get(analysis_type)
-    if wanted is None:
+    families = _family_table(factory)
+    family = families.get(analysis_type)
+    if family is None:
         raise ValueError(f"Unknown analysis type {analysis_type!r}")
+    wanted = analysis_types(factory).get(analysis_type)
 
     zone_names = {zone.id: zone.name for zone in panel.zones}
     series = []
@@ -98,7 +112,7 @@ def build_analysis_payload(
                 zone_names.get(measurement.zone_id, ""),
                 factory,
                 excitation_nm,
-                analysis_type,
+                family,
             )
         )
     payload = {
@@ -107,7 +121,7 @@ def build_analysis_payload(
         "analysis": analysis_type,
         "series": series,
     }
-    if analysis_type == "raman":
+    if family.features.get("excitation"):
         payload["excitation_nm"] = float(excitation_nm)
     return payload
 
@@ -119,7 +133,7 @@ def _series_entry(
     zone_name: str,
     factory,
     excitation_nm: float,
-    analysis_type: str,
+    family: AnalysisFamily,
 ) -> dict:
     # Raman: the laser excitation is editable per measurement (default 532 nm)
     series_excitation = getattr(measurement, "excitation_nm", None) or excitation_nm
@@ -142,7 +156,7 @@ def _series_entry(
             "ok": False,
             "error": result.get("error", ""),
             "warnings": [],
-            "options": _capabilities(measurement, result, analysis_type),
+            "options": _capabilities(measurement, result, family),
         }
 
     entry = {
@@ -151,7 +165,7 @@ def _series_entry(
         "x": _series(result["x"]),
         "y": _series(result["y"]),
         "warnings": list(result.get("warnings") or []),
-        "options": _capabilities(measurement, result, analysis_type),
+        "options": _capabilities(measurement, result, family),
     }
     if entry["options"]["channels"]:
         entry["options"]["channels"]["points"] = entry["options"]["channels"].get("points") or []
@@ -173,15 +187,17 @@ def _label(measurement: Measurement) -> str:
     return measurement.source_file.filename
 
 
-def _capabilities(measurement: Measurement, result: dict, analysis_type: str) -> dict:
+def _capabilities(measurement: Measurement, result: dict, family: AnalysisFamily) -> dict:
     """Which display options JavaScript may offer for this series.
 
-    ``axes`` are the proposed x-axis modes, first item = default.
+    The analysis family declares the modes it supports; what is actually
+    proposed is their intersection with what the read data allow (the
+    declared transforms stay greyed out otherwise). ``axes`` are the
+    proposed x-axis modes, native one first, then declaration order.
     ``y_modes`` are the proposed ordinate modes, first item = default.
-    ``channels`` describes the XRF keV<->canal mapping when it can be
+    ``channels`` describes the keV<->canal mapping when it can be
     reconstructed; the JS engine turns the calibration points into the
-    channel axis. The analysis family is the one that selected the
-    measurement, so profile-declared types behave like built-ins.
+    channel axis.
     """
     if not result.get("ok"):
         return {"axes": [], "y_modes": [], "channels": None, "channel_axis": False}
@@ -199,37 +215,24 @@ def _capabilities(measurement: Measurement, result: dict, analysis_type: str) ->
     channel_axis = False
 
     wavelength_like = "wavelength" in x_kind or x_unit == "nm"
-    if analysis_type == "oas":
-        if wavelength_like:
-            axes = ["nm", "cm^-1", "eV"]
-        else:
-            axes = [x_unit or "native"]
-        native = "transmittance" if ("transmittance" in y_kind or "%" in y_unit) else (
-            "absorbance" if ("absorbance" in y_kind or "absorbance" in y_unit) else "other"
-        )
-        if wavelength_like and native in ("absorbance", "transmittance"):
-            y_modes = ["absorbance", "transmittance"]
-        else:
-            # y not convertible (e.g. raw counts): native ordinate only
-            y_modes = [y_unit or native]
-    elif analysis_type == "raman":
-        if "raman" in x_kind or x_unit.startswith("cm"):
-            axes = ["cm^-1", "nm"]
-        elif x_unit == "nm":
-            axes = ["nm", "cm^-1"]
-        else:
-            axes = [x_unit or "native"]
-        y_modes = [y_unit or "intensity"]
-    else:  # XRF and any energy-based type
-        calibration = _calibration_points(metadata)
-        channel_axis = "channel" in warnings or bool(calibration)
-        if x_unit == "kev" or "energy" in x_kind:
-            axes = ["keV", "canal"] if calibration or channel_axis else ["keV"]
-        else:
-            axes = [x_unit or "native"]
-        y_modes = [y_unit or "counts"]
-        if channel_axis or calibration:
-            channels = {"fallback_index": not calibration, "points": calibration}
+    calibration = _calibration_points(metadata)
+    channel_available = "channel" in warnings or bool(calibration)
+    native_y = (
+        "transmittance" if ("transmittance" in y_kind or "%" in y_unit)
+        else "absorbance" if ("absorbance" in y_kind or "absorbance" in y_unit)
+        else "other"
+    )
+
+    axes = _available_x_axes(family, x_kind, x_unit, channel_available)
+
+    y_convertible = [
+        mode for mode in family.y_modes
+        if mode in ("absorbance", "transmittance")
+        and wavelength_like and native_y in ("absorbance", "transmittance")
+    ]
+    y_modes = y_convertible or [y_unit or native_y]
+    if family.features.get("channel_axis") and (channel_available or calibration):
+        channels = {"fallback_index": not calibration, "points": calibration}
 
     return {
         "axes": axes,
@@ -237,6 +240,60 @@ def _capabilities(measurement: Measurement, result: dict, analysis_type: str) ->
         "channels": channels,
         "channel_axis": channel_axis,
     }
+
+
+# Undirected conversion pairs implemented by the shared JS engine. A
+# family may only propose an axis the engine can reach from the native
+# axis of the series. "canal" additionally requires the calibration to
+# be available; nm<->cm^-1 uses the per-series excitation (Raman).
+_CONVERTIBLE_X = {
+    frozenset(("nm", "cm^-1")),
+    frozenset(("nm", "eV")),
+    frozenset(("keV", "canal")),
+    frozenset(("2theta", "d")),
+}
+
+
+def _native_x_axis(x_kind: str, x_unit: str) -> str:
+    if "wavelength" in x_kind or x_unit == "nm":
+        return "nm"
+    if "raman" in x_kind or x_unit.startswith("cm"):
+        return "cm^-1"
+    if x_unit == "kev" or "energy" in x_kind:
+        return "keV"
+    if "two_theta" in x_kind or x_unit in ("deg", "°", "degree"):
+        return "2theta"
+    return x_unit or "native"
+
+
+def _available_x_axes(
+    family: AnalysisFamily, x_kind: str, x_unit: str, channel_available: bool,
+) -> list[str]:
+    """Family-declared axes the JS engine can actually reach: the native
+    axis first (default display), then declaration order."""
+    native = _native_x_axis(x_kind, x_unit)
+    declared = list(family.x_modes)
+    reachable = {native} if native in declared else set()
+    changed = True
+    while changed:
+        changed = False
+        for pair in _CONVERTIBLE_X:
+            first, second = tuple(pair)
+            if first in reachable and second in declared and second not in reachable:
+                if second == "canal" and not channel_available:
+                    continue
+                reachable.add(second)
+                changed = True
+            elif second in reachable and first in declared and first not in reachable:
+                if first == "canal" and not channel_available:
+                    continue
+                reachable.add(first)
+                changed = True
+    axes = [mode for mode in declared if mode in reachable]
+    if native in axes and axes[0] != native:
+        axes.remove(native)
+        axes.insert(0, native)
+    return axes or [x_unit or "native"]
 
 
 _CALIBRATION_KEY = re.compile(r"calibration\d*", re.IGNORECASE)

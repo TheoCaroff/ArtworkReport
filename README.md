@@ -186,6 +186,17 @@ elles peuvent être ancrées à la fenêtre principale par simple glissement.
 Elles tracent en Plotly (rendu local, aucune connexion Internet) les
 données de la photo affichée pour leur type d'analyse :
 
+Chaque fenêtre est pilotée par une **famille d'analyse déclarative**
+(`analyses/*.analysis.yaml` embarquées pour XRF, OAS et Raman) : axes
+proposés, modes d'ordonnée, valeurs par défaut et options (arc-en-ciel,
+λ par mesure, axe canal). Une nouvelle méthode de mesure s'ajoute par un
+simple fichier YAML de famille + les profils de lecture qui s'y rattachent
+(`import.analysis:`) — du code n'est nécessaire que pour une transformation
+d'affichage physiquement nouvelle (ex. l'axe d en diffraction). Les
+familles non natives voyagent avec l'export HTML et sont matérialisées à
+l'import, comme les profils : les fenêtres d'analyse se reconstruisent à
+l'identique sur une autre machine.
+
 L'affichage suit simplement **les cases à cocher de la fenêtre
 « Liste objet »** :
 

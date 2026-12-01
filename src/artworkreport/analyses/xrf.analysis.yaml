@@ -1,0 +1,12 @@
+# XRF analysis family: intensity vs energy (keV); the channel axis is
+# rebuilt by the JS engine from the MCA calibration when it is available.
+analysis:
+  id: xrf
+  label: "Analyse XRF"
+  section_label: "Spectres XRF"
+  order: 1
+  x_modes: [keV, canal]
+  y_modes: [native]
+  default: {x: keV, y: native}
+  features:
+    channel_axis: true

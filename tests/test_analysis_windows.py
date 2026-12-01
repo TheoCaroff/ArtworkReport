@@ -15,12 +15,15 @@ except Exception as error:  # missing system libraries or gui extra
     pytest.skip(f"Qt indisponible : {error}", allow_module_level=True)
 
 from artworkreport.gui import analysis_window
-from artworkreport.gui.analysis_window import (
-    NORMALIZE_MODES,
-    OasAnalysisWindow,
-    RamanAnalysisWindow,
-    XrfAnalysisWindow,
-)
+from artworkreport.gui.analysis_window import AnalysisWindow, NORMALIZE_MODES
+from artworkreport.profile_service import load_builtin_families
+
+_BUILTIN_FAMILIES = load_builtin_families()
+
+
+def _window(key: str, parent=None):
+    """Generic analysis window built from one built-in family declaration."""
+    return AnalysisWindow(_BUILTIN_FAMILIES[key], parent)
 from artworkreport.gui.main_window import MainWindow  # noqa: E402
 from artworkreport.persistence import panel_repository  # noqa: E402
 from artworkreport.services import panel_service  # noqa: E402
@@ -111,7 +114,7 @@ def test_dock_transition_nudges_the_web_view(app):
     (nudge), while docking rebuilds the whole view - re-parenting breaks
     its native window on some Windows GPU drivers (black docked chart).
     """
-    window = OasAnalysisWindow()
+    window = _window("oas")
     window._view = object()  # pretend the web view exists (guard)
     nudged, rebuilt = [], []
     window._nudge_view = lambda: nudged.append(True)  # noqa: SLF001 (probe)
@@ -132,7 +135,7 @@ def test_chart_widget_absorbs_extra_vertical_space(app):
     so no blank bands spread the controls apart when the window is
     taller than its sizeHint. A plain widget stands in for the web view.
     """
-    window = RamanAnalysisWindow()
+    window = _window("raman")
     # Chromium must never run in the test suite: claiming the web view slot
     # makes showEvent's deferred _ensure_view a no-op, and stubbing
     # _nudge_view keeps the dock transition handlers widget-free too.
@@ -164,7 +167,7 @@ def test_chart_widget_absorbs_extra_vertical_space(app):
 
 
 def test_raw_toggle_switches_option(app):
-    window = OasAnalysisWindow()
+    window = _window("oas")
     assert window.options()["show_raw"] is False
     window.raw_button.setChecked(True)
     assert window.options()["show_raw"] is True
@@ -173,7 +176,7 @@ def test_raw_toggle_switches_option(app):
 
 
 def test_normalization_combo_and_bounds(app):
-    window = OasAnalysisWindow()
+    window = _window("oas")
     assert window.options()["normalize"] == "none"
     window.normalize_combo.setCurrentIndex(1)  # aire totale
     assert window.options()["normalize"] == "area"
@@ -204,7 +207,7 @@ def test_no_forced_blank_space_when_webengine_available(app):
     """
     if not analysis_window.WEBENGINE_AVAILABLE:
         pytest.skip("WebEngine indisponible : le placeholder d'erreur est attendu")
-    window = OasAnalysisWindow()
+    window = _window("oas")
     layout = window.widget().layout()
     assert window._web_placeholder is None
     # No free widget between the controls and the chart host: an always
@@ -218,7 +221,7 @@ def test_no_forced_blank_space_when_webengine_available(app):
 
 
 def test_oas_default_modes_and_buttons(app):
-    window = OasAnalysisWindow()
+    window = _window("oas")
     options = window.options()
     assert options["x_mode"] == "nm"
     assert options["y_mode"] == "absorbance"
@@ -232,7 +235,7 @@ def test_oas_default_modes_and_buttons(app):
 
 
 def test_oas_buttons_disabled_when_capability_lost(app):
-    window = OasAnalysisWindow()
+    window = _window("oas")
     cm_button = window._mode_buttons["x_mode"].buttons["cm^-1"]
     assert cm_button.isEnabled()  # chooseable before any payload
     window.set_payload({
@@ -263,7 +266,7 @@ def test_oas_y_toggle_survives_raw_counts_series(app):
     """Regression: a raw-counts OAS series in the payload must not grey
     out the absorbance/transmittance toggle (capabilities are the union
     of the loaded series, not their intersection)."""
-    window = OasAnalysisWindow()
+    window = _window("oas")
     window.set_payload({
         "series": [
             {
@@ -287,7 +290,7 @@ def test_oas_y_toggle_survives_raw_counts_series(app):
 
 
 def test_xrf_canal_only_with_calibration(app):
-    window = XrfAnalysisWindow()
+    window = _window("xrf")
     canal = window._mode_buttons["x_mode"].buttons["canal"]
     assert window.options()["x_mode"] == "keV"
     window.set_payload({
@@ -312,7 +315,7 @@ def test_xrf_canal_only_with_calibration(app):
 
 
 def test_raman_window_defaults_and_modes(app):
-    window = RamanAnalysisWindow()
+    window = _window("raman")
     assert window.options()["x_mode"] == "cm^-1"
     assert window.options()["excitation_nm"] is None  # per-measurement values
     nm = window._mode_buttons["x_mode"].buttons["nm"]
@@ -588,7 +591,7 @@ def test_rebuild_swap_keeps_old_view_until_fresh_page_loads(app):
     No snapshot overlay on purpose: a QLabel carrying the last chart
     frame inflated the floating window's size hint -- at dock time the
     window visibly blew up to full screen before docking."""
-    window = OasAnalysisWindow()
+    window = _window("oas")
     window.show()  # _rebuild_view refuses to run on a hidden window
     QApplication.processEvents()
     ensured = []
@@ -684,3 +687,33 @@ def test_analysis_windows_reopened_at_startup(app, sample_project):
     window3 = MW()
     assert window3.analysis_windows == {}
     window3.close()
+
+
+def test_user_family_registers_menu_and_window(app, sample_project, tmp_path):
+    from artworkreport.readers.reader_factory import ReaderFactory
+
+    panel_dir, photo = sample_project
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n"
+        "  id: ir\n"
+        "  label: 'Analyse IR'\n"
+        "  x_modes: [nm, cm^-1]\n"
+        "  y_modes: [transmittance]\n"
+        "  default: {x: nm, y: transmittance}\n",
+        encoding="utf-8",
+    )
+    window = MainWindow()
+    window._register_families(ReaderFactory(user_profile_dirs=[tmp_path]))
+    assert "ir" in window._analysis_families
+    texts = [action.text() for action in window.view_menu.actions()]
+    assert "Analyse IR" in texts
+    action = window._analysis_actions["ir"]
+    action.setChecked(True)
+    assert "ir" in window.analysis_windows
+    ir_window = window.analysis_windows["ir"]
+    assert ir_window.windowTitle() == "Analyse IR"
+    assert ir_window.analysis_key == "ir"
+    assert ir_window._options.get("x_mode") == "nm"
+    assert ir_window._options.get("y_mode") == "transmittance"
+    action.setChecked(False)
+    assert ir_window.isHidden()

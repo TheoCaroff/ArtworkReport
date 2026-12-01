@@ -150,7 +150,7 @@ class AnalysisWindowBase(QDockWidget):
 
     DEFAULT_OPTIONS: dict = {"x_mode": "native"}
 
-    def __init__(self, title: str, parent=None):
+    def __init__(self, title: str, parent=None, options: dict | None = None):
         super().__init__(title, parent)
         self.analysis_key = "generic"
         self._payload: dict | None = None
@@ -161,7 +161,7 @@ class AnalysisWindowBase(QDockWidget):
         # Dock swap: the view being replaced, kept visible (last frame)
         # until the fresh page has loaded.
         self._pending_swap = None
-        self._options = dict(self.DEFAULT_OPTIONS)
+        self._options = dict(options if options is not None else self.DEFAULT_OPTIONS)
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
         self._usable_axes: list[str] = []
         self._usable_y_modes: list[str] = []
@@ -638,122 +638,100 @@ class AnalysisWindowBase(QDockWidget):
         self._view.page().runJavaScript(script)
 
 
-class OasAnalysisWindow(AnalysisWindowBase):
-    """Optical absorption spectroscopy: absorbance vs nm by default."""
 
-    DEFAULT_OPTIONS = {
-        "x_mode": "nm",
-        "y_mode": "absorbance",
-        "show_raw": False,
-        "legend": True,
-        "normalize": "none",
-        "norm_bounds": None,
-        "rainbow": True,  # absorbed colours enabled by default in OAS
-    }
 
-    def __init__(self, parent=None):
-        super().__init__(_(_('Analyse OAS')), parent)
-        self.analysis_key = "oas"
+_X_BUTTON_TEXT = {
+    "nm": "nm",
+    "cm^-1": "cm\u207b\u00b9",
+    "eV": "eV",
+    "keV": "keV",
+    "canal": None,  # translated at build time (Canal)
+}
+
+class AnalysisWindow(AnalysisWindowBase):
+    """Analysis window driven by a declarative AnalysisFamily.
+
+    The unit buttons (x axis, ordinate) are generated from the family
+    declaration; the optional controls (absorbed-colours rainbow,
+    per-measurement excitation note) follow the family features. No
+    analysis method is hard-coded anywhere anymore.
+    """
+
+    def __init__(self, family, parent=None):
+        self.family = family
+        super().__init__(
+            _(_(family.label)), parent, self._options_from_family(family)
+        )
+        self.analysis_key = family.id
+
+    @staticmethod
+    def _options_from_family(family) -> dict:
+        options = {
+            "x_mode": family.default_x,
+            "y_mode": family.default_y,
+            "show_raw": False,
+            "legend": True,
+            "normalize": "none",
+            "norm_bounds": None,
+            "rainbow": bool(family.features.get("rainbow")),
+        }
+        if family.features.get("excitation"):
+            options["excitation_nm"] = None  # None = each series keeps its own
+        return options
+
+    def _mode_label(self, mode: str) -> str:
+        if mode == "canal":
+            return _("Canal")
+        if mode == "absorbance":
+            return _("Absorbance")
+        if mode == "transmittance":
+            return _("Transmittance")
+        return _X_BUTTON_TEXT.get(mode, mode)
 
     def _build_specific_controls(self, layout) -> None:
-        y_row = QHBoxLayout()
-        y_row.addWidget(QLabel(_("Ordonnée :")))
-        absorbance = QPushButton(_("Absorbance"))
-        transmittance = QPushButton("Transmittance")
-        y_row.addWidget(absorbance)
-        y_row.addWidget(transmittance)
-        y_row.addStretch(1)
-        layout.addLayout(y_row)
-        absorbance.clicked.connect(lambda: self._on_y_mode_chosen("absorbance"))
-        transmittance.clicked.connect(lambda: self._on_y_mode_chosen("transmittance"))
-        self._add_mode_buttons(
-            "y_mode", {"absorbance": absorbance, "transmittance": transmittance}
-        )
+        family = self.family
+        y_modes = [mode for mode in family.y_modes if mode != "native"]
+        if y_modes:
+            y_row = QHBoxLayout()
+            y_row.addWidget(QLabel(_("Ordonn\u00e9e :")))
+            y_buttons = {}
+            for mode in y_modes:
+                button = QPushButton(self._mode_label(mode))
+                y_row.addWidget(button)
+                y_buttons[mode] = button
+            y_row.addStretch(1)
+            layout.addLayout(y_row)
+            for mode, button in y_buttons.items():
+                button.clicked.connect(
+                    lambda _checked=False, m=mode: self._on_y_mode_chosen(m)
+                )
+            self._add_mode_buttons("y_mode", y_buttons)
 
         x_row = QHBoxLayout()
         x_row.addWidget(QLabel(_("Axe X :")))
-        nm = QPushButton("nm")
-        cm = QPushButton("cm⁻¹")
-        ev = QPushButton("eV")
-        for button in (nm, cm, ev):
+        x_buttons = {}
+        for mode in family.x_modes:
+            if mode == "native":
+                continue
+            button = QPushButton(self._mode_label(mode))
             x_row.addWidget(button)
+            x_buttons[mode] = button
         x_row.addStretch(1)
-        # Rainbow of absorbed colours, on the same row as the x-axis
-        # units (checked by default in the OAS window).
-        self.rainbow_checkbox = QCheckBox(_("Couleurs absorbées (arc-en-ciel)"))
-        self.rainbow_checkbox.setChecked(True)
-        self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
-        x_row.addWidget(self.rainbow_checkbox)
+        if family.features.get("rainbow"):
+            # Rainbow of absorbed colours, next to the x-axis units.
+            self.rainbow_checkbox = QCheckBox(_("Couleurs absorb\u00e9es (arc-en-ciel)"))
+            self.rainbow_checkbox.setChecked(
+                bool(self._options.get("rainbow", False))
+            )
+            self.rainbow_checkbox.toggled.connect(self._on_rainbow_toggled)
+            x_row.addWidget(self.rainbow_checkbox)
+        if family.features.get("excitation"):
+            x_row.addWidget(QLabel(
+                _("\u03bb d'excitation d\u00e9finie par mesure (fen\u00eatre Mesure, 532 nm par d\u00e9faut)")
+            ))
         layout.addLayout(x_row)
-        nm.clicked.connect(lambda: self._on_x_mode_chosen("nm"))
-        cm.clicked.connect(lambda: self._on_x_mode_chosen("cm^-1"))
-        ev.clicked.connect(lambda: self._on_x_mode_chosen("eV"))
-        self._add_mode_buttons("x_mode", {"nm": nm, "cm^-1": cm, "eV": ev})
-
-
-class RamanAnalysisWindow(AnalysisWindowBase):
-    """Raman: intensity vs Raman shift (cm⁻¹); nm using the laser excitation
-    wavelength stored on each measurement (532 nm by default, editable in
-    the « Mesure » window)."""
-
-    DEFAULT_OPTIONS = {
-        "x_mode": "cm^-1",
-        "y_mode": "native",
-        "show_raw": False,
-        "legend": True,
-        "normalize": "none",
-        "norm_bounds": None,
-        "rainbow": False,
-        "excitation_nm": None,  # None = each series keeps its own value
-    }
-
-    def __init__(self, parent=None):
-        super().__init__(_(_('Analyse Raman')), parent)
-        self.analysis_key = "raman"
-
-    def _build_specific_controls(self, layout) -> None:
-        x_row = QHBoxLayout()
-        x_row.addWidget(QLabel(_("Axe X :")))
-        cm = QPushButton("cm⁻¹")
-        nm = QPushButton("nm")
-        x_row.addWidget(cm)
-        x_row.addWidget(nm)
-        x_row.addStretch(1)
-        x_row.addWidget(
-            QLabel(_("λ d'excitation définie par mesure (fenêtre Mesure, 532 nm par défaut)"))
-        )
-        layout.addLayout(x_row)
-        cm.clicked.connect(lambda: self._on_x_mode_chosen("cm^-1"))
-        nm.clicked.connect(lambda: self._on_x_mode_chosen("nm"))
-        self._add_mode_buttons("x_mode", {"cm^-1": cm, "nm": nm})
-
-
-class XrfAnalysisWindow(AnalysisWindowBase):
-    """XRF: intensity vs keV; channel axis from the MCA calibration."""
-
-    DEFAULT_OPTIONS = {
-        "x_mode": "keV",
-        "y_mode": "native",
-        "show_raw": False,
-        "legend": True,
-        "normalize": "none",
-        "norm_bounds": None,
-        "rainbow": False,
-    }
-
-    def __init__(self, parent=None):
-        super().__init__(_(_('Analyse XRF')), parent)
-        self.analysis_key = "xrf"
-
-    def _build_specific_controls(self, layout) -> None:
-        x_row = QHBoxLayout()
-        x_row.addWidget(QLabel(_("Axe X :")))
-        kev = QPushButton("keV")
-        canal = QPushButton(_("Canal"))
-        x_row.addWidget(kev)
-        x_row.addWidget(canal)
-        x_row.addStretch(1)
-        layout.addLayout(x_row)
-        kev.clicked.connect(lambda: self._on_x_mode_chosen("keV"))
-        canal.clicked.connect(lambda: self._on_x_mode_chosen("canal"))
-        self._add_mode_buttons("x_mode", {"keV": kev, "canal": canal})
+        for mode, button in x_buttons.items():
+            button.clicked.connect(
+                lambda _checked=False, m=mode: self._on_x_mode_chosen(m)
+            )
+        self._add_mode_buttons("x_mode", x_buttons)

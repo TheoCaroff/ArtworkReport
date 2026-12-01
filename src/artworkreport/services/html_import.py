@@ -208,13 +208,18 @@ def _profile_definitions(data: dict, panel: Panel) -> dict[str, str]:
 
 def _write_profiles(panel: Panel, data: dict, data_dir: pathlib.Path):
     """Write the embedded user profiles next to the data and record them
-    in the panel (the base stays self-contained for later exports)."""
+    in the panel (the base stays self-contained for later exports). The
+    embedded analysis families (non-builtin) are materialized in the same
+    directory: the object's factory loads them from there."""
     definitions = _profile_definitions(data, panel)
-    if not definitions:
-        return None
-    directory = materialize_definitions(definitions, data_dir / PROFILE_DIR_NAME)
-    panel.read_profiles.update(definitions)
-    return directory
+    directory = data_dir / PROFILE_DIR_NAME
+    if definitions:
+        directory = materialize_definitions(definitions, directory)
+        panel.read_profiles.update(definitions)
+    families = data.get("analyses") or {}
+    if families:
+        materialize_definitions(families, directory)
+    return directory if (definitions or families) else None
 
 
 # ---------- file extraction ----------

@@ -347,3 +347,172 @@ def test_embedded_definitions_filters_plain_keys():
     }
     assert embedded_definitions(read_profiles) == {"ir_raw@1.0": definition}
     assert embedded_definitions(None) == {}
+
+
+def test_builtin_families_loaded():
+    from artworkreport.profile_service import load_builtin_families
+
+    families = load_builtin_families()
+    assert set(families) == {"xrf", "oas", "raman"}
+    oas = families["oas"]
+    assert (oas.label, oas.section_label, oas.order) == (
+        "Analyse OAS", "Spectres optiques (OAS)", 3
+    )
+    assert oas.x_modes == ("nm", "cm^-1", "eV")
+    assert oas.y_modes == ("absorbance", "transmittance")
+    assert (oas.default_x, oas.default_y) == ("nm", "absorbance")
+    assert oas.features["rainbow"] is True
+    assert families["raman"].features["excitation"] is True
+    assert families["xrf"].features["channel_axis"] is True
+    assert families["xrf"].order < families["raman"].order < families["oas"].order
+
+
+def test_user_family_mixed_directory(tmp_path):
+    """A user directory may hold profiles AND families; each loader picks
+    its own kind and skips the other."""
+    from artworkreport.profile_service import (
+        load_user_families,
+        load_user_profiles,
+    )
+
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n  id: ir_raw\n  version: \"1.0\"\n  status: raw\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n"
+        "  id: ir\n"
+        '  label: "Analyse IR"\n'
+        "  x_modes: [nm, cm^-1]\n"
+        "  y_modes: [transmittance]\n"
+        "  default: {x: nm, y: transmittance}\n"
+        "  order: 9\n",
+        encoding="utf-8",
+    )
+    profiles = load_user_profiles([tmp_path])
+    families = load_user_families([tmp_path])
+    assert [key.split("@")[0] for key in profiles] == ["ir_raw"]
+    assert set(families) == {"ir"}
+    assert families["ir"].default_x == "nm"
+    assert families["ir"].features == {}
+
+
+def test_malformed_family_file_rejected(tmp_path):
+    import pytest
+
+    from artworkreport.errors import ProfileError
+    from artworkreport.profile_service import load_family_file
+
+    bad = tmp_path / "bad.analysis.yaml"
+    bad.write_text("analysis:\n  label: 'Sans id'\n", encoding="utf-8")
+    with pytest.raises(ProfileError):
+        load_family_file(bad)
+    empty = tmp_path / "empty.analysis.yaml"
+    empty.write_text("profile:\n  id: x\n", encoding="utf-8")
+    with pytest.raises(ProfileError):
+        load_family_file(empty)
+
+
+def test_analysis_types_gains_user_family(tmp_path):
+    from artworkreport.plots.payload import analysis_types
+    from artworkreport.readers.reader_factory import ReaderFactory
+
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n  id: ir\n  label: 'Analyse IR'\n", encoding="utf-8"
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        "    analysis: ir\n",
+        encoding="utf-8",
+    )
+    table = analysis_types(ReaderFactory(user_profile_dirs=[tmp_path]))
+    assert table["ir"] == {"ir_raw"}
+    assert table["raman"]  # default families untouched
+
+
+def test_x_axes_follow_conversion_graph():
+    from artworkreport.plots.payload import _available_x_axes
+    from artworkreport.profile_service import AnalysisFamily
+
+    raman = AnalysisFamily(
+        id="raman", label="Raman",
+        x_modes=("cm^-1", "nm"), y_modes=("native",),
+    )
+    # raman-shift native: both axes (nm via the excitation)
+    assert _available_x_axes(raman, "raman_shift", "cm^-1", False) == ["cm^-1", "nm"]
+    # wavelength-native raman file: native axis first
+    assert _available_x_axes(raman, "wavelength", "nm", False) == ["nm", "cm^-1"]
+    # unrelated native axis: nothing convertible
+    assert _available_x_axes(raman, "counts", "", False) == ["native"]
+    # channel axis only reachable with a calibration
+    xrf = AnalysisFamily(
+        id="xrf", label="XRF",
+        x_modes=("keV", "canal"), y_modes=("native",),
+        features={"channel_axis": True},
+    )
+    assert _available_x_axes(xrf, "energy", "keV", False) == ["keV"]
+    assert _available_x_axes(xrf, "energy", "keV", True) == ["keV", "canal"]
+
+
+def test_export_sections_come_from_families(tmp_path):
+    from artworkreport.services import html_export
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    panel = create_panel("XrdExp")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n"
+        "  id: ir\n"
+        "  label: 'Analyse IR'\n"
+        "  section_label: 'Spectres IR'\n"
+        "  order: 9\n"
+        "  x_modes: [nm, cm^-1]\n"
+        "  y_modes: [native]\n"
+        "  default: {x: nm, y: native}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  status: raw\n"
+        "  recognition:\n"
+        '    first_line_startswith: "IRDATA"\n'
+        '    filename_contains_any: ["IR"]\n'
+        "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    required_columns: 2\n"
+        "    delimiter: auto\n"
+        "    decimal: '.'\n"
+        "  quantities:\n"
+        "    x: {kind: wavelength, unit: nm}\n"
+        "    y: {kind: intensity, unit: counts}\n"
+        "  representation: spectrum\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        "    analysis: ir\n",
+        encoding="utf-8",
+    )
+    rows = "\n".join(f"{400.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    data_file = tmp_path / "CDV_Bleu_A_ir.txt"
+    data_file.write_text("IRDATA test\n" + rows + "\n", encoding="utf-8", newline="")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    add_measurement(
+        panel, data_file, zone.id, factory, tmp_path, measure_type="ir_raw"
+    )
+
+    sections = html_export._analysis_sections(panel, factory)
+    assert sections == [("ir", "Spectres IR")]
+    embedded = html_export._embedded_families(factory)
+    assert set(embedded) == {"ir"}
+    assert "analysis:" in embedded["ir"] and "id: ir" in embedded["ir"]
+    payload = html_export._spectra_payloads(panel, tmp_path, factory)
+    assert set(payload) == {"ir"}
+    assert payload["ir"]["series"][0]["options"]["axes"] == ["nm", "cm^-1"]

@@ -66,7 +66,9 @@ src/artworkreport/
 │   │                           embarqués matérialisés, .panel.json reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML,
-│                               blocs d'import déclarés par leur section `import:`
+│                               blocs d'import (`import:`) et familles d'analyse
+├── analyses/                   familles d'analyse embarquées (xrf, oas, raman) :
+│                               affichage déclaratif des fenêtres d'analyse
 ├── readers/
 │   ├── generic.py              lecteur générique piloté par profil
 │   ├── reader_factory.py       facade lecture (builtin + profils utilisateur)
@@ -203,9 +205,20 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   une section `import:` (`key`, `label`, `analysis`) : `import_blocks()`
   (profile_service) construit les lignes du dialogue d'import par type, et
   `analysis_types()` (plots/payload) étend dynamiquement la table
-  `DEFAULT_ANALYSIS_TYPES` qui route les types vers les fenêtres d'analyse
-  XRF/OAS/Raman — ne jamais réintroduire une table statique dans les
-  appelants (`main_window`, `html_export`).
+  `DEFAULT_ANALYSIS_TYPES` qui route les types vers les fenêtres d'analyse —
+  ne jamais réintroduire de table statique dans les appelants
+  (`main_window`, `html_export`).
+- **Familles d'analyse** (v2 du mécanisme) : chaque fenêtre d'analyse est
+  une `AnalysisWindow(family)` générique pilotée par un YAML racine
+  `analysis:` (`analyses/*.analysis.yaml` embarquées ; familles utilisateur
+  dans les mêmes dossiers que les profils, chargés par ReaderFactory). Les
+  modes x/y sont des choix parmi les conversions du moteur JS partagé
+  (`_CONVERTIBLE_X` dans plots/payload.py est le miroir Python) ; les
+  features (rainbow, excitation, channel_axis, wavelength_groups) gate les
+  contrôles. Une méthode sans nouvelle physique = YAML pur ; la conversion
+  manquante exige du JS, jamais du Python. Les familles non natives sont
+  embarquées dans l'export HTML (bloc `analyses`) et matérialisées à
+  l'import à côté des profils.
 
 ## Tests
 

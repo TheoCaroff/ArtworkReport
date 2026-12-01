@@ -18,6 +18,8 @@ import mimetypes
 import pathlib
 import shutil
 
+import yaml
+
 from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
 from artworkreport.plots.payload import analysis_types, build_analysis_payload
@@ -25,6 +27,7 @@ from artworkreport.plots.resources import engine_js_source, plotly_js_source
 from artworkreport.profile_service import (
     definition_to_yaml,
     embedded_definitions,
+    load_builtin_families,
     load_builtin_profiles,
 )
 from artworkreport.services import file_integrity
@@ -66,7 +69,9 @@ def build_export_document(
         "attachments": _attachments_data(panel, panel_dir, include_attachments, factory),
         "images": _images_data(panel, panel_dir, images_mode, output_dir),
         "spectra": _spectra_payloads(panel, panel_dir, factory),
+        "analysis_sections": _analysis_sections(panel, factory),
         "profiles": _embedded_profiles(panel, factory),
+        "analyses": _embedded_families(factory),
     }
     return _render_page(panel, manifest, data)
 
@@ -252,6 +257,7 @@ def _page_overhead(panel: Panel) -> int:
         "attachments": attachments,
         "images": images,
         "spectra": {},
+        "analysis_sections": _analysis_sections(panel, None),
     }
     manifest = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION}
     return len(_render_page(panel, manifest, data).encode("utf-8"))
@@ -373,12 +379,34 @@ def _attachments_data(
     return result
 
 
+def _analysis_families_of(factory=None) -> dict:
+    """Family definitions of the export: the factory's when it carries
+    some (user families included), the built-ins otherwise."""
+    families = getattr(factory, "families", None) if factory is not None else None
+    return families if families else load_builtin_families()
+
+
+def _analysis_sections(panel: Panel, factory=None) -> list[tuple[str, str]]:
+    """Ordered (family id, section title) of the families that have
+    measurements in the panel — the export tabs."""
+    table = analysis_types(factory)
+    sections = []
+    for family in sorted(
+        _analysis_families_of(factory).values(),
+        key=lambda family: (family.order, family.id),
+    ):
+        if any(_family_of(m.type, table) == family.id for m in panel.measurements):
+            sections.append(
+                (family.id, family.section_label or f"Spectres {family.label}")
+            )
+    return sections
+
+
 def _spectra_payloads(panel: Panel, panel_dir, factory=None) -> dict:
     """One shared-engine payload per analysis family present."""
     table = analysis_types(factory)
     payloads = {}
-    for family in _ANALYSIS_SECTIONS:
-        key = family[0]
+    for key, _title in _analysis_sections(panel, factory):
         measurements = [
             m for m in panel.measurements if _family_of(m.type, table) == key
         ]
@@ -402,11 +430,7 @@ def _guess_mime(path: pathlib.Path) -> str:
     return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
 
-_ANALYSIS_SECTIONS = (
-    ("xrf", "Spectres XRF"),
-    ("raman", "Spectres Raman"),
-    ("oas", "Spectres optiques (OAS)"),
-)
+
 
 
 def _family_of(measurement_type: str, table: dict) -> str:
@@ -1029,7 +1053,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         part for part in (panel.building or "", panel.location or "") if part
     )
     photos_html = _photos_html(data["photos"])
-    spectra_html = _spectra_html(data["spectra"])
+    spectra_html = _spectra_html(data["spectra"], data["analysis_sections"])
     attachments_map = {
         entry["measurement_id"]: entry for entry in data["attachments"]
     }
@@ -1070,7 +1094,10 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         "<script id=\"ar-manifest\" type=\"application/json\">"
         f"{_json_block(manifest)}</script>\n"
         "<script id=\"ar-data\" type=\"application/json\">"
-        f"{_json_block(data)}</script>\n"
+        f"{_json_block({
+            key: value for key, value in data.items()
+            if key != "analysis_sections"   # render-time only, not data
+        })}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
         "<script>window.AR_LABELS = "
@@ -1141,10 +1168,32 @@ def _photos_html(photos: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def _spectra_html(spectra: dict) -> str:
+def _embedded_families(factory=None) -> dict[str, str]:
+    """YAML definitions of the non-builtin analysis families of the
+    factory; they travel with the export so another machine rebuilds the
+    same analysis windows (materialized next to the profiles at import)."""
+    builtin = load_builtin_families()
+    embedded: dict[str, str] = {}
+    for key, family in (_analysis_families_of(factory)).items():
+        if key in builtin:
+            continue
+        embedded[key] = yaml.safe_dump(
+            {"analysis": {
+                "id": family.id, "label": family.label,
+                "section_label": family.section_label, "order": family.order,
+                "x_modes": list(family.x_modes), "y_modes": list(family.y_modes),
+                "default": {"x": family.default_x, "y": family.default_y},
+                "features": family.features,
+            }},
+            allow_unicode=True, sort_keys=False,
+        )
+    return embedded
+
+
+def _spectra_html(spectra: dict, sections=None) -> str:
     tabs = []
     panels = []
-    for key, chart_title in _ANALYSIS_SECTIONS:
+    for key, chart_title in (sections or []):
         if key not in spectra:
             continue
         tabs.append(
