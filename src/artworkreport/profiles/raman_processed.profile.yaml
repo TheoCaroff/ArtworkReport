@@ -19,6 +19,12 @@ profile:
   quantities:
     x: {kind: raman_shift, unit: cm^-1}
     y: {kind: intensity, unit: u.a}
+  fields:
+    # Default excitation wavelength of the lab laser (nm): applied when the
+    # file header carries no explicit key. Additional ``keys:`` entries can
+    # be added later to auto-read a header, e.g. ``keys: [excitation_nm]``.
+    excitation_nm:
+      default: 532
   representation: spectrum
   status: processed
   import:

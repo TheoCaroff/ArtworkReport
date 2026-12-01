@@ -211,12 +211,7 @@ def add_measurement(
     )
     if dataset.warnings:
         measurement.metadata["reader_warnings"] = dataset.warnings
-    tube_wavelength = measurement.metadata.get("wavelength_a")
-    if tube_wavelength is not None:
-        measurement.wavelength_a = float(tube_wavelength)
-    tube_anode = measurement.metadata.get("tube_anode")
-    if tube_anode:
-        measurement.tube_anode = str(tube_anode)
+    _apply_declared_fields(measurement, profile)
     file_integrity.attach_to_root(measurement.source_file, file_path, panel, panel_dir)
     panel.read_profiles.setdefault(dataset.profile_key, dataset.profile_key)
     panel.measurements.append(measurement)
@@ -452,6 +447,58 @@ def record(panel: Panel, action: str, extra=None) -> None:
     panel.audit_log.append(entry)
     panel.modified = now_iso()
     panel.dirty = True
+
+
+# Per-measurement parameters a profile may initialize from its declared
+# fields (model fields only: the YAML routes, it never invents a field).
+_DECLARED_FIELD_TYPES = {
+    "excitation_nm": float,
+    "wavelength_a": float,
+    "tube_anode": str,
+}
+
+
+def _apply_declared_fields(measurement: Measurement, profile) -> None:
+    """Apply the profile's ``fields:`` section: metadata keys (first
+    present wins, case-insensitive) then the declared default feed the
+    measurement's own fields. Invalid or absent values leave the field
+    unchanged and are reported in the reader warnings, never guessed."""
+    fields = profile.raw.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        return
+    metadata = measurement.metadata or {}
+    lowered = {str(key).lower(): value for key, value in metadata.items()}
+    for name, spec in fields.items():
+        name = str(name)
+        coerce = _DECLARED_FIELD_TYPES.get(name)
+        if coerce is None:
+            continue  # not a model field: silently ignored
+        if isinstance(spec, dict):
+            candidates = list(spec.get("keys") or ())
+            default = spec.get("default")
+        elif isinstance(spec, (list, tuple)):
+            candidates, default = list(spec), None
+        else:
+            candidates, default = [], spec
+        value = None
+        for key in (str(key) for key in candidates):
+            if key in metadata:
+                value = metadata[key]
+                break
+            if key.lower() in lowered:
+                value = lowered[key.lower()]
+                break
+        if value is None and default is not None:
+            value = default
+        if value is None or value == "":
+            continue
+        try:
+            setattr(measurement, name, coerce(value))
+        except (TypeError, ValueError):
+            warnings = measurement.metadata.setdefault("reader_warnings", [])
+            warnings.append(
+                f"profile field {name!r}: invalid value {value!r}, ignored"
+            )
 
 
 def _default_type(profile_id: str) -> str:

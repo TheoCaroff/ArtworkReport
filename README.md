@@ -239,7 +239,8 @@ propres à chaque technique :
   (350–850 nm) au bord supérieur de la figure, recalculé au zoom ;
 - **Raman** : décalage Raman (cm⁻¹) par défaut ; bouton nm ; la longueur
   d'onde d'excitation se **règle mesure par mesure** dans la fenêtre
-  « Mesure » (champ « λ d'excitation », 532 nm par défaut) ;
+  « Mesure » (champ « λ d'excitation », 532 nm par défaut déclaré dans
+  les profils YAML `raman_raw`/`raman_processed`, section `fields:`) ;
 - **XRF** : intensité vs keV ; bouton Canal (reconstruction depuis la
   calibration des fichiers MCA ; grisé si elle est indisponible).
 
@@ -451,6 +452,27 @@ façon : un fichier YAML à racine `analysis:` (id, libellé, axes, modes,
 options) posé dans l'un des mêmes dossiers ; la fenêtre d'analyse
 correspondante apparaît au menu Affichage dès qu'un objet utilise un
 profil rattaché à elle.
+
+Chaque profil peut enfin déclarer une section facultative `fields:` qui
+**relie les métadonnées lues dans le fichier aux champs propres de la
+mesure** (λ d'excitation Raman `excitation_nm`, λ du tube XRD
+`wavelength_a`, anode `tube_anode`). Pour chaque champ : une liste
+`keys:` de clés de métadonnées candidates (première présente gagne,
+recherche insensible à la casse) et/ou une valeur `default:` appliquée
+quand aucune clé n'est présente. Formes raccourcies acceptées :
+`field: [clé1, clé2]` (clés seules) et `field: valeur` (défaut seule).
+Une valeur invalide est signalée dans les avertissements de lecture et
+le champ garde sa valeur par défaut — jamais devinée. Exemple :
+
+```yaml
+profile:
+  id: raman_raw
+  # …
+  fields:
+    excitation_nm:
+      keys: [excitation, excitation_nm]   # facultatif : auto-lecture d'en-tête
+      default: 532
+```
 
 ### Quand un profil change, les mesures suivent
 

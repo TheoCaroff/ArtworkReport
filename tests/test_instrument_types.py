@@ -703,3 +703,162 @@ def test_direct_measurement_add_keeps_profile_import_key(tmp_path):
     )
     assert tvis_measurement.type == "oas_raw"
     assert "oas_raw" in analysis_types(ReaderFactory())["oas"]
+
+
+def _raman_like_rows():
+    return "\n".join(f"{100.0 + i * 2.0}\t{1000 - i * 3}" for i in range(20))
+
+
+def _write_raman_lab_profile(tmp_path, fields_yaml, metadata_mode="none"):
+    header = '    first_line_startswith: "Data from test"\n'
+    metadata = f"  metadata:\n    mode: {metadata_mode}\n" if metadata_mode != "none" else "  metadata:\n    mode: none\n"
+    (tmp_path / "raman_lab.profile.yaml").write_text(
+        "profile:\n"
+        "  id: raman_lab\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        "    filename_contains_any: [LABRAMAN]\n"
+        + header
+        + metadata
+        + "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    required_columns: 2\n"
+        "    delimiter: auto\n"
+        '    decimal: "."\n'
+        "  quantities:\n"
+        "    x: {kind: raman_shift, unit: cm^-1}\n"
+        "    y: {kind: intensity, unit: counts}\n"
+        "  representation: spectrum\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: raman_lab\n"
+        '    label: "Raman lab"\n'
+        "    analysis: raman\n"
+        + fields_yaml,
+        encoding="utf-8",
+    )
+
+
+def test_declared_field_default_applied(tmp_path):
+    """A profile-declared default fills the measurement field when the
+    file header carries no matching key (Raman 532 nm style)."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(tmp_path, "  fields:\n    excitation_nm:\n      default: 785\n")
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text("Data from test\n" + _raman_like_rows() + "\n", encoding="utf-8", newline="")
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(785.0)
+    assert "reader_warnings" not in measurement.metadata
+
+
+def test_declared_field_reads_metadata_key(tmp_path):
+    """When the header carries the key (any declared spelling, case
+    insensitive), its value wins over the declared default."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(
+        tmp_path,
+        "  fields:\n"
+        "    excitation_nm:\n"
+        "      keys: [excitation, excitation_nm]\n"
+        "      default: 785\n",
+        metadata_mode="kv",
+    )
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text(
+        "Data from test\nExcitation: 365\n" + _raman_like_rows() + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(365.0)
+
+
+def test_unknown_declared_field_is_ignored(tmp_path):
+    """A fields: entry that is not a model field is silently skipped."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(tmp_path, "  fields:\n    laser_color:\n      default: green\n")
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text("Data from test\n" + _raman_like_rows() + "\n", encoding="utf-8", newline="")
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert not hasattr(measurement, "laser_color")
+    assert "reader_warnings" not in measurement.metadata
+
+
+def test_invalid_declared_field_value_warns_and_keeps_field(tmp_path):
+    """An unparsable declared value is reported in the reader warnings and
+    the field keeps its model default (never guessed)."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(
+        tmp_path,
+        "  fields:\n    excitation_nm:\n      keys: [excitation]\n      default: 785\n",
+        metadata_mode="kv",
+    )
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text(
+        "Data from test\nExcitation: unknown\n" + _raman_like_rows() + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(532.0)
+    warnings = measurement.metadata["reader_warnings"]
+    assert any("excitation_nm" in warning for warning in warnings)
+
+
+def test_declared_fields_match_keys_case_insensitively():
+    """The key lookup is case-insensitive and short-hand forms are
+    accepted (list = keys only, scalar = default only)."""
+    from types import SimpleNamespace
+
+    from artworkreport.ids import new_id
+    from artworkreport.model.panel import Measurement
+    from artworkreport.services.panel_service import _apply_declared_fields
+
+    profile = SimpleNamespace(raw={
+        "fields": {
+            "wavelength_a": {"keys": ["KAlpha1_A"]},
+            "tube_anode": ["TubeAnode"],
+            "excitation_nm": 633,
+        }
+    })
+    measurement = Measurement(
+        id=new_id("m"), zone_id="z", type="x", status="raw",
+        source_file=SimpleNamespace(filename="f"),
+        metadata={"kalpha1_a": 1.54, "tubeanode": "Cu"},
+    )
+    _apply_declared_fields(measurement, profile)
+    assert measurement.wavelength_a == pytest.approx(1.54)
+    assert measurement.tube_anode == "Cu"
+    assert measurement.excitation_nm == pytest.approx(633.0)
+
+
+def test_builtin_raman_profiles_declare_default_excitation():
+    for profile_id in ("raman_raw", "raman_processed"):
+        raw = ReaderFactory().profiles[profile_id + "@1.0"].raw
+        assert raw["fields"]["excitation_nm"]["default"] == 532

@@ -194,7 +194,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (222 tests + 1 skip conditionnel à la date de ce fichier : la
+  (228 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -282,7 +282,14 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - Un dossier par type d'import (Raman brut, OAS brut TVIS+TNIR dans le même
   dossier, XRF…). OAS brut = deux fichiers par zone (TVIS + TNIR) ;
   traité = `_joint` (TVIS+TNIR fusionnés).
-- λ d'excitation Raman : champ par mesure, 532 nm par défaut.
+- λ d'excitation Raman : champ par mesure, 532 nm par défaut — défaut
+  **déclaré dans les profils YAML** (`fields:` de `raman_raw` et
+  `raman_processed`) ; la même section `fields:` relie des clés de
+  métadonnées du fichier aux champs de mesure (`excitation_nm`,
+  `wavelength_a`, `tube_anode`) : c'est le pont déclaratif qui remplit
+  ces champs à l'import (`_apply_declared_fields` dans `panel_service.py`,
+  clés candidates case-insensibles, défaut appliqué sinon, valeur
+  invalide → avertissement de lecture et champ inchangé).
 
 ## Feuille de route (à la date de ce fichier)
 
@@ -292,7 +299,10 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    `import:` des profils ; fenêtres d'analyse génériques pilotées par les
    familles `analyses/*.analysis.yaml` ; lecteur XRDML + fenêtre 2θ/d avec
    groupes de λ (schéma v3 : `wavelength_a`/`tube_anode`) ; drapeau
-   `Panel.dirty` + dialogue Enregistrer/Quitter/Annuler à la fermeture.
+   `Panel.dirty` + dialogue Enregistrer/Quitter/Annuler à la fermeture ;
+   pont déclaratif `fields:` (section facultative des profils : clés de
+   métadonnées → champs de mesure, défaut Raman 532 nm déclaré dans les
+   profils).
 1. **Export HTML interactif autonome — livré en v1.0** : page unique
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et
