@@ -123,12 +123,20 @@ def _dispose_qt_widgets_at_session_end():
     """
     yield
     try:
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
     except Exception:  # gui extra not installed: nothing to do
         return
     app = QApplication.instance()
     if app is None:
         return
+    # Les patchs fonction-scoped sont deja annules au teardown de fin de
+    # session : neutraliser le dialogue de fermeture pendant ce nettoyage
+    # (fenetres sales laissees par des tests anterieurs), sinon le moindre
+    # close() bloque sur un dialogue modal que personne ne repondra.
+    question = QMessageBox.question
+    QMessageBox.question = staticmethod(
+        lambda *args, **kwargs: QMessageBox.StandardButton.Discard
+    )
     try:
         for widget in list(app.topLevelWidgets()):
             widget.close()
@@ -139,6 +147,8 @@ def _dispose_qt_widgets_at_session_end():
     except RuntimeError:
         # underlying QApplication already gone (e.g. GC'd): nothing to do
         pass
+    finally:
+        QMessageBox.question = question
 
 
 @pytest.fixture(scope="session")
