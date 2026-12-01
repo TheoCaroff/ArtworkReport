@@ -356,6 +356,10 @@ ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
   retirer le point ; activé automatiquement dès
   qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
   « Images de la mesure ».
+- **Avertissement à la fermeture** : quitter l'application avec des
+  modifications non enregistrées propose d'**enregistrer** (tous les objets
+  non enregistrés le sont, un objet jamais enregistré demande son dossier),
+  de **quitter sans enregistrer** ou d'**annuler** la fermeture ;
 - **Édition en direct, sans bouton de sauvegarde** : les champs des fenêtres
   « Zone d'analyse » (nom, groupe, sous-groupe, commentaire, noms
   alternatifs) et « Mesure » (commentaire, nom du point, λ d'excitation)

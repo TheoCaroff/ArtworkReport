@@ -312,6 +312,10 @@ class Panel:
     # directories to remember for file resolution, filled by the
     # relocation tool ("search also here"): panel dir + these paths
     audit_log: list[dict[str, str]] = dataclasses.field(default_factory=list)
+    # Runtime flag (never serialized): True when unsaved changes exist.
+    # Set by every journalled mutation (panel_service.record), cleared by
+    # panel_repository.save.
+    dirty: bool = dataclasses.field(default=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not self.id:

@@ -1449,3 +1449,62 @@ def test_vertex_delete_and_insert_survive_escape(app, sample_project):
     assert [round(v, 1) for v in final_x] == [10.0, 30.0, 50.0, 10.0]
     assert [round(v, 1) for v in final_y] == [10.0, 25.1, 40.0, 40.0]
     window.close()
+
+
+def test_close_prompts_and_saves_unsaved_panel(app, sample_project, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("CloseSave")
+    window.panel_dir = panel_dir
+    panel_service.add_zone(window.panel, "CDV_Bleu_A")
+    assert window.panel.dirty is True
+
+    answers = []
+    def fake_question(*args, **kwargs):
+        answers.append(kwargs.get("buttons"))
+        return QMessageBox.StandardButton.Save
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fake_question))
+
+    window.show()
+    window.close()
+    assert answers, "the unsaved-changes dialog must appear"
+    assert (panel_dir / "CloseSave.panel.json").is_file()
+    assert window.panel.dirty is False
+
+
+def test_close_cancelled_keeps_window_open(app, sample_project, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("CloseCancel")
+    window.panel_dir = panel_dir
+    panel_service.add_zone(window.panel, "CDV_Bleu_A")
+    window.show()
+
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Cancel),
+    )
+    window.close()
+    assert window.isVisible()
+
+
+def test_close_without_changes_no_prompt(app, sample_project, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Clean")
+    window.panel_dir = panel_dir
+    panel_repository.save(window.panel, panel_dir / "Clean.panel.json")
+    assert window.panel.dirty is False
+
+    def fail(*args, **kwargs):
+        raise AssertionError("no dialog expected when nothing is unsaved")
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fail))
+    window.show()
+    window.close()
+    assert not window.isVisible()

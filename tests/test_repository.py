@@ -72,3 +72,26 @@ def test_photo_file_ref_pointing_inside_project(project):
     assert photo.file.relative.startswith("photos/")
     assert photo.file.filename == "panneau.jpg"
     assert len(photo.file.sha256) == 64
+
+
+def test_dirty_flag_tracks_unsaved_changes(project):
+    panel = create_panel("233_Cluny")
+    panel_dir = project
+    # a brand-new panel is unsaved by definition (nothing on disk yet)
+    assert panel.dirty is True
+    panel_repository.save(panel, panel_dir / "233_Cluny.panel.json")
+    assert panel.dirty is False
+    add_zone(panel, "CDV_Nouvelle_A")
+    assert panel.dirty is True
+
+    target = panel_dir / "233_Cluny.panel.json"
+    panel_repository.save(panel, target)
+    assert panel.dirty is False
+
+    loaded = panel_repository.load(target)
+    assert loaded.dirty is False
+    document = panel_repository.validate_document(panel.to_dict()) or panel.to_dict()
+    assert "dirty" not in document
+
+    add_zone(panel, "CDV_Nouvelle_B")
+    assert panel.dirty is True

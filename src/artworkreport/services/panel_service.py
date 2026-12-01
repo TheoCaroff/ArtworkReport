@@ -451,6 +451,7 @@ def record(panel: Panel, action: str, extra=None) -> None:
         entry.update(extra)
     panel.audit_log.append(entry)
     panel.modified = now_iso()
+    panel.dirty = True
 
 
 def _default_type(profile_id: str) -> str:

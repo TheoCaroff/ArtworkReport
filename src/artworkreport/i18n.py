@@ -127,6 +127,10 @@ _TRANSLATIONS: dict[str, str] = {
     "\u03bb du tube (\u00c5, XRD)": "Tube wavelength (\u00c5, XRD)",
     "\u03bb du tube invalide (nombre attendu, ex. 1.5406) : non enregistr\u00e9e.":
         "Invalid tube wavelength (number expected, e.g. 1.5406): not saved.",
+    "Modifications non enregistr\u00e9es": "Unsaved changes",
+    "{objets} : des modifications n'ont pas \u00e9t\u00e9 enregistr\u00e9es.\nEnregistrer avant de quitter ?":
+        "{objets}: some changes have not been saved.\nSave before quitting?",
+    "Enregistrement annul\u00e9.": "Saving cancelled.",
     "Transmittance": "Transmittance",
     "Identifiant": "ID",
     "Nom": "Name",

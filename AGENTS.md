@@ -137,6 +137,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
   ainsi que l'export HTML réagit aux clics sur les courbes.
+- **Drapeau « sale » et fermeture** : `Panel.dirty` (jamais sérialisé) est
+  posé par `panel_service.record` (toute mutation journalisée) et effacé par
+  `panel_repository.save` — c'est lui qui déclenche le dialogue
+  Enregistrer/Quitter/Annuler de `closeEvent` (`_confirm_unsaved_changes`).
+  Un panneau neuf est sale par définition. Dans les tests, la fixture
+  autouse `_answer_close_prompt` (conftest) répond « Ignorer » à
+  `QMessageBox.question` : ne jamais retirer, sinon tout `close()` de
+  fenêtre sale bloque la suite offscreen ; les tests du dialogue la
+  remplacent localement.
 - **Session (v1.1, multi-objets en v1.2)** : à la fermeture (`closeEvent`), `window_session` mémorise dans `session.json` TOUS les objets ouverts (`open_panels`, ordre d'ouverture), l'objet actif (`active_panel`, + `last_panel` conservé pour compatibilité), la disposition Qt (`saveState`), les fenêtres d'analyse visibles et leur placement par fenêtre (`floating`/`area`/`geometry`). Au démarrage : rouverture silencieuse du dernier objet (fenêtre vide sans erreur si introuvable), puis restauration de la disposition ; l'action « Rétablir la disposition par défaut » du menu Affichage remet la disposition d'usine.
 - **Rouverture des fenêtres d'analyse au démarrage** (`window_session.py` :
   `analysis_window_info` / `remember_analysis_window_info` mémorisent par

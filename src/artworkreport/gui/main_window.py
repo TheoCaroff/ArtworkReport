@@ -688,6 +688,8 @@ class MainWindow(QMainWindow):
         window.show()
 
     def closeEvent(self, event) -> None:
+        if not self._confirm_unsaved_changes(event):
+            return
         # Remember the session: every open object (in opening order), the
         # active one, the dock arrangement, and which analysis windows were
         # open (with their geometry), so the next start reopens the same
@@ -1297,6 +1299,61 @@ class MainWindow(QMainWindow):
         if measurement_id:
             self._highlight_measurement(measurement_id)
             self._highlight_tree_for_measurement(measurement_id)
+
+    def _confirm_unsaved_changes(self, event) -> bool:
+        """Warn when closing with unsaved objects; True = close allowed.
+
+        Save saves every unsaved object (asking a location for one never
+        saved); Cancel aborts the close. Discard closes without saving."""
+        dirty = [
+            context for context in self.contexts
+            if context.panel is not None and context.panel.dirty
+        ]
+        if not dirty:
+            return True
+        names = ", ".join(context.panel.name for context in dirty)
+        answer = QMessageBox.question(
+            self,
+            _(_("Modifications non enregistrées")),
+            _(_("{objets} : des modifications n'ont pas été enregistrées.\n"
+                 "Enregistrer avant de quitter ?")).format(objets=names),
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
+            QMessageBox.Save,
+        )
+        if answer == QMessageBox.Cancel:
+            event.ignore()
+            return False
+        if answer == QMessageBox.Save:
+            for context in dirty:
+                try:
+                    self._save_context_panel(context)
+                except Exception as error:
+                    QMessageBox.critical(
+                        self, _(_("Enregistrement impossible")), str(error)
+                    )
+                    event.ignore()
+                    return False
+        return True
+
+    def _save_context_panel(self, context) -> None:
+        """Save one object (directory asked for an object never saved)."""
+        if context.panel_dir is None:
+            directory = QFileDialog.getExistingDirectory(
+                self, _(_("Dossier du projet"))
+            )
+            if not directory:
+                raise ValueError(_(_("Enregistrement annulé.")))
+            context.panel_dir = pathlib.Path(directory)
+            self.zone_panel.setup(
+                context.panel, context.panel_dir, context.factory
+            )
+            self.measures_panel.setup(
+                context.panel, context.panel_dir, context.factory
+            )
+        panel_repository.save(
+            context.panel,
+            context.panel_dir / f"{context.panel.name}.panel.json",
+        )
 
     # ---------- analysis windows (XRF / OAS / Raman) ----------
 

@@ -28,6 +28,26 @@ def _isolate_user_settings(tmp_path, monkeypatch):
     )
     i18n.set_language("fr", persist=False)
 
+
+@pytest.fixture(autouse=True)
+def _answer_close_prompt(monkeypatch):
+    """Aucun test ne doit bloquer sur le dialogue de fermeture (modifications
+    non enregistrées) : réponse par défaut « Ignorer ». Les tests qui
+    exercent le dialogue le remplacent localement par monkeypatch."""
+    try:
+        from PySide6.QtWidgets import QMessageBox
+    except Exception:  # pas de GUI installée : rien à neutraliser
+        yield
+        return
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(
+            lambda *args, **kwargs: QMessageBox.StandardButton.Discard
+        ),
+    )
+    yield
+
 # The GUI tests assert French labels: force the language for the whole
 # session, whatever the locale of the machine running the tests.
 from artworkreport.i18n import set_language as _set_language
