@@ -676,3 +676,30 @@ def test_engine_js_covers_xrd_axes():
     assert '"2theta"' in engine and '"d"' in engine
     assert "Math.sin" in engine
     assert "wavelength_filter" in engine
+
+
+def test_direct_measurement_add_keeps_profile_import_key(tmp_path):
+    """\"Ajouter une mesure\" passes no measure_type: the type comes from
+    the profile's own import block key, so the measurement lands in its
+    analysis family (bug reported: XRDML files showed as other/raw)."""
+    from artworkreport.plots.payload import analysis_types
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    path = _write_xrdml(tmp_path / "CDV_Bleu_A.xrdml", scans=[("10.0", "12.0", [10, 20, 30, 40])])
+    panel = create_panel("Direct")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(panel, path, zone.id, ReaderFactory(), tmp_path)
+    assert measurement.type == "xrd_pan"
+    assert measurement.wavelength_a == pytest.approx(1.5405980)
+    assert "xrd_pan" in analysis_types(ReaderFactory())["xrd"]
+
+    tvis = tmp_path / "CDV_Bleu_A_TVIS__0__06.txt"
+    rows = "\n".join(f"{400.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    tvis.write_text("Data from test\n" + rows + "\n", encoding="utf-8", newline="")
+    tvis_measurement = add_measurement(
+        panel, tvis, zone.id, ReaderFactory(), tmp_path
+    )
+    assert tvis_measurement.type == "oas_raw"
+    assert "oas_raw" in analysis_types(ReaderFactory())["oas"]

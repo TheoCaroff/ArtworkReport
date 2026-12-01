@@ -49,6 +49,7 @@ DEFAULT_ANALYSIS_TYPES: dict[str, set[str]] = {
         "optical_uvvis", "optical_nir", "optical_combined",
         "oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint",
         "oas_uvvis", "oas_nir",  # defensive aliases from _oas_profile_type
+        "oas_raw",  # direct measurement additions keep the block key
     },
 }
 

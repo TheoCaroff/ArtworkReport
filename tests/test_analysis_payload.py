@@ -172,7 +172,13 @@ def test_payload_only_keeps_matching_analysis_types(raman_panel, oas_panel):
         panel, everything, project, "raman"
     )
     assert len(data["series"]) == 2
-    assert all(s["type"] == "raman" for s in data["series"])
+    # direct additions keep the profile's import block key when it
+    # declares one ("raman_raw"), like the per-type import; multi-block
+    # profiles keep the legacy generic type ("raman")
+    assert all(
+        s["type"] in payload_module.DEFAULT_ANALYSIS_TYPES["raman"]
+        for s in data["series"]
+    )
 
 
 def test_unknown_analysis_type_raises(raman_panel):

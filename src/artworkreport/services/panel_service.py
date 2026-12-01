@@ -189,10 +189,19 @@ def add_measurement(
 ) -> Measurement:
     dataset = factory.read(file_path)
     profile = factory.profiles[dataset.profile_key]
+    # Default type: the profile's own import block key when it declares
+    # one (single-key profiles route themselves to their analysis family);
+    # otherwise the legacy mapping, else "other".
+    import_section = profile.raw.get("import")
+    declared_key = (
+        str(import_section.get("key"))
+        if isinstance(import_section, dict) and import_section.get("key")
+        else None
+    )
     measurement = Measurement(
         id=new_id("m"),
         zone_id=zone_id,
-        type=measure_type or _default_type(profile.id),
+        type=measure_type or declared_key or _default_type(profile.id),
         status=profile.raw.get("status", "raw"),
         source_file=file_integrity.make_file_ref(file_path, panel_dir),
         profile=dataset.profile_key,
