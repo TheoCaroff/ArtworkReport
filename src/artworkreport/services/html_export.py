@@ -1054,6 +1054,11 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
     )
     photos_html = _photos_html(data["photos"])
     spectra_html = _spectra_html(data["spectra"], data["analysis_sections"])
+    # analysis_sections is render-time only: it is not embedded data
+    embedded_data = {
+        key: value for key, value in data.items()
+        if key != "analysis_sections"
+    }
     attachments_map = {
         entry["measurement_id"]: entry for entry in data["attachments"]
     }
@@ -1094,10 +1099,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         "<script id=\"ar-manifest\" type=\"application/json\">"
         f"{_json_block(manifest)}</script>\n"
         "<script id=\"ar-data\" type=\"application/json\">"
-        f"{_json_block({
-            key: value for key, value in data.items()
-            if key != "analysis_sections"   # render-time only, not data
-        })}</script>\n"
+        f"{_json_block(embedded_data)}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
         "<script>window.AR_LABELS = "
