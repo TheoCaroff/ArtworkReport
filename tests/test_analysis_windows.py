@@ -81,7 +81,7 @@ def test_analysis_windows_created_hidden_and_floating(app):
         assert not action.isChecked()
         action.setChecked(True)
     # each activation created its floating window, hidden on toggling off
-    assert set(window.analysis_windows) == {"xrf", "oas", "raman"}
+    assert set(window.analysis_windows) == {"xrf", "oas", "raman", "xrd"}
     for analysis in window.analysis_windows.values():
         assert analysis.isFloating()
         action = next(

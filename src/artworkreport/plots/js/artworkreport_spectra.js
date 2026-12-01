@@ -150,6 +150,8 @@
         var nativeIsNm = unit === "nm" || kind.indexOf("wavelength") >= 0;
         var nativeIsShift = kind.indexOf("raman") >= 0 || unit.indexOf("cm") === 0;
         var nativeIsKev = unit === "kev" || kind.indexOf("energy") >= 0;
+        var nativeIs2Theta = kind.indexOf("two_theta") >= 0 ||
+            kind.indexOf("2theta") >= 0 || unit === "deg";
         var lambda0 = (options && options.excitation_nm != null)
             ? Number(options.excitation_nm)
             : (s.excitation_nm || payload.excitation_nm || 532);
@@ -182,6 +184,20 @@
             }
         } else if (mode === "canal") {
             out = canalValues(s, values);
+        } else if (mode === "2theta") {
+            for (i = 0; i < n; i++) out[i] = values[i];
+        } else if (mode === "d") {
+            // Bragg: d = lambda / (2 sin(theta)), theta = 2theta / 2 (deg).
+            // lambda in Angstrom comes with the measurement (tube read in
+            // the file, editable); without it the conversion is impossible:
+            // the series is excluded (NaN), never guessed.
+            var lambdaA = (s && s.wavelength_a != null) ? Number(s.wavelength_a) : NaN;
+            for (i = 0; i < n; i++) {
+                if (!nativeIs2Theta || !isFinite(lambdaA) || lambdaA <= 0) { out[i] = NaN; continue; }
+                var theta = values[i] * Math.PI / 360;  // (2theta/2) in radians
+                var sine = Math.sin(theta);
+                out[i] = Math.abs(sine) < 1e-12 ? NaN : lambdaA / (2 * sine);
+            }
         } else {
             for (i = 0; i < n; i++) out[i] = values[i];
         }
@@ -283,6 +299,7 @@
             norm_bounds: null,         // [x0, x1] in the displayed axis unit
             rainbow: false,
             excitation_nm: null,       // null -> per-series / payload default
+            wavelength_filter: null,   // 2theta mode: only this tube lambda
         };
         if (analysis === "oas") {
             options.x_mode = "nm";
@@ -304,6 +321,8 @@
         "eV": "Énergie (eV)",
         "keV": "Énergie (keV)",
         "canal": "Canal",
+        "2theta": "2\u03b8 (deg)",
+        "d": "d (\u00c5)",
         "native": "",
     };
 
@@ -607,8 +626,21 @@
 
     function _draw(container, payload, options) {
         var visible = payload.series.filter(function (s) {
-            if (options.show_raw) return s.status === "raw";
-            return s.status !== "raw"; // processed or interpreted
+            if (options.show_raw) {
+                if (s.status !== "raw") return false;
+            } else if (s.status === "raw") {
+                return false; // processed or interpreted
+            }
+            // 2theta axis: only the diffractograms of the selected tube
+            // wavelength group (mixing tubes on one 2theta axis is
+            // meaningless); in d every wavelength compares, no filtering.
+            if (options.x_mode === "2theta" && options.wavelength_filter != null) {
+                var wl = Number(s.wavelength_a);
+                if (!isFinite(wl) || Math.abs(wl - Number(options.wavelength_filter)) > 1e-9) {
+                    return false;
+                }
+            }
+            return true;
         });
 
         var traces = [];

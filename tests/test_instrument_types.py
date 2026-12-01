@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pathlib
 import shutil
 
 import pytest
@@ -236,6 +237,7 @@ def test_import_blocks_from_builtin_profiles():
         ("raman_processed_glass", "Raman traité verre", "raman"),
         ("raman_processed_alteration", "Raman traité altération", "raman"),
         ("raman_raw", "Raman brut", "raman"),
+        ("xrd_pan", "XRD_pan", "xrd"),
         ("xrf_raw_20kev", "XRF brut 20 keV", "xrf"),
         ("xrf_raw_50kev", "XRF brut 50 keV", "xrf"),
         ("xrf_processed_20kev", "XRF traité 20 keV", "xrf"),
@@ -353,7 +355,11 @@ def test_builtin_families_loaded():
     from artworkreport.profile_service import load_builtin_families
 
     families = load_builtin_families()
-    assert set(families) == {"xrf", "oas", "raman"}
+    assert set(families) == {"xrf", "oas", "raman", "xrd"}
+    xrd = families["xrd"]
+    assert xrd.x_modes == ("2theta", "d")
+    assert xrd.features["wavelength_groups"] is True
+    assert (xrd.default_x, xrd.default_y) == ("2theta", "native")
     oas = families["oas"]
     assert (oas.label, oas.section_label, oas.order) == (
         "Analyse OAS", "Spectres optiques (OAS)", 3
@@ -516,3 +522,157 @@ def test_export_sections_come_from_families(tmp_path):
     payload = html_export._spectra_payloads(panel, tmp_path, factory)
     assert set(payload) == {"ir"}
     assert payload["ir"]["series"][0]["options"]["axes"] == ["nm", "cm^-1"]
+
+
+def _write_xrdml(path, scans, kalpha1="1.5405980", anode="Cu"):
+    """Synthetic PANalytical XRDML file (XRDMeasurement 1.5 namespace)."""
+    entries = []
+    for start, end, values in scans:
+        entries.append(
+            "\t\t\t<scan>\n"
+            "\t\t\t\t<dataPoints>\n"
+            "\t\t\t\t\t<positions axis=\"2Theta\" unit=\"deg\">\n"
+            f"\t\t\t\t\t\t<startPosition>{start}</startPosition>\n"
+            f"\t\t\t\t\t\t<endPosition>{end}</endPosition>\n"
+            "\t\t\t\t\t</positions>\n"
+            "\t\t\t\t\t<commonCountingTime unit=\"seconds\">10.0</commonCountingTime>\n"
+            f"\t\t\t\t\t<intensities unit=\"counts\">{' '.join(str(v) for v in values)}</intensities>\n"
+            "\t\t\t\t</dataPoints>\n"
+            "\t\t\t</scan>\n"
+        )
+    path.write_text(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<xrdMeasurements xmlns=\"http://www.xrdml.com/XRDMeasurement/1.5\">\n"
+        "\t<sample type=\"To be analyzed\">\n"
+        "\t\t<id>SYN_Sample_1</id>\n\t\t<name>SYN_Sample_1</name>\n"
+        "\t</sample>\n"
+        "\t<xrdMeasurement measurementType=\"Repeated scan\" sampleMode=\"Reflection\">\n"
+        "\t\t<usedWavelength intended=\"K-Alpha 1\">\n"
+        f"\t\t\t<kAlpha1 unit=\"Angstrom\">{kalpha1}</kAlpha1>\n"
+        "\t\t\t<kAlpha2 unit=\"Angstrom\">1.5444260</kAlpha2>\n"
+        "\t\t</usedWavelength>\n"
+        "\t\t<incidentBeamPath>\n"
+        "\t\t\t<xRayTube id=\"1\" name=\"Empyrean Cu LFF HR\">\n"
+        "\t\t\t\t<tension unit=\"kV\">45</tension>\n"
+        "\t\t\t\t<anodeMaterial>Cu</anodeMaterial>\n"
+        "\t\t\t</xRayTube>\n"
+        "\t\t</incidentBeamPath>\n"
+        + "".join(entries) +
+        "\t</xrdMeasurement>\n"
+        "</xrdMeasurements>\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_xrdml_reader_averages_repeated_scans(tmp_path):
+    from artworkreport.profile_service import load_profile_file
+    from artworkreport.readers import xrdml
+
+    path = _write_xrdml(
+        tmp_path / "SYN_Sample_1.xrdml",
+        scans=[
+            ("10.0", "12.0", [100, 200, 300, 400]),
+            ("10.0", "12.0", [200, 300, 400, 500]),
+        ],
+    )
+    profile = load_profile_file(
+        pathlib.Path(__file__).parents[1]
+        / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml"
+    )
+    dataset = xrdml.read(path, profile)
+    assert dataset.quantities["x"]["kind"] == "two_theta"
+    assert dataset.x == pytest.approx([10.0, 10.666666, 11.333333, 12.0])
+    assert dataset.y == pytest.approx([150.0, 250.0, 350.0, 450.0])
+    assert dataset.metadata["wavelength_a"] == pytest.approx(1.5405980)
+    assert dataset.metadata["tube_anode"] == "Cu"
+    assert dataset.metadata["sample"] == "SYN_Sample_1"
+    assert dataset.metadata["scan_count"] == 2
+    assert dataset.metadata["scans_averaged"] is True
+    assert dataset.warnings == []
+
+
+def test_xrdml_reader_reports_unknown_wavelength(tmp_path):
+    from artworkreport.profile_service import load_profile_file
+    from artworkreport.readers import xrdml
+
+    path = _write_xrdml(
+        tmp_path / "SYN_Sample_1.xrdml",
+        scans=[("10.0", "12.0", [1, 2, 3, 4])],
+        kalpha1="",
+    )
+    profile = load_profile_file(
+        pathlib.Path(__file__).parents[1]
+        / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml"
+    )
+    dataset = xrdml.read(path, profile)
+    assert dataset.metadata.get("wavelength_a") is None
+    assert any("wavelength" in warning for warning in dataset.warnings)
+
+
+def test_xrd_profile_classifies_and_imports(zones_panel, tmp_path):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    path = _write_xrdml(
+        tmp_path / "CDV_Bleu_A.xrdml",
+        scans=[("10.0", "12.0", [10, 20, 30, 40])],
+    )
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "xrd_pan"
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {"xrd_pan": tmp_path}
+    )
+    assert report["xrd_pan"]["imported"] == ["CDV_Bleu_A.xrdml"]
+    measurement = panel.measurements[0]
+    assert measurement.type == "xrd_pan"
+    assert measurement.status == "raw"
+    assert measurement.wavelength_a == pytest.approx(1.5405980)
+    assert measurement.tube_anode == "Cu"
+
+    from artworkreport.plots.payload import build_analysis_payload
+
+    payload = build_analysis_payload(
+        panel, [measurement], panel_dir, "xrd", factory
+    )
+    entry = payload["series"][0]
+    assert entry["options"]["axes"] == ["2theta", "d"]
+    assert entry["wavelength_a"] == pytest.approx(1.5405980)
+
+
+def test_xrd_d_axis_hidden_without_wavelength(tmp_path):
+    from artworkreport.plots.payload import build_analysis_payload
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+    from artworkreport.persistence import panel_repository
+    from artworkreport.model.panel import Panel
+
+    path = _write_xrdml(tmp_path / "CDV_Bleu_A.xrdml", scans=[("10.0", "12.0", [1, 2, 3, 4])])
+    panel = create_panel("Xrd")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    (tmp_path / "xrd_pan.profile.yaml").write_text(
+        (pathlib.Path(__file__).parents[1]
+         / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml").read_text(
+            encoding="utf-8"
+        ),
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    measurement = add_measurement(
+        panel, tmp_path / "CDV_Bleu_A.xrdml", zone.id, factory, tmp_path,
+        measure_type="xrd_pan",
+    )
+    measurement.wavelength_a = None
+    payload = build_analysis_payload(
+        panel, [measurement], tmp_path, "xrd", factory
+    )
+    assert payload["series"][0]["options"]["axes"] == ["2theta"]
+
+
+def test_engine_js_covers_xrd_axes():
+    from artworkreport.plots.resources import engine_js_source
+
+    engine = engine_js_source()
+    assert '"2theta"' in engine and '"d"' in engine
+    assert "Math.sin" in engine
+    assert "wavelength_filter" in engine

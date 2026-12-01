@@ -1,0 +1,23 @@
+# PANalytical XRDML diffractogram (XML, namespace XRDMeasurement 1.x):
+# the tube is described by usedWavelength/kAlpha1 (Angstrom) and
+# anodeMaterial; repeated scans are averaged; the 2Theta axis is
+# reconstructed from start/end positions and the point count.
+profile:
+  id: xrd_pan
+  version: "1.0"
+  recognition:
+    extension: ".xrdml"
+  metadata:
+    mode: none
+  data:
+    reader: xrdml
+    average_scans: true
+  quantities:
+    x: {kind: two_theta, unit: deg}
+    y: {kind: intensity, unit: counts}
+  representation: spectrum
+  status: raw
+  import:
+    key: xrd_pan
+    label: "XRD_pan"
+    analysis: xrd

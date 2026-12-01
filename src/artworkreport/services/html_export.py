@@ -501,6 +501,7 @@ _JS_LABEL_KEYS = (
     "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
     "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
     "Légende", "Arc-en-ciel",
+    "Toutes les longueurs d'onde",
 )
 
 _BOOTSTRAP_JS = """
@@ -544,6 +545,7 @@ _BOOTSTRAP_JS = """
         "nm": L("Longueur d'onde (nm)"), "cm^-1": L("Nombre d'onde (cm\u207b\u00b9)"),
         "eV": L("Énergie (eV)"), "keV": L("Énergie (keV)"),
         "canal": L("Canal"), "native": L("Natif"),
+        "2theta": "2θ (deg)", "d": "d (Å)",
     };
     var Y_LABELS = {
         "absorbance": L("Absorbance"), "transmittance": L("Transmittance (%)"),
@@ -588,6 +590,26 @@ _BOOTSTRAP_JS = """
                 ysel.appendChild(opt);
             });
             bar.appendChild(ysel);
+        }
+        var lambdas = [];
+        payload.series.forEach(function (s) {
+            if (s.ok === false || s.wavelength_a == null) return;
+            if (lambdas.indexOf(s.wavelength_a) === -1) lambdas.push(s.wavelength_a);
+        });
+        if (lambdas.length > 1) {
+            var lsel = document.createElement("select");
+            lsel.setAttribute("data-opt", "wavelength_filter");
+            var all = document.createElement("option");
+            all.value = "";
+            all.textContent = L("Toutes les longueurs d'onde");
+            lsel.appendChild(all);
+            lambdas.sort(function (a, b) { return a - b; }).forEach(function (value) {
+                var opt = document.createElement("option");
+                opt.value = String(value);
+                opt.textContent = value.toFixed(4) + " Å";
+                lsel.appendChild(opt);
+            });
+            bar.appendChild(lsel);
         }
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
@@ -652,12 +674,15 @@ _BOOTSTRAP_JS = """
         var rainbow = controls.querySelector('[data-opt="rainbow"]');
         var rawBox = controls.querySelector('[data-opt="raw"]');
         var legend = controls.querySelector('[data-opt="legend"]');
+        var lambda = controls.querySelector('[data-opt="wavelength_filter"]');
         if (x) options.x_mode = x.value;
         if (y) options.y_mode = y.value;
         if (norm) options.normalize = norm.value;
         if (legend) options.legend = legend.checked;
         if (rainbow) options.rainbow = rainbow.checked;
         if (rawBox) options.show_raw = rawBox.checked;
+        options.wavelength_filter =
+            (lambda && lambda.value !== "") ? Number(lambda.value) : null;
         return options;
     }
 

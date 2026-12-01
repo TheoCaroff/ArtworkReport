@@ -148,6 +148,7 @@ def _series_entry(
         "filename": measurement.source_file.filename,
         "point": dict(measurement.point) if measurement.point is not None else None,
         "excitation_nm": float(series_excitation),
+        "wavelength_a": getattr(measurement, "wavelength_a", None),
     }
     result = spectrum_data.measurement_series(panel, measurement, panel_dir, factory)
     if not result.get("ok"):
@@ -223,7 +224,10 @@ def _capabilities(measurement: Measurement, result: dict, family: AnalysisFamily
         else "other"
     )
 
-    axes = _available_x_axes(family, x_kind, x_unit, channel_available)
+    axes = _available_x_axes(
+        family, x_kind, x_unit, channel_available,
+        wavelength_known=bool(getattr(measurement, "wavelength_a", None)),
+    )
 
     y_convertible = [
         mode for mode in family.y_modes
@@ -267,25 +271,34 @@ def _native_x_axis(x_kind: str, x_unit: str) -> str:
 
 
 def _available_x_axes(
-    family: AnalysisFamily, x_kind: str, x_unit: str, channel_available: bool,
+    family: AnalysisFamily, x_kind: str, x_unit: str,
+    channel_available: bool, wavelength_known: bool = True,
 ) -> list[str]:
     """Family-declared axes the JS engine can actually reach: the native
     axis first (default display), then declaration order."""
     native = _native_x_axis(x_kind, x_unit)
     declared = list(family.x_modes)
     reachable = {native} if native in declared else set()
+
+    def reachable_mode(mode: str) -> bool:
+        if mode == "canal":
+            return channel_available
+        if mode == "d":
+            return wavelength_known  # Bragg conversion needs the tube lambda
+        return True
+
     changed = True
     while changed:
         changed = False
         for pair in _CONVERTIBLE_X:
             first, second = tuple(pair)
             if first in reachable and second in declared and second not in reachable:
-                if second == "canal" and not channel_available:
+                if not reachable_mode(second):
                     continue
                 reachable.add(second)
                 changed = True
             elif second in reachable and first in declared and first not in reachable:
-                if first == "canal" and not channel_available:
+                if not reachable_mode(first):
                     continue
                 reachable.add(first)
                 changed = True

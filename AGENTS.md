@@ -67,11 +67,15 @@ src/artworkreport/
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML,
 │                               blocs d'import (`import:`) et familles d'analyse
-├── analyses/                   familles d'analyse embarquées (xrf, oas, raman) :
-│                               affichage déclaratif des fenêtres d'analyse
+├── analyses/                   familles d'analyse embarquées (xrf, oas, raman,
+│                               xrd) : affichage déclaratif des fenêtres d'analyse
 ├── readers/
 │   ├── generic.py              lecteur générique piloté par profil
-│   ├── reader_factory.py       facade lecture (builtin + profils utilisateur)
+│   ├── xrdml.py                lecteur XRDML (XML PANalytical : Kα1, anode,
+│   │                           scans répétés moyennés, grille 2θ reconstruite)
+│   ├── reader_factory.py       facade lecture (builtin + profils utilisateur,
+│   │                           aiguillage vers les lecteurs spécialisés via
+│   │                           data.reader:)
 │   └── profiles/               profils embarqués : xrf_mca, xrf_processed
 │                               (SHIFTED/RESAMPLED), raman_raw, raman_processed,
 │                               optical_raw_tvis/tnir, optical_processed_joint
@@ -208,6 +212,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   `DEFAULT_ANALYSIS_TYPES` qui route les types vers les fenêtres d'analyse —
   ne jamais réintroduire de table statique dans les appelants
   (`main_window`, `html_export`).
+- **XRD** : profil `xrd_pan` (XRDML, lecteur dédié `readers/xrdml.py`
+  désigné par `data.reader:`) + famille `xrd` (2θ/d, feature
+  `wavelength_groups`). λ du tube : champ `Measurement.wavelength_a`
+  (Å, Kα1 lu dans le fichier, éditable dans « Mesure »), schéma v3.
+  Le sélecteur de groupes de λ filtre les séries CÔTÉ JS
+  (`options.wavelength_filter`, actif seulement en mode 2theta) —
+  application et export partagent le même moteur. Les scans répétés
+  d'un fichier sont MOYENNÉS (décision utilisateur, comptage conservé
+  dans les métadonnées). Ne jamais deviner une λ : sans λ, pas d'axe d.
 - **Familles d'analyse** (v2 du mécanisme) : chaque fenêtre d'analyse est
   une `AnalysisWindow(family)` générique pilotée par un YAML racine
   `analysis:` (`analyses/*.analysis.yaml` embarquées ; familles utilisateur

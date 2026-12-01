@@ -42,7 +42,7 @@ def test_roundtrip_preserves_ids_and_data(project, tmp_path):
     assert reloaded.data_roots[0].anchor_filename.startswith(".artworkreport-anchor-")
 
     text = target.read_text(encoding="utf-8")
-    assert '"schema_version": 2' in text
+    assert '"schema_version": 3' in text
     json.loads(text)
 
 

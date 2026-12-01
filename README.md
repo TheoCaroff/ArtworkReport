@@ -22,9 +22,10 @@ avec d'autres logiciels.
   répertoires d'origine, jamais déplacés ni modifiés ; référencement
   résilient (chemin relatif + fichier d'ancrage + SHA-256) et
   relocalisation après renommage ou déplacement des dossiers.
-- **Profils de lecture** : formats CSV, TXT, MCA et textuels interprétés via
-  des profils YAML déclaratifs (encodages, séparateurs, décimales,
-  métadonnées, grandeurs et unités), sans modifier le code Python.
+- **Profils de lecture** : formats CSV, TXT, MCA, textuels et XRDML
+  (diffractométrie PANalytical) interprétés via des profils YAML déclaratifs
+  (encodages, séparateurs, décimales, métadonnées, grandeurs et unités),
+  sans modifier le code Python.
 - **Base JSON par panneau** : lisible par un humain, indépendante du
   logiciel, sauvegarde atomique.
 - **Export HTML interactif autonome** (finalité principale, livré en v1.0) :
@@ -196,6 +197,18 @@ d'affichage physiquement nouvelle (ex. l'axe d en diffraction). Les
 familles non natives voyagent avec l'export HTML et sont matérialisées à
 l'import, comme les profils : les fenêtres d'analyse se reconstruisent à
 l'identique sur une autre machine.
+
+**Famille XRD** (diffraction des rayons X) : profil `XRD_pan` pour les
+fichiers XRDML PANalytical — le tube (λ Kα1 en Å et matériau de l'anode,
+ex. Cu) est lu dans le fichier et porté par chaque mesure (éditable dans
+la fenêtre « Mesure ») ; les scans répétés d'un même fichier sont
+moyennés (le compte de répétitions est conservé). L'axe s'affiche en
+**2θ (deg)** ou en **d (Å)** (Bragg : d = λ / (2 sin θ)) : en d, tous les
+diffractogrammes sont superposables quelle que soit la λ ; en 2θ, un
+sélecteur de groupes de λ (celles effectivement présentes dans les
+fichiers) n'affiche que les diffractogrammes réalisés avec le même tube —
+mêmes commandes dans l'export HTML. Sans λ connue, la vue en d est
+masquée (jamais devinée) et la série n'appartient à aucun groupe 2θ.
 
 L'affichage suit simplement **les cases à cocher de la fenêtre
 « Liste objet »** :

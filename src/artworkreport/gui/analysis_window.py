@@ -281,6 +281,47 @@ class AnalysisWindowBase(QDockWidget):
     def _on_rainbow_toggled(self, checked: bool) -> None:
         self.set_options(rainbow=bool(checked))
 
+    def _wavelength_groups(self) -> list[float]:
+        groups: list[float] = []
+        for series in (self._payload or {}).get("series", []):
+            value = series.get("wavelength_a")
+            if value is not None and value not in groups:
+                groups.append(float(value))
+        return sorted(groups)
+
+    def _sync_wavelength_combo(self) -> None:
+        combo = getattr(self, "wavelength_combo", None)
+        if combo is None:
+            return
+        selected = self._options.get("wavelength_filter")
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(_(_("Toutes")), None)
+        for value in self._wavelength_groups():
+            anodes = {
+                series.get("tube_anode") or ""
+                for series in (self._payload or {}).get("series", [])
+                if series.get("wavelength_a") == value
+            }
+            label = f"{value:.4f} \u00c5"
+            if anodes and anodes != {""}:
+                label += f" ({'/'.join(sorted(anodes))})"
+            combo.addItem(label, value)
+        if selected is not None:
+            index = combo.findData(float(selected))
+            if index >= 0:
+                combo.setCurrentIndex(index)
+        combo.setEnabled(combo.count() > 1)
+        combo.blockSignals(False)
+
+    def _on_wavelength_group_changed(self, index: int) -> None:
+        combo = self.wavelength_combo
+        value = combo.itemData(index)
+        self.set_options(
+            wavelength_filter=None if value is None else float(value)
+        )
+
+
     def _on_normalize_changed(self, index: int) -> None:
         mode = NORMALIZE_MODES[index][1] if 0 <= index < len(NORMALIZE_MODES) else "none"
         self.set_options(normalize=mode)
@@ -312,6 +353,7 @@ class AnalysisWindowBase(QDockWidget):
     def set_payload(self, payload: dict) -> None:
         """Give the engine a new payload (data re-read) and keep options."""
         self._payload = payload or {"series": []}
+        self._sync_wavelength_combo()
         self.refresh_capabilities()
         if self._view is not None and self._page_loaded:
             self._render_payload()
@@ -729,6 +771,19 @@ class AnalysisWindow(AnalysisWindowBase):
             x_row.addWidget(QLabel(
                 _("\u03bb d'excitation d\u00e9finie par mesure (fen\u00eatre Mesure, 532 nm par d\u00e9faut)")
             ))
+        if family.features.get("wavelength_groups"):
+            # Tube-wavelength groups (read from the files): in 2theta the
+            # window only shows the diffractograms of the chosen group
+            # (mixing tubes on one 2theta axis is meaningless); in d all
+            # wavelengths compare and the selector stays on "Toutes".
+            x_row.addWidget(QLabel(_("\u03bb du tube (\u00c5) :")))
+            self.wavelength_combo = QComboBox()
+            self.wavelength_combo.addItem(_(_("Toutes")), None)
+            self.wavelength_combo.setEnabled(False)
+            self.wavelength_combo.currentIndexChanged.connect(
+                self._on_wavelength_group_changed
+            )
+            x_row.addWidget(self.wavelength_combo)
         layout.addLayout(x_row)
         for mode, button in x_buttons.items():
             button.clicked.connect(

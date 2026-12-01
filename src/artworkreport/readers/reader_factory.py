@@ -16,6 +16,12 @@ from artworkreport.profile_service import (
     load_user_profiles,
 )
 from artworkreport.readers.generic import Dataset, read_with_profile
+from artworkreport.readers import xrdml
+
+# Profiles may delegate the actual reading to a dedicated reader (complex
+# formats such as XRDML XML); everything else stays with the generic
+# profile-driven reader.
+_SPECIALIZED_READERS = {"xrdml": xrdml.read}
 
 
 class ReaderFactory:
@@ -37,4 +43,12 @@ class ReaderFactory:
             if profile not in self.profiles:
                 raise ReaderError(f"Unknown profile {profile!r}")
             profile = self.profiles[profile]
+        reader_name = (profile.raw.get("data") or {}).get("reader")
+        if reader_name and reader_name != "generic":
+            reader = _SPECIALIZED_READERS.get(str(reader_name))
+            if reader is None:
+                raise ReaderError(
+                    f"Unknown reader {reader_name!r} for profile {profile.key}"
+                )
+            return reader(path, profile)
         return read_with_profile(path, profile)

@@ -202,6 +202,12 @@ def add_measurement(
     )
     if dataset.warnings:
         measurement.metadata["reader_warnings"] = dataset.warnings
+    tube_wavelength = measurement.metadata.get("wavelength_a")
+    if tube_wavelength is not None:
+        measurement.wavelength_a = float(tube_wavelength)
+    tube_anode = measurement.metadata.get("tube_anode")
+    if tube_anode:
+        measurement.tube_anode = str(tube_anode)
     file_integrity.attach_to_root(measurement.source_file, file_path, panel, panel_dir)
     panel.read_profiles.setdefault(dataset.profile_key, dataset.profile_key)
     panel.measurements.append(measurement)
@@ -253,6 +259,7 @@ def update_measurement(
     panel: Panel, measurement_id: str, name: str | None = None,
     x: float | None = None, y: float | None = None, notes: str | None = None,
     visible: bool | None = None, excitation_nm: float | None = None,
+    wavelength_a: float | None = None, tube_anode: str | None = None,
 ) -> Measurement:
     """Edit the localization point (name and/or position in image pixels),
     or the notes, of a measurement. The source file is never touched."""
@@ -269,6 +276,10 @@ def update_measurement(
         measurement.visible = bool(visible)
     if excitation_nm is not None:
         measurement.excitation_nm = float(excitation_nm)
+    if wavelength_a is not None:
+        measurement.wavelength_a = float(wavelength_a)
+    if tube_anode is not None:
+        measurement.tube_anode = str(tube_anode)
     record(panel, f"measurement {measurement_id} updated (name={measurement.name!r}, point set={measurement.point is not None})")
     return measurement
 

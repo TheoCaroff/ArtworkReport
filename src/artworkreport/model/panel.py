@@ -18,7 +18,7 @@ from artworkreport.errors import RepositoryError
 from artworkreport.ids import new_id
 from artworkreport.model.file_ref import FileRef
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _normalize_instrument_roots(raw: Any) -> dict[str, list[str]]:
@@ -170,6 +170,8 @@ class Measurement:
     point: dict[str, float] | None = None  # {"x", "y"} in image pixels
     visible: bool = True  # individual display of the localization point
     excitation_nm: float = 532.0  # Raman laser wavelength (Raman measurements only)
+    wavelength_a: float | None = None  # X-ray tube wavelength (Angstrom, XRD)
+    tube_anode: str = ""  # X-ray tube anode material, e.g. "Cu" (XRD)
     images: list[ImageRef] = dataclasses.field(default_factory=list)
     # attached pictures, e.g. captured by the instrument at the measurement
 
@@ -194,6 +196,8 @@ class Measurement:
             "point": dict(self.point) if self.point is not None else None,
             "visible": self.visible,
             "excitation_nm": float(self.excitation_nm),
+            "wavelength_a": self.wavelength_a,
+            "tube_anode": self.tube_anode,
             "images": [image.to_dict() for image in self.images],
         }
 
@@ -217,6 +221,8 @@ class Measurement:
             point=cls._normalize_point(data.get("point")),
             visible=bool(data.get("visible", True)),
             excitation_nm=_normalize_excitation(data.get("excitation_nm")),
+            wavelength_a=_normalize_wavelength_a(data.get("wavelength_a")),
+            tube_anode=str(data.get("tube_anode") or ""),
             images=_normalize_images(data.get("images")),
         )
 
@@ -240,6 +246,17 @@ class Measurement:
         if isinstance(raw, str):
             raw = [raw]
         return [str(name).strip() for name in raw if str(name).strip()]
+
+
+def _normalize_wavelength_a(raw: Any) -> float | None:
+    """X-ray tube wavelength (Angstrom); None when absent or invalid."""
+    if raw is None or raw == "":
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
 
 
 def _normalize_excitation(raw: Any) -> float:
