@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire).
+développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Chantier en cours sur la **PR #27** (en attente de fusion/release) : import par type piloté par les profils, familles d'analyse déclaratives, XRD (XRDML, schéma v3), avertissement de fermeture.
 
 ## Mission du projet
 
@@ -89,8 +89,10 @@ src/artworkreport/
     ├── panel_context.py         contexte d'un objet ouvert (panneau,
     │                           dossier, factory, visuel + dock) — un par objet ;
     ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
-    ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
-    ├── analysis_window.py      fenêtres d'analyse XRF/OAS/Raman (Plotly embarqué)
+    ├── measures_panel.py       « Mesure » : point, λ d'excitation (Raman),
+    │                           λ du tube (XRD), images de mesure
+    ├── analysis_window.py      AnalysisWindow(family) générique, pilotée par les
+    │                           familles d'analyse (Plotly embarqué)
     ├── spectrum_viewer.py      lecteur de spectre (fenêtre indépendante)
     ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
     ├── image_block.py          bloc « images » réutilisable (zones et mesures)
@@ -107,8 +109,9 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 ## Conventions GUI (points durs acquis à ne pas casser)
 
 - **Fenêtres ancrables** : Liste objet (arbre), Visuel du panneau (photo),
-  Zone d'analyse, Mesure, + fenêtres d'analyse XRF/OAS/Raman (flottantes par
-  défaut, cachées au démarrage, débrayables du menu Affichage).
+  Zone d'analyse, Mesure, + fenêtres d'analyse (une par famille déclarative :
+  XRF, OAS, Raman, XRD — flottantes par défaut, cachées au démarrage,
+  débrayables du menu Affichage).
 - **Multi-objets (v1.2)** : `MainWindow.contexts` (liste de `PanelContext`,
   un par objet ouvert, `gui/panel_context.py`) + `_active` (objet actif) ;
   les attributs historiques `self.panel` / `self.panel_dir` / `self.factory` /
@@ -191,7 +194,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (184 tests + 1 skip conditionnel à la date de ce fichier : la
+  (222 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -283,6 +286,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 
 ## Feuille de route (à la date de ce fichier)
 
+0. **Import par type piloté par les profils, familles d'analyse déclaratives,
+   XRD (XRDML) et avertissement de fermeture — livrés sur la PR #27**
+   (en attente de fusion/release) : blocs d'import déclarés par la section
+   `import:` des profils ; fenêtres d'analyse génériques pilotées par les
+   familles `analyses/*.analysis.yaml` ; lecteur XRDML + fenêtre 2θ/d avec
+   groupes de λ (schéma v3 : `wavelength_a`/`tube_anode`) ; drapeau
+   `Panel.dirty` + dialogue Enregistrer/Quitter/Annuler à la fermeture.
 1. **Export HTML interactif autonome — livré en v1.0** : page unique
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et

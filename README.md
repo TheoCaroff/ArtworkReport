@@ -137,7 +137,7 @@ navigateur, sans installation, sans serveur ni connexion Internet
   Photos des zones et mesures — ce dernier n'apparaît que si de telles
   photos existent) ;
 - la **visualisation** : photo du panneau à gauche, spectres à droite
-  (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
+  (onglets XRF / OAS / Raman / XRD) avec les mêmes contrôles que les fenêtres
   d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
   les **zones cliquables** sont dessinées sur leur seule photo, cercles
   et traits gardant une taille apparente constante quelle que soit la
@@ -179,16 +179,17 @@ explicitement, jamais rattachés en silence. Si une base du même objet
 existe déjà à l'emplacement choisi, le remplacement est demandé
 (l'ancienne version est conservée en `.bak`).
 
-## Fenêtres d'analyse (XRF / OAS / Raman)
+## Fenêtres d'analyse (XRF / OAS / Raman / XRD)
 
-Trois fenêtres flottantes, **cachées au démarrage** et débrayables depuis
-le menu Affichage (« Analyse XRF », « Analyse OAS », « Analyse Raman ») :
+Des fenêtres flottantes, **cachées au démarrage** et débrayables depuis
+le menu Affichage (« Analyse XRF », « Analyse OAS », « Analyse Raman »,
+« Analyse XRD ») :
 elles peuvent être ancrées à la fenêtre principale par simple glissement.
 Elles tracent en Plotly (rendu local, aucune connexion Internet) les
 données de la photo affichée pour leur type d'analyse :
 
 Chaque fenêtre est pilotée par une **famille d'analyse déclarative**
-(`analyses/*.analysis.yaml` embarquées pour XRF, OAS et Raman) : axes
+(`analyses/*.analysis.yaml` embarquées pour XRF, OAS, Raman et XRD) : axes
 proposés, modes d'ordonnée, valeurs par défaut et options (arc-en-ciel,
 λ par mesure, axe canal). Une nouvelle méthode de mesure s'ajoute par un
 simple fichier YAML de famille + les profils de lecture qui s'y rattachent
@@ -267,9 +268,9 @@ famille d'analyse `xrf`/`oas`/`raman`) ; les profils partageant une même
 clé partagent une ligne, et un profil sans section crée la sienne (clé =
 `id`). Les profils embarqués couvrent Raman brut, Raman traité verre,
 Raman traité altération, OAS brut (une seule ligne, couvrant TVIS et
-TNIR), OAS traité (_joint), XRF brut 20/50 keV et XRF traité 20/50 keV.
-Des champs libres (noms de types à la carte) restent ajoutables à la
-demande.
+TNIR), OAS traité (_joint), XRF brut 20/50 keV, XRF traité 20/50 keV et
+`XRD_pan` (diffractogrammes XRDML PANalytical). Des champs libres (noms
+de types à la carte) restent ajoutables à la demande.
 
 Dans l'interface (Outils → « Importer les données par type… ») chaque bloc
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
@@ -314,7 +315,8 @@ ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
   Le groupe et la racine passent en état intermédiaire si une seule zone est
   masquée.
 - **Fenêtres ancrables : verrouillage et indocable** : chaque fenêtre ancrable
-  (Liste objet, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
+  (Liste objet, Visuel du panneau, Zone d'analyse, Mesure, analyses
+  XRF/OAS/Raman/XRD)
   a une barre de titre spécifique avec, à côté des boutons standards, deux
   nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
   actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
@@ -352,7 +354,8 @@ ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
   seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
   mesure reste en haut, commun aux deux onglets — « Point d'analyse »
-  (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
+  (nom du point, λ d'excitation pour les Raman, λ du tube pour les XRD
+  (lue dans le fichier, modifiable), placer/déplacer le point,
   retirer le point ; activé automatiquement dès
   qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
   « Images de la mesure ».
@@ -443,7 +446,11 @@ il se rattache (`key`, `label`, `analysis`) : les profils partageant une
 même clé partagent une ligne de l'import par type, et un profil sans
 section crée la sienne (clé = `id`). Les chemins restent saisis dans
 l'interface et stockés dans le panneau (`instrument_roots`), jamais dans
-le YAML.
+le YAML. Les **familles d'analyse** utilisateur se déclarent de la même
+façon : un fichier YAML à racine `analysis:` (id, libellé, axes, modes,
+options) posé dans l'un des mêmes dossiers ; la fenêtre d'analyse
+correspondante apparaît au menu Affichage dès qu'un objet utilise un
+profil rattaché à elle.
 
 ### Quand un profil change, les mesures suivent
 
