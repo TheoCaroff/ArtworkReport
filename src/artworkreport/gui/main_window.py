@@ -1089,11 +1089,7 @@ class MainWindow(QMainWindow):
         """Build the reader factory of one object, adding the profile
         definitions embedded in the panel (an imported object carries its
         own user profiles, written next to it as YAML files)."""
-        definitions = {
-            key: value
-            for key, value in (panel.read_profiles or {}).items()
-            if profile_service.is_definition(value)
-        }
+        definitions = profile_service.embedded_definitions(panel.read_profiles)
         directory = (
             profile_service.materialize_definitions(definitions, panel_dir)
             if definitions else None

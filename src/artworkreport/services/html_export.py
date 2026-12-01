@@ -24,7 +24,7 @@ from artworkreport.plots.payload import analysis_types, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
 from artworkreport.profile_service import (
     definition_to_yaml,
-    is_definition,
+    embedded_definitions,
     load_builtin_profiles,
 )
 from artworkreport.services import file_integrity
@@ -80,11 +80,11 @@ def _embedded_profiles(panel: Panel, factory) -> dict[str, str]:
     never embedded.
     """
     builtin = set(load_builtin_profiles())
-    embedded: dict[str, str] = {}
-    for key, value in (panel.read_profiles or {}).items():
-        if value != key and is_definition(value):
-            embedded[key] = value
-        elif key not in builtin and factory is not None:
+    embedded = dict(embedded_definitions(panel.read_profiles))
+    if factory is not None:
+        for key, value in (panel.read_profiles or {}).items():
+            if key in embedded or key in builtin:
+                continue
             profile = factory.profiles.get(key)
             if profile is not None:
                 embedded[key] = definition_to_yaml(profile)

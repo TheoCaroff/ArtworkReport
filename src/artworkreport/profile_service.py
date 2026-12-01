@@ -249,6 +249,20 @@ def is_definition(text: object) -> bool:
     )
 
 
+def embedded_definitions(read_profiles: dict[str, str] | None) -> dict[str, str]:
+    """Definitions (YAML with a profile root) carried by ``read_profiles``.
+
+    Plain keys (value equal to its key, panels written before profile
+    embedding) are excluded: a bare key parses as a plain string, never
+    as a document with a ``profile`` root.
+    """
+    return {
+        str(key): value
+        for key, value in (read_profiles or {}).items()
+        if value != key and is_definition(value)
+    }
+
+
 def definition_to_yaml(profile: Profile) -> str:
     """Serialise a profile as YAML text for embedding (export, panel)."""
     return yaml.safe_dump(profile.raw, allow_unicode=True, sort_keys=False)

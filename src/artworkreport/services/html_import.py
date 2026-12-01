@@ -28,7 +28,7 @@ import re
 
 from artworkreport.model.panel import Panel
 from artworkreport.persistence import panel_repository
-from artworkreport.profile_service import is_definition, materialize_definitions
+from artworkreport.profile_service import embedded_definitions, materialize_definitions
 from artworkreport.services import file_integrity, panel_service
 from artworkreport.services.html_export import EXPORT_FORMAT, EXPORT_VERSION
 
@@ -200,12 +200,9 @@ def _profile_definitions(data: dict, panel: Panel) -> dict[str, str]:
     """Embedded profile definitions of the export (``profiles`` block and
     definitions already carried by the panel itself)."""
     definitions: dict[str, str] = {}
-    for key, value in (data.get("profiles") or {}).items():
-        if value != key and is_definition(value):
-            definitions[str(key)] = value
-    for key, value in (panel.read_profiles or {}).items():
-        if value != key and is_definition(value) and key not in definitions:
-            definitions[str(key)] = value
+    for source in (data.get("profiles"), panel.read_profiles):
+        for key, value in embedded_definitions(source).items():
+            definitions.setdefault(key, value)
     return definitions
 
 

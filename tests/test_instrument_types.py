@@ -332,3 +332,18 @@ def test_import_by_types_labels_from_profiles(zones_panel, tmp_path):
     assert panel.measurements[0].type == "ir_raw"
     assert panel.measurements[0].status == "raw"
     assert any(b.key == "ir_raw" for b in import_blocks(factory.profiles))
+
+
+def test_embedded_definitions_filters_plain_keys():
+    from artworkreport.profile_service import embedded_definitions
+
+    definition = (
+        "profile:\n  id: ir_raw\n  version: \"1.0\"\n  status: raw\n"
+    )
+    read_profiles = {
+        "raman_raw@1.0": "raman_raw@1.0",   # plain key (pre-embedding panel)
+        "ir_raw@1.0": definition,           # embedded definition
+        "empty@1.0": "",
+    }
+    assert embedded_definitions(read_profiles) == {"ir_raw@1.0": definition}
+    assert embedded_definitions(None) == {}
