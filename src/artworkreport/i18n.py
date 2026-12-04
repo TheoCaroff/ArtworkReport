@@ -457,6 +457,15 @@ _TRANSLATIONS: dict[str, str] = {
     "Transmittance (%)": "Transmittance (%)",
     "Intensité": "Intensity",
     "Intensité ({unit})": "Intensity ({unit})",
+    # Profil de lecture (onglet de la fenêtre Mesure)
+    "Profil": "Profile",
+    "Profil de lecture": "Reading profile",
+    "Réassigner au profil sélectionné": "Re-assign to the selected profile",
+    "Changer le profil de lecture": "Change the reading profile",
+    "Réassigner la mesure « {type} · {filename} » au profil « {profile} » ?\nLe fichier source sera relu avec ce profil : type, grandeurs et statut suivront le nouveau profil (λ et champs déclarés réappliqués). Le point, le nom et le commentaire sont conservés ; le fichier d'origine n'est pas modifié.":
+        "Re-assign the measurement “{type} · {filename}” to the profile “{profile}”?\nThe source file will be re-read with this profile: type, quantities and status will follow the new profile (λ and declared fields re-applied). The point, name and comment are kept; the original file is not modified.",
+    "Mesure réassignée au profil {profile}.": "Measurement re-assigned to the profile {profile}.",
+    "Réassignation impossible": "Re-assignment failed",
     "Données brutes": "Raw data",
     "Erreur d'affichage : ": "Display error: ",
     "Erreur JS : ": "JS error: ",

@@ -787,9 +787,10 @@ def test_zone_and_measure_panel_tabs_and_auto_activation(app, sample_project):
     assert zone_panel.tabs.count() == 2
     assert zone_panel.tabs.tabText(0) == "Mesures de la zone"
     assert zone_panel.tabs.tabText(1) == "Images de la zone"
-    assert measures_panel.tabs.count() == 2
+    assert measures_panel.tabs.count() == 3
     assert measures_panel.tabs.tabText(0) == "Point d'analyse"
     assert measures_panel.tabs.tabText(1) == "Images de la mesure"
+    assert measures_panel.tabs.tabText(2) == "Profil"
     # the comment section sits above the tabs; no save button: edits apply
     # live and are captured by the next JSON save
     assert window.measures_panel.layout().indexOf(window.measures_panel.measurement_notes_edit) < \
@@ -1509,3 +1510,66 @@ def test_close_without_changes_no_prompt(app, sample_project, monkeypatch):
     window.show()
     window.close()
     assert not window.isVisible()
+
+
+def test_measure_panel_profile_tab_reassignment(app, tmp_path, monkeypatch):
+    """The "Profil" tab of the Mesure window: the selected measurement can
+    be re-assigned to another reading profile (file re-read, type follows
+    the new profile's import key)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir = tmp_path / "projet"
+    panel_dir.mkdir()
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Prof")
+    window.panel_dir = panel_dir
+    window.zone_panel.setup(window.panel, panel_dir, window.factory)
+    window.measures_panel.setup(window.panel, panel_dir, window.factory)
+    zone = panel_service.add_zone(window.panel, "Prof_Bleu_A", "Bleu")
+    data_dir = panel_dir / "science"
+    data_dir.mkdir()
+    data_file = data_dir / "Prof_Bleu_A_300mW.txt"
+    data_file.write_text(
+        "Data from test\n"
+        + "\n".join(f"{100.0 + i * 2.0}\t{1000 - i * 3}" for i in range(20))
+        + "\n",
+        encoding="utf-8", newline="",
+    )
+    measurement = panel_service.add_measurement(
+        window.panel, data_file, zone.id, window.factory, panel_dir
+    )
+    window.zone_panel.set_zone(zone)
+    window.measures_panel.set_zone(zone)
+
+    mp = window.measures_panel
+    mp.select_measurement(measurement.id)
+    assert mp.profile_combo.isEnabled()
+    assert mp.profile_combo.currentText() == "raman_raw@1.0"
+    # same profile: the button stays off
+    mp.profile_combo.setCurrentText("raman_raw@1.0")
+    assert mp.reassign_button.isEnabled() is False
+    # another profile: armed
+    mp.profile_combo.setCurrentText("optical_raw_tvis@1.0")
+    assert mp.reassign_button.isEnabled() is True
+
+    messages = []
+    mp.status_message.connect(messages.append)
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes),
+    )
+    mp.reassign_profile()
+    assert measurement.profile == "optical_raw_tvis@1.0"
+    assert measurement.type == "oas_raw"  # the new profile's import key
+    assert any("réassignée" in message for message in messages)
+    assert mp.profile_combo.currentText() == "optical_raw_tvis@1.0"
+    assert mp.reassign_button.isEnabled() is False  # back in sync
+    # declined: nothing changes
+    mp.profile_combo.setCurrentText("raman_raw@1.0")
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.No),
+    )
+    mp.reassign_profile()
+    assert measurement.profile == "optical_raw_tvis@1.0"
+    window.close()

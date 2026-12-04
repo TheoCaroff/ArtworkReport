@@ -90,7 +90,10 @@ src/artworkreport/
     │                           dossier, factory, visuel + dock) — un par objet ;
     ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
     ├── measures_panel.py       « Mesure » : point, λ d'excitation (Raman),
-    │                           λ du tube (XRD), images de mesure
+    │                           λ du tube (XRD), images de mesure, onglet
+    │                           « Profil » (réassignation de la mesure à un
+    │                           autre profil : relecture du fichier,
+    │                           panel_service.reassign_measurement_profile)
     ├── analysis_window.py      AnalysisWindow(family) générique, pilotée par les
     │                           familles d'analyse (Plotly embarqué)
     ├── spectrum_viewer.py      lecteur de spectre (fenêtre indépendante)

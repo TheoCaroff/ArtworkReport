@@ -993,3 +993,44 @@ def test_user_profile_definition_is_embedded_at_enrolment(tmp_path):
     factory2 = ReaderFactory(user_profile_dirs=[str(directory)])
     dataset = factory2.read(path, measurement.profile)
     assert dataset.metadata["archived"] is True
+
+
+def test_reassign_measurement_profile_service(tmp_path):
+    """panel_service.reassign_measurement_profile: the file is re-read
+    with the new profile (quantities/status follow, declared fields are
+    re-applied), the type follows the new profile's import key, the
+    point/name/notes are kept and the change is journalized."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel, reassign_measurement_profile,
+    )
+
+    _write_archive_profile(tmp_path)
+    raman = tmp_path / "CDV_Bleu_A_300mW.txt"
+    raman.write_text(
+        "Data from test\n300mW\n"
+        + "\n".join(f"{100.0 + i * 2.0}\t{1000 - i * 3}" for i in range(20))
+        + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Reassign")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory()
+    m = add_measurement(panel, raman, zone.id, factory, tmp_path, notes="ne pas perdre")
+    m.name = "Raman_2"
+    m.point = {"x": 12.0, "y": 34.0}
+    reassign_measurement_profile(
+        panel, m.id, tmp_path, ReaderFactory(user_profile_dirs=[tmp_path]),
+        "archive_h5@1.0",
+    )
+    assert m.profile == "archive_h5@1.0"
+    assert m.type == "archive_h5"  # the new profile's import key
+    assert m.status == "raw"
+    assert m.quantities == {}
+    assert m.metadata["archived"] is True
+    assert m.name == "Raman_2" and m.point == {"x": 12.0, "y": 34.0}
+    assert m.notes == "ne pas perdre"
+    assert any("reassigned" in entry["action"] for entry in panel.audit_log)
+    # the new profile definition is embedded for the next reopen
+    assert "reader: archive" in panel.read_profiles["archive_h5@1.0"]
+    with pytest.raises(ValueError):
+        reassign_measurement_profile(panel, m.id, tmp_path, factory, "nope@9")

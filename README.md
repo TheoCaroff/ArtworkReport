@@ -364,12 +364,17 @@ ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
   la case « données brutes » en fait apparaître les mesures brutes, décochée
   seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
-  mesure reste en haut, commun aux deux onglets — « Point d'analyse »
+  mesure reste en haut, commun aux trois onglets — « Point d'analyse »
   (nom du point, λ d'excitation pour les Raman, λ du tube pour les XRD
   (lue dans le fichier, modifiable), placer/déplacer le point,
   retirer le point ; activé automatiquement dès
-  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
-  « Images de la mesure ».
+  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images),
+  « Images de la mesure » et « Profil » — **réassignation de la mesure à
+  un autre profil de lecture** : le fichier source est relu avec le
+  profil choisi (type, grandeurs et statut suivent le nouveau profil,
+  λ et champs déclarés réappliqués) ; le point, le nom et le commentaire
+  sont conservés ; le fichier d'origine n'est jamais modifié, et le
+  changement est journalisé.
 - **Avertissement à la fermeture** : quitter l'application avec des
   modifications non enregistrées propose d'**enregistrer** (tous les objets
   non enregistrés le sont, un objet jamais enregistré demande son dossier),
