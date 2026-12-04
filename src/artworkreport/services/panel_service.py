@@ -16,6 +16,10 @@ from artworkreport.model.panel import (
     Photo,
     Zone,
 )
+from artworkreport.profile_service import (
+    definition_to_yaml,
+    load_builtin_profiles,
+)
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport.services.file_integrity import now_iso
 
@@ -213,7 +217,7 @@ def add_measurement(
         measurement.metadata["reader_warnings"] = dataset.warnings
     _apply_declared_fields(measurement, profile)
     file_integrity.attach_to_root(measurement.source_file, file_path, panel, panel_dir)
-    panel.read_profiles.setdefault(dataset.profile_key, dataset.profile_key)
+    _register_read_profile(panel, profile)
     panel.measurements.append(measurement)
     record(panel, f"measurement {measurement.source_file.filename} -> zone {zone_id}")
     return measurement
@@ -257,6 +261,62 @@ def refresh_measurement_profiles(panel: Panel, factory: ReaderFactory) -> int:
             f"{updated} measurement(s) adapted to the current profile declarations",
         )
     return updated
+
+
+def reassign_measurement_profile(
+    panel: Panel, measurement_id: str, panel_dir, factory: ReaderFactory,
+    profile_key: str,
+) -> Measurement:
+    """Re-assign a measurement to another reading profile.
+
+    The source file is re-read with the new profile: quantities,
+    metadata and status follow the new declarations, and the profile's
+    declared fields (``fields:``) are re-applied as at enrolment. The
+    point, name, notes and attached pictures are kept; the file on disk
+    is never touched. The type follows the new profile's own import key
+    when it declares one (the analysis routing follows the profile),
+    otherwise the current type is kept. The profile change is
+    journalized.
+    """
+    measurement = panel.measurement(measurement_id)
+    if measurement is None:
+        raise ValueError(f"Unknown measurement {measurement_id!r}")
+    profile = factory.profiles.get(profile_key)
+    if profile is None:
+        raise ValueError(f"Unknown profile {profile_key!r}")
+    path, state = file_integrity.resolve_ref(
+        measurement.source_file,
+        panel_dir,
+        file_integrity.resolve_search_dirs(panel, panel_dir),
+        panel.data_roots,
+    )
+    if state != file_integrity.FileRef.RESOLVED or path is None:
+        raise ValueError(
+            f"Source file not found ({measurement.source_file.filename}): "
+            "relocate it before changing the profile"
+        )
+    dataset = factory.read(path, profile.key)
+    import_section = profile.raw.get("import")
+    declared_key = (
+        str(import_section.get("key"))
+        if isinstance(import_section, dict) and import_section.get("key")
+        else None
+    )
+    measurement.profile = dataset.profile_key
+    measurement.status = profile.raw.get("status", measurement.status)
+    measurement.quantities = dataset.quantities
+    measurement.metadata = dict(dataset.metadata)
+    if dataset.warnings:
+        measurement.metadata["reader_warnings"] = list(dataset.warnings)
+    measurement.type = declared_key or measurement.type
+    _apply_declared_fields(measurement, profile)
+    _register_read_profile(panel, profile)
+    record(
+        panel,
+        f"measurement {measurement.source_file.filename} "
+        f"reassigned to profile {profile.key}",
+    )
+    return measurement
 
 
 def update_measurement(
@@ -499,6 +559,34 @@ def _apply_declared_fields(measurement: Measurement, profile) -> None:
             warnings.append(
                 f"profile field {name!r}: invalid value {value!r}, ignored"
             )
+
+
+_BUILTIN_KEYS: frozenset[str] | None = None
+
+
+def _builtin_profile_keys() -> frozenset[str]:
+    """Keys (``id@version``) of the profiles shipped with the package
+    (read once, then cached — the directory never changes at runtime)."""
+    global _BUILTIN_KEYS
+    if _BUILTIN_KEYS is None:
+        _BUILTIN_KEYS = frozenset(load_builtin_profiles())
+    return _BUILTIN_KEYS
+
+
+def _register_read_profile(panel: Panel, profile) -> None:
+    """Record in ``read_profiles`` the profile just used by a measurement.
+
+    Builtin profiles ship with the package: the plain key is enough.
+    A USER profile must be embedded as its YAML definition, otherwise the
+    panel could not re-read its measurements after reopening (the GUI
+    factory only carries the built-ins plus the embedded definitions).
+    The definition is refreshed on every enrolment so the panel follows
+    the current YAML (the source of truth).
+    """
+    if profile.key in _builtin_profile_keys():
+        panel.read_profiles.setdefault(profile.key, profile.key)
+    else:
+        panel.read_profiles[profile.key] = definition_to_yaml(profile)
 
 
 def _default_type(profile_id: str) -> str:

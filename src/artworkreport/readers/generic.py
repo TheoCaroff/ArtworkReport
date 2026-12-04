@@ -241,9 +241,19 @@ def _energy_axis(metadata: dict[str, Any], n_rows: int) -> tuple[list[float], li
     return axis, warnings
 
 
-def _parse_data(data_lines: list[str], rule: dict[str, Any]) -> tuple[list[list[float]], list[str]]:
+def _parse_data(
+    data_lines: list[str], rule: dict[str, Any],
+    x_column: int = 0, y_column: int | None = 1,
+) -> tuple[list[list[float]], list[str]]:
+    """Parse numeric rows; keep every cell up to the highest needed
+    column (``x_column``/``y_column`` are 0-based indices — a table with
+    a leading useless column just shifts the indices). ``y_column=None``
+    means no second column is needed (single-column profiles keep their
+    declared ``columns``)."""
     warnings: list[str] = []
     columns = int(rule.get("columns", 2))
+    needed = max(x_column, (y_column if y_column is not None else x_column)) + 1
+    columns = max(columns, needed)
     decimal = rule.get("decimal", ".")
     sample = [line for line in data_lines if line.strip()][:20]
     delimiter = rule.get("delimiter") or "auto"
@@ -278,11 +288,31 @@ def read_with_profile(path: str | pathlib.Path, profile: Profile) -> Dataset:
     header_lines, data_lines = _extract_header(lines, data_rule)
     metadata = _extract_metadata(header_lines, lines, meta_rule, path)
 
-    rows, warnings = _parse_data(data_lines, data_rule)
+    # User-declared column mapping (data.x_column / data.y_column,
+    # 1-based column numbers: the first column of the file is 1). Absent
+    # or null, the first column feeds X and the second feeds Y as before.
+    try:
+        x_column = int(data_rule.get("x_column") or 1) - 1
+        y_column = int(data_rule.get("y_column") or 2) - 1
+    except (TypeError, ValueError):
+        raise ReaderError(
+            f"Profile {profile.key}: data.x_column/data.y_column must be "
+            "column numbers"
+        )
+    if min(x_column, y_column) < 0:
+        raise ReaderError(
+            f"Profile {profile.key}: data.x_column/data.y_column start at 1"
+        )
+
+    columns = int(data_rule.get("columns", 2))
+    declared_columns = "x_column" in data_rule or "y_column" in data_rule
+    rows, warnings = _parse_data(
+        data_lines, data_rule, x_column,
+        y_column if (declared_columns or columns > 1) else None,
+    )
     if not rows:
         raise ReaderError(f"No data rows read from {path.name}")
 
-    columns = int(data_rule.get("columns", 2))
     quantities = {k: dict(v) for k, v in profile.raw.get("quantities", {}).items()}
 
     if data_rule.get("units_from_header") and header_lines:
@@ -299,6 +329,11 @@ def read_with_profile(path: str | pathlib.Path, profile: Profile) -> Dataset:
             warnings.append(f"{len(rows)} data rows but metadata suggests {wanted}")
 
     if columns == 1:
+        if x_column != 0 or y_column != 1:
+            raise ReaderError(
+                f"Profile {profile.key}: single-column data cannot use "
+                "data.x_column/data.y_column"
+            )
         if data_rule.get("channel_axis"):
             if data_rule.get("energy_calibration_from_metadata"):
                 x, calibration_warnings = _energy_axis(metadata, len(rows))
@@ -309,8 +344,14 @@ def read_with_profile(path: str | pathlib.Path, profile: Profile) -> Dataset:
         else:
             raise ReaderError(f"Single-column data without channel axis: {path.name}")
     else:
-        x = [row[0] for row in rows]
-        y = [row[1] for row in rows]
+        needed = max(x_column, y_column)
+        if any(len(row) <= needed for row in rows):
+            raise ReaderError(
+                f"{path.name}: data.x_column/data.y_column exceed the "
+                "columns actually present"
+            )
+        x = [row[x_column] for row in rows]
+        y = [row[y_column] for row in rows]
 
     return Dataset(
         x=x,

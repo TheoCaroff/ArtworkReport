@@ -232,6 +232,7 @@ def test_import_blocks_from_builtin_profiles():
 
     blocks = import_blocks(load_builtin_profiles())
     assert [(b.key, b.label, b.analysis) for b in blocks] == [
+        ("archive_generic", "Archive (.arch)", ""),
         ("oas_processed_joint", "OAS traité (_joint)", "oas"),
         ("oas_raw", "OAS brut", "oas"),
         ("raman_processed_glass", "Raman traité verre", "raman"),
@@ -862,3 +863,206 @@ def test_builtin_raman_profiles_declare_default_excitation():
     for profile_id in ("raman_raw", "raman_processed"):
         raw = ReaderFactory().profiles[profile_id + "@1.0"].raw
         assert raw["fields"]["excitation_nm"]["default"] == 532
+
+
+def _write_archive_profile(tmp_path, extra_recognition="    extension: [.h5]\n"):
+    """User archive profile: recognition entirely up to the user (the
+    default helper declares the .h5 extension; pass another criterion or
+    an empty string to replace it — nothing is hard-coded)."""
+    (tmp_path / "archive_h5.profile.yaml").write_text(
+        "profile:\n"
+        "  id: archive_h5\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        + extra_recognition
+        + "  metadata:\n"
+        "    mode: none\n"
+        "  data:\n"
+        "    reader: archive\n"
+        "  representation: file\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: archive_h5\n"
+        '    label: "Archive HDF5"\n',
+        encoding="utf-8",
+    )
+
+
+def test_archive_profile_enrols_without_reading(tmp_path):
+    """data.reader: archive: the file is attached (sha256, export,
+    re-import) but never parsed — no axis, no curve, no analysis family
+    required. The recognition rules are the user's YAML business."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(tmp_path)
+    path = tmp_path / "CDV_Bleu_A_spectre.h5"
+    payload = bytes(range(256)) * 4  # arbitrary binary content, never parsed
+    path.write_bytes(payload)
+    panel = create_panel("Archive")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_h5"
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_h5"
+    assert measurement.status == "raw"
+    assert measurement.quantities == {}
+    assert measurement.metadata["archived"] is True
+    assert measurement.metadata["byte_size"] == len(payload)
+
+    # the archived file travels in the export like any other attachment
+    from artworkreport.services.html_export import build_export_document
+    import base64 as b64
+
+    document = build_export_document(panel, tmp_path, factory=factory)
+    assert b64.b64encode(payload).decode() in document
+
+
+def test_archive_profile_without_extension_criterion(tmp_path):
+    """No extension required: file-name tokens (or any other declared
+    criterion) are enough — the reader imposes nothing."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(
+        tmp_path, extra_recognition="    filename_contains_any: [NEUTRON]\n"
+    )
+    path = tmp_path / "CDV_Bleu_A_NEUTRON_scan"  # no extension at all
+    path.write_bytes(b"\x00\x01binary-ish")
+    panel = create_panel("Archive")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_h5"
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_h5"
+
+
+def test_profile_without_recognition_criterion_classifies_nothing(tmp_path):
+    """Safety net: a profile with NO recognition criterion would match
+    every file (and steal classifications by tie-break) — it classifies
+    nothing; at least one criterion must be declared."""
+    (tmp_path / "catchall.profile.yaml").write_text(
+        "profile:\n"
+        "  id: catchall\n"
+        '  version: "1.0"\n'
+        "  status: raw\n",
+        encoding="utf-8",
+    )
+    path = tmp_path / "mystery.dat"
+    path.write_bytes(b"\x00\x01\x02")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    assert factory.classify(path) is None
+
+
+def test_user_profile_definition_is_embedded_at_enrolment(tmp_path):
+    """\"Ajouter une mesure…\" with a USER profile: the YAML definition is
+    embedded in the panel base, so reopening the object rebuilds a
+    factory that can still read the measurement (bug reproduced from the
+    GUI flow: only the plain key was stored, reopening failed with
+    \"Unknown profile\")."""
+    from artworkreport.persistence import panel_repository
+    from artworkreport.profile_service import embedded_definitions
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(tmp_path)
+    path = tmp_path / "CDV_Bleu_A_spectre.h5"
+    path.write_bytes(b"\x00\x01\x02fake-h5")
+    panel = create_panel("Embarque")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+
+    # the definition (not the plain key) travels in the base
+    value = panel.read_profiles["archive_h5@1.0"]
+    assert value != "archive_h5@1.0"
+    assert "reader: archive" in value
+    panel_repository.save(panel, tmp_path / "Test.panel.json")
+
+    # reopen exactly like the GUI (_build_factory)
+    reloaded = panel_repository.load(tmp_path / "Test.panel.json")
+    definitions = embedded_definitions(reloaded.read_profiles)
+    assert "archive_h5@1.0" in definitions
+    from artworkreport.profile_service import materialize_definitions
+
+    directory = materialize_definitions(definitions, tmp_path / "mat")
+    factory2 = ReaderFactory(user_profile_dirs=[str(directory)])
+    dataset = factory2.read(path, measurement.profile)
+    assert dataset.metadata["archived"] is True
+
+
+def test_reassign_measurement_profile_service(tmp_path):
+    """panel_service.reassign_measurement_profile: the file is re-read
+    with the new profile (quantities/status follow, declared fields are
+    re-applied), the type follows the new profile's import key, the
+    point/name/notes are kept and the change is journalized."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel, reassign_measurement_profile,
+    )
+
+    _write_archive_profile(tmp_path)
+    raman = tmp_path / "CDV_Bleu_A_300mW.txt"
+    raman.write_text(
+        "Data from test\n300mW\n"
+        + "\n".join(f"{100.0 + i * 2.0}\t{1000 - i * 3}" for i in range(20))
+        + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Reassign")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory()
+    m = add_measurement(panel, raman, zone.id, factory, tmp_path, notes="ne pas perdre")
+    m.name = "Raman_2"
+    m.point = {"x": 12.0, "y": 34.0}
+    reassign_measurement_profile(
+        panel, m.id, tmp_path, ReaderFactory(user_profile_dirs=[tmp_path]),
+        "archive_h5@1.0",
+    )
+    assert m.profile == "archive_h5@1.0"
+    assert m.type == "archive_h5"  # the new profile's import key
+    assert m.status == "raw"
+    assert m.quantities == {}
+    assert m.metadata["archived"] is True
+    assert m.name == "Raman_2" and m.point == {"x": 12.0, "y": 34.0}
+    assert m.notes == "ne pas perdre"
+    assert any("reassigned" in entry["action"] for entry in panel.audit_log)
+    # the new profile definition is embedded for the next reopen
+    assert "reader: archive" in panel.read_profiles["archive_h5@1.0"]
+    with pytest.raises(ValueError):
+        reassign_measurement_profile(panel, m.id, tmp_path, factory, "nope@9")
+
+
+def test_builtin_archive_generic_profile(tmp_path):
+    """Shipped archive_generic profile (.arch): classified without
+    competition, enrolled without reading, listed in the import blocks
+    (no analysis family: importable, never plotted)."""
+    from artworkreport.profile_service import import_blocks
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    factory = ReaderFactory()
+    path = tmp_path / "CDV_Bleu_A_spectre.arch"
+    payload = b"\x00\x01\x02archived-bytes"
+    path.write_bytes(payload)
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_generic"
+    block = next(b for b in import_blocks(factory.profiles) if b.key == "archive_generic")
+    assert block.label == "Archive (.arch)" and block.analysis == ""
+
+    from artworkreport.services.panel_service import create_panel, add_zone
+    panel = create_panel("ArchG")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_generic"
+    assert measurement.quantities == {}
+    assert measurement.metadata["archived"] is True
+    # in the analysis payloads: absent (no family)
+    from artworkreport.plots.payload import analysis_types
+    table = analysis_types(factory)
+    assert not any("archive_generic" in keys for keys in table.values())

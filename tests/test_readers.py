@@ -98,3 +98,93 @@ def test_unreadable_file_raises(tmp_path, factory):
     path.write_bytes(b"\x00\x01\x02")
     with pytest.raises(ReaderError):
         factory.read(path)
+
+
+def _user_profile(tmp_path, data_yaml, profile_id="multi_col"):
+    (tmp_path / f"{profile_id}.profile.yaml").write_text(
+        "profile:\n"
+        f"  id: {profile_id}\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        '    first_line_startswith: "Data from test"\n'
+        "    filename_contains_any: [MULTICOL]\n"
+        "  metadata:\n"
+        "    mode: none\n"
+        "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    delimiter: auto\n"
+        '    decimal: "."\n'
+        + data_yaml,
+        encoding="utf-8",
+    )
+    return ReaderFactory(user_profile_dirs=[tmp_path])
+
+
+def test_multicolumn_table_selects_x_and_y_columns(tmp_path):
+    """data.x_column / data.y_column (1-based) pick the axes in a
+    multi-column table — e.g. a CSV whose first column is useless."""
+    path = tmp_path / "CDV_A_MultiCol.txt"
+    path.write_text(
+        "Data from test\n"
+        + "\n".join(f"{i}\t{400.0 + i * 0.5}\t{1000 - i * 7}" for i in range(10))
+        + "\n",
+        encoding="utf-8",
+    )
+    # colonne 2 -> X (wavelength), colonne 3 -> Y (intensity)
+    factory = _user_profile(
+        tmp_path,
+        "    x_column: 2\n    y_column: 3\n"
+        "  quantities:\n"
+        "    x: {kind: wavelength, unit: nm}\n"
+        "    y: {kind: intensity, unit: counts}\n",
+    )
+    dataset = factory.read(path)
+    assert dataset.x == pytest.approx([400.0 + i * 0.5 for i in range(10)])
+    assert dataset.y == pytest.approx([1000 - i * 7 for i in range(10)])
+    assert dataset.quantities["x"]["unit"] == "nm"
+
+    # sans x_column/y_column : comportement historique (colonnes 1 et 2)
+    # (fichier sans le token MULTICOL : seul le profil par défaut matche)
+    plain = tmp_path / "CDV_A_Plain.txt"
+    plain.write_text(
+        "Data from test\n"
+        + "\n".join(f"{i}\t{400.0 + i * 0.5}\t{1000 - i * 7}" for i in range(10))
+        + "\n",
+        encoding="utf-8",
+    )
+    factory_default = _user_profile(
+        tmp_path, "    required_columns: 2\n", profile_id="multi_col_default"
+    )
+    dataset = factory_default.read(plain)
+    assert dataset.x == pytest.approx([float(i) for i in range(10)])
+    assert dataset.y == pytest.approx([400.0 + i * 0.5 for i in range(10)])
+
+
+def test_multicolumn_x_y_column_errors(tmp_path):
+    path = tmp_path / "CDV_A_MultiCol2.txt"
+    path.write_text(
+        "Data from test\n"
+        + "\n".join(f"{i}\t{400.0 + i * 0.5}\t{1000 - i * 7}" for i in range(10))
+        + "\n",
+        encoding="utf-8",
+    )
+    # colonne au-delà de celles du fichier
+    factory = _user_profile(tmp_path, "    x_column: 2\n    y_column: 9\n",
+                            profile_id="beyond")
+    with pytest.raises(ReaderError):
+        factory.read(path)
+    # valeur non numérique dans le YAML
+    (tmp_path / "bad.profile.yaml").write_text(
+        "profile:\n"
+        "  id: bad\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        '    first_line_startswith: "Data from test"\n'
+        "    filename_contains_any: [MULTICOL]\n"
+        "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    x_column: deux\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ReaderError):
+        ReaderFactory(user_profile_dirs=[tmp_path]).read(path)

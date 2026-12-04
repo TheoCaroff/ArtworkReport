@@ -69,8 +69,8 @@ _TRANSLATIONS: dict[str, str] = {
         "<b>Estimated total size: {size}</b>",
     "Importer un rapport HTML…": "Import an HTML report…",
     "Importer un rapport HTML": "Import an HTML report",
-    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)":
-        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;All files (*)",
+    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.arch *.TXT *.CSV);;Tous les fichiers (*)":
+        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.arch *.TXT *.CSV);;All files (*)",
     "Import impossible": "Cannot import",
     "Enregistrer l'objet importé sous…": "Save the imported object as…",
     "Rapport HTML (*.html);;Tous les fichiers (*)":
@@ -373,6 +373,9 @@ _TRANSLATIONS: dict[str, str] = {
     'Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif *.webp);;Tous les fichiers (*)': 'Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif *.webp);;All files (*)',
     'Ouvrir le fichier original': 'Open the original file',
     '◀ Précédente': '◀ Previous',
+    'Suivante ▶': 'Next ▶',
+    '⟲ Rotation gauche': '⟲ Rotate left',
+    'Rotation droite ⟳': 'Rotate right ⟳',
     '\nFichier introuvable — Outils → Relocaliser': '\nFile not found — Tools → Relocate',
     "\nFichier modifié depuis l'import (SHA-256 différent).": '\nFile changed since import (different SHA-256).',
     '\nFichier à relocaliser — Outils → Relocaliser': '\nFile to relocate — Tools → Relocate',
@@ -457,6 +460,15 @@ _TRANSLATIONS: dict[str, str] = {
     "Transmittance (%)": "Transmittance (%)",
     "Intensité": "Intensity",
     "Intensité ({unit})": "Intensity ({unit})",
+    # Profil de lecture (onglet de la fenêtre Mesure)
+    "Profil": "Profile",
+    "Profil de lecture": "Reading profile",
+    "Réassigner au profil sélectionné": "Re-assign to the selected profile",
+    "Changer le profil de lecture": "Change the reading profile",
+    "Réassigner la mesure « {type} · {filename} » au profil « {profile} » ?\nLe fichier source sera relu avec ce profil : type, grandeurs et statut suivront le nouveau profil (λ et champs déclarés réappliqués). Le point, le nom et le commentaire sont conservés ; le fichier d'origine n'est pas modifié.":
+        "Re-assign the measurement “{type} · {filename}” to the profile “{profile}”?\nThe source file will be re-read with this profile: type, quantities and status will follow the new profile (λ and declared fields re-applied). The point, name and comment are kept; the original file is not modified.",
+    "Mesure réassignée au profil {profile}.": "Measurement re-assigned to the profile {profile}.",
+    "Réassignation impossible": "Re-assignment failed",
     "Données brutes": "Raw data",
     "Erreur d'affichage : ": "Display error: ",
     "Erreur JS : ": "JS error: ",

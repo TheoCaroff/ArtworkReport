@@ -364,12 +364,17 @@ ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
   la case « données brutes » en fait apparaître les mesures brutes, décochée
   seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
-  mesure reste en haut, commun aux deux onglets — « Point d'analyse »
+  mesure reste en haut, commun aux trois onglets — « Point d'analyse »
   (nom du point, λ d'excitation pour les Raman, λ du tube pour les XRD
   (lue dans le fichier, modifiable), placer/déplacer le point,
   retirer le point ; activé automatiquement dès
-  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
-  « Images de la mesure ».
+  qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images),
+  « Images de la mesure » et « Profil » — **réassignation de la mesure à
+  un autre profil de lecture** : le fichier source est relu avec le
+  profil choisi (type, grandeurs et statut suivent le nouveau profil,
+  λ et champs déclarés réappliqués) ; le point, le nom et le commentaire
+  sont conservés ; le fichier d'origine n'est jamais modifié, et le
+  changement est journalisé.
 - **Avertissement à la fermeture** : quitter l'application avec des
   modifications non enregistrées propose d'**enregistrer** (tous les objets
   non enregistrés le sont, un objet jamais enregistré demande son dossier),
@@ -482,6 +487,41 @@ profile:
     excitation_nm:
       keys: [excitation, excitation_nm]   # facultatif : auto-lecture d'en-tête
       default: 532
+```
+
+**Tableaux multi-colonnes** : dans la section `data:`, `x_column:` et
+`y_column:` (numéros de colonnes **à partir de 1**) désignent quelles
+colonnes alimentent X et Y — utile quand le fichier comporte une
+colonne initiale inutile (`x_column: 2, y_column: 3` pour un CSV à
+trois colonnes dont la première est à ignorer). Sans ces clés, les
+deux premières colonnes sont utilisées (comportement historique).
+
+**Archiver un fichier sans le lire** (`reader: archive`) : un profil
+declarant `data: {reader: archive}` rattache le fichier comme mesure
+(SHA-256, export, réimport) **sans jamais parser son contenu** — aucune
+courbe, aucune fenêtre d'analyse. Destiné aux formats que l'application
+ne sait pas lire (HDF5, formats propriétaires…). Un profil natif
+**`archive_generic`** est fourni pour l'extension `.arch` (il apparaît
+comme bloc « Archive (.arch) » dans l'import par type, sans famille
+d'analyse) ; pour les autres formats, **c'est votre YAML qui définit la
+reconnaissance**, par extension, motif de nom de fichier ou toute autre
+règle (un profil sans aucun critère de reconnaissance est ignoré par la
+classification, afin de ne jamais capter les fichiers d'un autre
+profil). Modèle à copier et adapter dans votre dossier de profils :
+
+```yaml
+profile:
+  id: archive_h5
+  version: "1.0"
+  recognition:
+    extension: [.h5, .hdf5]   # ou filename_contains_any: [NEUTRON], etc.
+  data:
+    reader: archive
+  representation: file
+  status: raw
+  import:
+    key: archive_h5
+    label: "Archive HDF5"
 ```
 
 ### Quand un profil change, les mesures suivent

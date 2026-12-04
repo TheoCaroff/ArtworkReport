@@ -9,6 +9,7 @@ import pathlib
 
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -131,9 +132,28 @@ class MeasurementPanel(QWidget):
         images_layout = QVBoxLayout(images_page)
         images_layout.setContentsMargins(0, 0, 0, 0)
         images_layout.addWidget(self.images_block)
+        # Third tab: the reading profile of the measurement — the user
+        # can re-assign the measurement to another profile (the file is
+        # re-read with the new declarations).
+        self.profile_label = QLabel(_(_("Profil de lecture")))
+        self.profile_combo = QComboBox()
+        self.profile_combo.setEnabled(False)
+        self.reassign_button = QPushButton(_(_("Réassigner au profil sélectionné")))
+        self.reassign_button.setEnabled(False)
+        self.reassign_button.clicked.connect(self.reassign_profile)
+        self.profile_combo.currentIndexChanged.connect(self._sync_reassign_button)
+        profile_page = QWidget()
+        profile_layout = QVBoxLayout(profile_page)
+        profile_layout.setContentsMargins(0, 0, 0, 0)
+        profile_layout.addWidget(self.profile_label)
+        profile_layout.addWidget(self.profile_combo)
+        profile_layout.addWidget(self.reassign_button)
+        profile_layout.addStretch(1)
+
         self.tabs = QTabWidget()
         self.tabs.addTab(point_page, _("Point d'analyse"))
         self.tabs.addTab(images_page, _(_('Images de la mesure')))
+        self.tabs.addTab(profile_page, _(_("Profil")))
         layout.addWidget(self.tabs, 1)
 
         # Live edits (no save button): line edits commit on focus loss /
@@ -164,6 +184,17 @@ class MeasurementPanel(QWidget):
         self._panel_dir = pathlib.Path(panel_dir)
         self._factory = factory
         self.images_block.configure(panel, panel_dir)
+        self._fill_profile_combo()
+
+    def _fill_profile_combo(self) -> None:
+        """List the profiles the factory carries (built-ins + user ones)."""
+        self.profile_combo.blockSignals(True)
+        self.profile_combo.clear()
+        if self._factory is not None:
+            self.profile_combo.addItems(sorted(self._factory.profiles))
+        self.profile_combo.blockSignals(False)
+        self.profile_combo.setEnabled(self._measurement_id is not None)
+        self._sync_reassign_button()
 
     def _schedule_notes(self) -> None:
         if not self._loading:
@@ -201,6 +232,12 @@ class MeasurementPanel(QWidget):
             self._reset_measurement_fields()
             return
         self.no_measurement_hint.hide()
+        # profil de lecture : sélection courante + bouton
+        index = self.profile_combo.findText(measurement.profile)
+        if index >= 0:
+            self.profile_combo.setCurrentIndex(index)
+        self.profile_combo.setEnabled(True)
+        self._sync_reassign_button()
         self.measurement_notes_edit.setPlainText(measurement.notes)
         self.measurement_notes_edit.setEnabled(True)
         self.measurement_name_edit.setText(measurement.name)
@@ -247,6 +284,8 @@ class MeasurementPanel(QWidget):
 
     def _reset_measurement_fields(self) -> None:
         self.images_block.set_owner(None)
+        self.profile_combo.setEnabled(False)
+        self.reassign_button.setEnabled(False)
         self.excitation_label.setVisible(False)
         self.excitation_edit.setVisible(False)
         self.no_measurement_hint.show()
@@ -356,3 +395,65 @@ class MeasurementPanel(QWidget):
         self.place_point_button.setText(_(_('Placer le point sur la photo…')))
         self.status_message.emit(_("Point de la mesure retiré."))
         self.measurement_removed.emit(self._measurement_id)  # refresh overlays
+
+    # ---------- reading profile (third tab) ----------
+
+    def _sync_reassign_button(self) -> None:
+        """The button is live only when a measurement is selected and the
+        chosen profile differs from its current one."""
+        measurement = (
+            self._panel.measurement(self._measurement_id)
+            if self._measurement_id and self._panel is not None else None
+        )
+        self.reassign_button.setEnabled(
+            measurement is not None
+            and self.profile_combo.isEnabled()
+            and self.profile_combo.currentText() != measurement.profile
+        )
+
+    def reassign_profile(self) -> None:
+        """Re-assign the selected measurement to the chosen profile: the
+        source file is re-read with the new declarations (type, quantities
+        and status follow the profile; point, name, notes are kept)."""
+        if self._measurement_id is None or self._panel is None:
+            return
+        measurement = self._panel.measurement(self._measurement_id)
+        if measurement is None or self._factory is None:
+            return
+        profile_key = self.profile_combo.currentText()
+        if not profile_key or profile_key == measurement.profile:
+            return
+        self._flush_pending_notes()
+        answer = QMessageBox.question(
+            self, _(_("Changer le profil de lecture")),
+            _(
+                "Réassigner la mesure « {type} · {filename} » au profil "
+                "« {profile} » ?\n"
+                "Le fichier source sera relu avec ce profil : type, "
+                "grandeurs et statut suivront le nouveau profil (λ et "
+                "champs déclarés réappliqués). Le point, le nom et le "
+                "commentaire sont conservés ; le fichier d'origine n'est "
+                "pas modifié."
+            ).format(
+                type=measurement.type,
+                filename=measurement.source_file.filename,
+                profile=profile_key,
+            ),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            panel_service.reassign_measurement_profile(
+                self._panel, self._measurement_id, self._panel_dir,
+                self._factory, profile_key,
+            )
+        except Exception as error:
+            QMessageBox.warning(self, _(_("Réassignation impossible")), str(error))
+            return
+        self.status_message.emit(
+            _("Mesure réassignée au profil {profile}.").format(profile=profile_key)
+        )
+        self.select_measurement(self._measurement_id)
+        self.tabs.setCurrentIndex(2)
+        self.measurement_changed.emit(self._measurement_id)

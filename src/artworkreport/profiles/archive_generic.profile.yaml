@@ -1,0 +1,21 @@
+# Generic archive profile: attach a data file WITHOUT reading it.
+# data.reader: archive never parses the content: the file is enrolled
+# like any measurement (SHA-256, export, re-import) but produces no
+# axis, no values, hence no curve and no analysis window. Intended for
+# formats the application cannot read. Copy this file into a user
+# profile directory and adapt the recognition criteria (extension,
+# file-name tokens, first line, ...) for other formats.
+profile:
+  id: archive_generic
+  version: "1.0"
+  recognition:
+    extension: [.arch]
+  metadata:
+    mode: none
+  data:
+    reader: archive
+  representation: file
+  status: raw
+  import:
+    key: archive_generic
+    label: "Archive (.arch)"
