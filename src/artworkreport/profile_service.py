@@ -289,8 +289,15 @@ def embedded_definitions(read_profiles: dict[str, str] | None) -> dict[str, str]
 
 
 def definition_to_yaml(profile: Profile) -> str:
-    """Serialise a profile as YAML text for embedding (export, panel)."""
-    return yaml.safe_dump(profile.raw, allow_unicode=True, sort_keys=False)
+    """Serialise a profile as YAML text for embedding (export, panel).
+
+    The document always carries the ``profile:`` root (``is_definition`
+    requires it to recognise the definition back). ``Profile.raw`` is the
+    body for profiles loaded from files, but may carry the root for
+    profiles built in memory: normalise both."""
+    raw = profile.raw if isinstance(profile.raw, dict) else {}
+    body = raw.get("profile") if isinstance(raw.get("profile"), dict) else raw
+    return yaml.safe_dump({"profile": body}, allow_unicode=True, sort_keys=False)
 
 
 # ---------- analysis families (declarative display definitions) ----------

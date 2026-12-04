@@ -955,3 +955,41 @@ def test_profile_without_recognition_criterion_classifies_nothing(tmp_path):
     path.write_bytes(b"\x00\x01\x02")
     factory = ReaderFactory(user_profile_dirs=[tmp_path])
     assert factory.classify(path) is None
+
+
+def test_user_profile_definition_is_embedded_at_enrolment(tmp_path):
+    """\"Ajouter une mesure…\" with a USER profile: the YAML definition is
+    embedded in the panel base, so reopening the object rebuilds a
+    factory that can still read the measurement (bug reproduced from the
+    GUI flow: only the plain key was stored, reopening failed with
+    \"Unknown profile\")."""
+    from artworkreport.persistence import panel_repository
+    from artworkreport.profile_service import embedded_definitions
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(tmp_path)
+    path = tmp_path / "CDV_Bleu_A_spectre.h5"
+    path.write_bytes(b"\x00\x01\x02fake-h5")
+    panel = create_panel("Embarque")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+
+    # the definition (not the plain key) travels in the base
+    value = panel.read_profiles["archive_h5@1.0"]
+    assert value != "archive_h5@1.0"
+    assert "reader: archive" in value
+    panel_repository.save(panel, tmp_path / "Test.panel.json")
+
+    # reopen exactly like the GUI (_build_factory)
+    reloaded = panel_repository.load(tmp_path / "Test.panel.json")
+    definitions = embedded_definitions(reloaded.read_profiles)
+    assert "archive_h5@1.0" in definitions
+    from artworkreport.profile_service import materialize_definitions
+
+    directory = materialize_definitions(definitions, tmp_path / "mat")
+    factory2 = ReaderFactory(user_profile_dirs=[str(directory)])
+    dataset = factory2.read(path, measurement.profile)
+    assert dataset.metadata["archived"] is True
