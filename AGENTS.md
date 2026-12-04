@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Chantier en cours sur la **PR #27** (en attente de fusion/release) : import par type piloté par les profils, familles d'analyse déclaratives, XRD (XRDML, schéma v3), avertissement de fermeture.
+développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Les chantiers **PR #27** (import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`), **PR #28** (tooltips de barre de titre) et **PR #30** sont **fusionnés** : lecteur `archive`, profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique, onglet « Profil » (réassignation), embarquement des profils utilisateur à l'enrôlement.
 
 ## Mission du projet
 
@@ -112,6 +112,13 @@ src/artworkreport/
 
 Quand un profil de lecture change, les mesures existantes s'adaptent au profil
 courant (relire avec le profil actif ; adaptation tracée dans le journal).
+Convention `read_profiles` (base JSON) : profil **natif** → clé plate
+(`id@version` = valeur) ; profil **utilisateur** → définition YAML
+**embarquée avec sa racine `profile:`** (écrite à l'enrôlement par
+`panel_service._register_read_profile`, rafraîchie à chaque mesure ;
+`is_definition` exige cette racine — `definition_to_yaml` la normalise
+toujours). Sans elle, la réouverture de l'objet perd le profil
+(`Unknown profile`).
 
 ## Conventions GUI (points durs acquis à ne pas casser)
 
@@ -201,7 +208,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (239 tests + 1 skip conditionnel à la date de ce fichier : la
+  (248 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -306,8 +313,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 ## Feuille de route (à la date de ce fichier)
 
 0. **Import par type piloté par les profils, familles d'analyse déclaratives,
-   XRD (XRDML) et avertissement de fermeture — livrés sur la PR #27**
-   (en attente de fusion/release) : blocs d'import déclarés par la section
+   XRD (XRDML) et avertissement de fermeture — fusionnés (PR #27, #28, #30)** : blocs d'import déclarés par la section
    `import:` des profils ; fenêtres d'analyse génériques pilotées par les
    familles `analyses/*.analysis.yaml` ; lecteur XRDML + fenêtre 2θ/d avec
    groupes de λ (schéma v3 : `wavelength_a`/`tube_anode`) ; drapeau
@@ -317,7 +323,13 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    profils) ; lecteur `reader: archive` (profil utilisateur, aucune
    extension imposée : le YAML définit la reconnaissance ; le fichier
    est rattaché sans jamais être parsé — pas de courbe ; un profil sans
-   aucun critère de reconnaissance ne classe rien).
+   aucun critère de reconnaissance ne classe rien) ; profil natif
+   `archive_generic` (.arch) ; définition des profils utilisateur
+   embarquée dans la base à l'enrôlement (réouverture fiable) ;
+   onglet « Profil » de la fenêtre Mesure : réassignation de la mesure
+   à un autre profil (relecture du fichier, type/grandeurs/statut
+   suivent, point/nom/commentaire conservés) ; titres d'axes du moteur
+   traduits via `options.labels` ; colonnes `data.x_column`/`data.y_column`.
 1. **Export HTML interactif autonome — livré en v1.0** : page unique
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et
