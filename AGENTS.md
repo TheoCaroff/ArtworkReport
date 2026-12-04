@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Les chantiers **PR #27** (import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`) et **PR #28** (tooltips de barre de titre) sont **fusionnés**. Chantier en cours sur la **PR #30** : lecteur `archive` + profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique (`data.x_column`/`data.y_column`), onglet « Profil » de la fenêtre Mesure (réassignation), embarquement de la définition des profils utilisateur à l'enrôlement, correctifs i18n.
+développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Les chantiers **PR #27** (import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`), **PR #28** (tooltips de barre de titre) et **PR #30** sont **fusionnés** : lecteur `archive`, profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique, onglet « Profil » (réassignation), embarquement des profils utilisateur à l'enrôlement.
 
 ## Mission du projet
 
@@ -306,7 +306,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 ## Feuille de route (à la date de ce fichier)
 
 0. **Import par type piloté par les profils, familles d'analyse déclaratives,
-   XRD (XRDML) et avertissement de fermeture — fusionnés (PR #27, #28)** : blocs d'import déclarés par la section
+   XRD (XRDML) et avertissement de fermeture — fusionnés (PR #27, #28, #30)** : blocs d'import déclarés par la section
    `import:` des profils ; fenêtres d'analyse génériques pilotées par les
    familles `analyses/*.analysis.yaml` ; lecteur XRDML + fenêtre 2θ/d avec
    groupes de λ (schéma v3 : `wavelength_a`/`tube_anode`) ; drapeau

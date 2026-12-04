@@ -539,6 +539,11 @@ panneau et signalée par la barre de statut).
 
 Pistes déjà discutées, dans l'ordre d'arrivée prévu :
 
+- **Dossier de profils utilisateur dans la GUI** : aujourd'hui, un
+  profil utilisateur entre dans un objet par l'import d'un rapport
+  HTML qui l'embarque (ou par code) ; un réglage dans Outils
+  permettrait de déclarer un dossier de profils pour les objets
+  créés localement, sans script ;
 - **Multi-panneau** : premier pas livré (v1.2) — plusieurs objets ouverts
   en même temps, une branche par objet dans l'arbre, une fenêtre de vue
   par objet (titre = nom de l'objet, groupée en onglets par défaut),
