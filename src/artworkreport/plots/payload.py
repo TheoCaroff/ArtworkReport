@@ -24,6 +24,7 @@ from artworkreport.profile_service import (
     load_builtin_families,
     load_builtin_profiles,
 )
+from artworkreport.i18n import _
 from artworkreport.services import spectrum_data
 
 PAYLOAD_FORMAT = "artworkreport-spectra"
@@ -54,6 +55,28 @@ DEFAULT_ANALYSIS_TYPES: dict[str, set[str]] = {
 }
 
 DEFAULT_EXCITATION_NM = 532.0
+
+# French display literals used by the shared JS engine for the axis
+# titles (artworkreport_spectra.js ``AXIS_TITLES``/``xTitle``/``yTitle``).
+# Both callers (Qt windows, HTML export) pass them translated through
+# ``options.labels``; the engine falls back to the literal itself.
+ENGINE_LABEL_KEYS = (
+    "Longueur d'onde (nm)",
+    "Décalage Raman (cm⁻¹)",
+    "Nombre d'onde (cm⁻¹)",
+    "Énergie (eV)",
+    "Énergie (keV)",
+    "Canal",
+    "Absorbance",
+    "Transmittance (%)",
+    "Intensité",
+    "Intensité ({unit})",
+)
+
+
+def engine_labels() -> dict[str, str]:
+    """``{french literal: translated}`` map for the JS engine titles."""
+    return {key: _(key) for key in ENGINE_LABEL_KEYS}
 
 
 def _family_table(factory=None) -> dict[str, AnalysisFamily]:

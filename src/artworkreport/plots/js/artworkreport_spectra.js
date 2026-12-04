@@ -326,15 +326,22 @@
         "native": "",
     };
 
+    // Display labels are French literals; the caller may pass a
+    // ``labels`` map ({french: translated}) in the options to localize
+    // them (Qt app via i18n, HTML export via AR_LABELS).
+    function labelOf(options, fr) {
+        return (options && options.labels && options.labels[fr]) || fr;
+    }
+
     // Axis title, adjusted by analysis type: in cm^-1 the Raman window
     // shows a Raman shift while the OAS window shows an absolute
     // wavenumber.
     function xTitle(payload, options, series) {
         if (options.x_mode === "cm^-1" && payload.analysis === "oas") {
-            return "Nombre d'onde (cm⁻¹)";
+            return labelOf(options, "Nombre d'onde (cm⁻¹)");
         }
         if (AXIS_TITLES[options.x_mode] !== undefined) {
-            return AXIS_TITLES[options.x_mode];
+            return labelOf(options, AXIS_TITLES[options.x_mode]);
         }
         return (series && series.x && series.x.unit) || "";
     }
@@ -343,11 +350,13 @@
         var native = s ? nativeYMode(s) : "other";
         var convertible = native === "absorbance" || native === "transmittance";
         if (payload.analysis === "oas" && convertible) {
-            if (options.y_mode === "transmittance") return "Transmittance (%)";
-            if (options.y_mode === "absorbance") return "Absorbance";
+            if (options.y_mode === "transmittance") return labelOf(options, "Transmittance (%)");
+            if (options.y_mode === "absorbance") return labelOf(options, "Absorbance");
         }
         var unit = s && s.y && s.y.unit ? s.y.unit : "";
-        return unit ? "Intensité (" + unit + ")" : "Intensité";
+        return unit
+            ? labelOf(options, "Intensité ({unit})").replace("{unit}", unit)
+            : labelOf(options, "Intensité");
     }
 
     // ------------------------------------------------------------------
@@ -383,7 +392,7 @@
         });
         var labels = ticks.map(function (nm) { return String(nm); });
         return {
-            title: { text: "Longueur d'onde (nm)", standoff: 8 },
+            title: { text: labelOf(options, "Longueur d'onde (nm)"), standoff: 8 },
             overlaying: "x",
             side: "top",
             showgrid: false,

@@ -194,7 +194,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (234 tests + 1 skip conditionnel à la date de ce fichier : la
+  (239 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -240,6 +240,9 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   modes x/y sont des choix parmi les conversions du moteur JS partagé
   (`_CONVERTIBLE_X` dans plots/payload.py est le miroir Python) ; les
   features (rainbow, excitation, channel_axis, wavelength_groups) gate les
+  boutons ; les titres d'axes du moteur sont traduits par la carte
+  `options.labels` (`ENGINE_LABEL_KEYS`/`engine_labels()` dans
+  `plots/payload.py` : côté Qt via i18n, côté export via `AR_LABELS`) ;
   contrôles. Une méthode sans nouvelle physique = YAML pur ; la conversion
   manquante exige du JS, jamais du Python. Les familles non natives sont
   embarquées dans l'export HTML (bloc `analyses`) et matérialisées à

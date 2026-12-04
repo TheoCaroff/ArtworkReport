@@ -447,6 +447,7 @@ _TRANSLATIONS: dict[str, str] = {
         "The new language will be applied when the application starts again.",
     # Export HTML
     "Longueur d'onde (nm)": "Wavelength (nm)",
+    "Décalage Raman (cm⁻¹)": "Raman shift (cm⁻¹)",
     "Nombre d'onde (cm⁻¹)": "Wavenumber (cm⁻¹)",
     "Énergie (eV)": "Energy (eV)",
     "Énergie (keV)": "Energy (keV)",
@@ -454,6 +455,8 @@ _TRANSLATIONS: dict[str, str] = {
     "Natif": "Native",
     "Absorbance": "Absorbance",
     "Transmittance (%)": "Transmittance (%)",
+    "Intensité": "Intensity",
+    "Intensité ({unit})": "Intensity ({unit})",
     "Données brutes": "Raw data",
     "Erreur d'affichage : ": "Display error: ",
     "Erreur JS : ": "JS error: ",

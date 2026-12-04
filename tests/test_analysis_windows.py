@@ -717,3 +717,12 @@ def test_user_family_registers_menu_and_window(app, sample_project, tmp_path):
     assert ir_window._options.get("y_mode") == "transmittance"
     action.setChecked(False)
     assert ir_window.isHidden()
+
+
+def test_window_options_carry_engine_labels():
+    window = _window("oas")
+    labels = window._options["labels"]
+    assert "Longueur d'onde (nm)" in labels
+    assert "Intensité ({unit})" in labels
+    assert "Décalage Raman (cm⁻¹)" in labels
+    window.close()

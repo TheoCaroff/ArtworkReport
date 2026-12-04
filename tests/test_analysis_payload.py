@@ -302,3 +302,30 @@ def test_analysis_types_cover_the_catalogue_keys():
         assert block.key in table[block.analysis], (
             f"builtin block orphan: {block.key}"
     )
+
+
+def test_engine_labels_follow_language():
+    from artworkreport.i18n import set_language
+    from artworkreport.plots.payload import ENGINE_LABEL_KEYS, engine_labels
+
+    set_language("fr", persist=False)
+    labels = engine_labels()
+    assert labels["Intensité"] == "Intensité"
+    set_language("en", persist=False)
+    try:
+        labels = engine_labels()
+        assert labels["Décalage Raman (cm⁻¹)"] == "Raman shift (cm⁻¹)"
+        assert labels["Intensité ({unit})"] == "Intensity ({unit})"
+        assert labels["Longueur d'onde (nm)"] == "Wavelength (nm)"
+        assert set(labels) == set(ENGINE_LABEL_KEYS)
+    finally:
+        set_language("fr", persist=False)
+
+
+def test_engine_js_localizes_axis_titles():
+    source = resources.engine_js_source()
+    assert "function labelOf" in source
+    assert "options.labels" in source
+    # the hardcoded "Intensité (" concatenation is gone: the unit goes
+    # through the translated "Intensité ({unit})" template
+    assert '"Intensité ({unit})"' in source

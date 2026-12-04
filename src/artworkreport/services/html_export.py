@@ -539,8 +539,10 @@ th { background: #efe9dc; }
 """
 
 _JS_LABEL_KEYS = (
-    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
+    "Longueur d'onde (nm)", "Décalage Raman (cm⁻¹)", "Nombre d'onde (cm⁻¹)",
+    "Énergie (eV)",
     "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
+    "Intensité", "Intensité ({unit})",
     "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
     "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
     "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
@@ -727,6 +729,8 @@ _BOOTSTRAP_JS = """
         if (rawBox) options.show_raw = rawBox.checked;
         options.wavelength_filter =
             (lambda && lambda.value !== "") ? Number(lambda.value) : null;
+        // axis titles of the shared engine, in the page language
+        options.labels = window.AR_LABELS || {};
         return options;
     }
 

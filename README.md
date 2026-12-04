@@ -513,7 +513,11 @@ Pistes déjà discutées, dans l'ordre d'arrivée prévu :
   choix manuel se fait dans Affichage → Langue (persistant). **Toute
   nouvelle chaîne d'interface doit être enveloppée dans `_()`** et, si elle
   est dynamique (f-string), convertie en template : `_("texte {x}").format(...)`,
-  puis ajoutée au catalogue anglais de `i18n.py`.
+  puis ajoutée au catalogue anglais de `i18n.py`. Les **titres d'axes**
+  des fenêtres d'analyse suivent aussi la langue : le moteur JS partagé
+  traduit ses libellés via la carte `labels` passée dans les options
+  (catalogue `ENGINE_LABEL_KEYS` de `plots/payload.py`, alimenté par
+  l'i18n côté application et par `AR_LABELS` côté export HTML).
 - **Composition chimique** : profil de lecture à définir (format à fournir).
 - **CI GitHub** : actuellement en déclenchement manuel uniquement (plus de
   crédits Actions) ; la matrice macOS et Python 3.12 est commentée dans

@@ -274,3 +274,19 @@ def test_unknown_attachments_mode_rejected(tmp_path):
     panel = _make_panel(tmp_path)
     with pytest.raises(ValueError):
         build_export_document(panel, tmp_path, attachments_mode="zip")
+
+
+def test_export_axis_labels_translated(tmp_path):
+    """AR_LABELS carries the engine axis titles and the bootstrap feeds
+    them to the engine through options.labels."""
+    from artworkreport.i18n import set_language
+
+    set_language("en", persist=False)
+    try:
+        panel = _make_panel(tmp_path)
+        document = build_export_document(panel, tmp_path)
+    finally:
+        set_language("fr", persist=False)
+    assert '"Décalage Raman (cm⁻¹)": "Raman shift (cm⁻¹)"' in document
+    assert '"Intensité ({unit})": "Intensity ({unit})"' in document
+    assert "options.labels = window.AR_LABELS" in document

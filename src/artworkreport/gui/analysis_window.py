@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.plots import resources
+from artworkreport.plots.payload import engine_labels
 from artworkreport.i18n import _
 
 # QtWebEngine ships in PySide6-WebEngine (part of the gui extra; it left
@@ -162,6 +163,10 @@ class AnalysisWindowBase(QDockWidget):
         # until the fresh page has loaded.
         self._pending_swap = None
         self._options = dict(options if options is not None else self.DEFAULT_OPTIONS)
+        # Axis titles of the shared JS engine, in the current language
+        # (the language is applied at the next startup, so building the
+        # map once here is enough).
+        self._options.setdefault("labels", engine_labels())
         self._mode_buttons: dict[str, _ModeButtonGroup] = {}
         self._usable_axes: list[str] = []
         self._usable_y_modes: list[str] = []
