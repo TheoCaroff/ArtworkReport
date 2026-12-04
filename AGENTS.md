@@ -112,6 +112,13 @@ src/artworkreport/
 
 Quand un profil de lecture change, les mesures existantes s'adaptent au profil
 courant (relire avec le profil actif ; adaptation tracée dans le journal).
+Convention `read_profiles` (base JSON) : profil **natif** → clé plate
+(`id@version` = valeur) ; profil **utilisateur** → définition YAML
+**embarquée avec sa racine `profile:`** (écrite à l'enrôlement par
+`panel_service._register_read_profile`, rafraîchie à chaque mesure ;
+`is_definition` exige cette racine — `definition_to_yaml` la normalise
+toujours). Sans elle, la réouverture de l'objet perd le profil
+(`Unknown profile`).
 
 ## Conventions GUI (points durs acquis à ne pas casser)
 

@@ -79,7 +79,7 @@ l'export HTML). Au lancement, la disposition par défaut donne
 1/6 de la largeur à la Liste objet, 4/6 à la photo et 1/6 à la colonne droite
 (Zone d'analyse + Mesure).
 
-Dans l'interface : Outils → « Importer les données par type… » pourdéclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
+Dans l'interface : Outils → « Importer les données par type… » pour déclarer un ou plusieurs dossiers par bloc (Raman brut, OAS brut, …)
 et importer d'un coup les fichiers des zones déjà identifiées. La ligne
 « OAS brut » couvre à elle seule TVIS et TNIR (même dossier obligatoire).
 
@@ -462,7 +462,10 @@ il se rattache (`key`, `label`, `analysis`) : les profils partageant une
 même clé partagent une ligne de l'import par type, et un profil sans
 section crée la sienne (clé = `id`). Les chemins restent saisis dans
 l'interface et stockés dans le panneau (`instrument_roots`), jamais dans
-le YAML. Les **familles d'analyse** utilisateur se déclarent de la même
+le YAML. **La définition de tout profil utilisateur utilisé est embarquée
+dans la base de l'objet à l'enrôlement** (et rafraîchie à chaque mesure) : la
+réouverture d'un objet crée localement avec ce profil relit ses mesures sans
+configuration supplémentaire. le YAML. Les **familles d'analyse** utilisateur se déclarent de la même
 façon : un fichier YAML à racine `analysis:` (id, libellé, axes, modes,
 options) posé dans l'un des mêmes dossiers ; la fenêtre d'analyse
 correspondante apparaît au menu Affichage dès qu'un objet utilise un
