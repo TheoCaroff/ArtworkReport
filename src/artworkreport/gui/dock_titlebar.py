@@ -62,8 +62,8 @@ class DockTitleBar(QWidget):
         self.lock_button.setAutoRaise(True)
         self.lock_button.setText("🔒")
         self.lock_button.setToolTip(
-            "Verrouiller la fenêtre dans sa position actuelle "
-            "(empêcher de la déplacer par erreur)."
+            _(_("Verrouiller la fenêtre dans sa position actuelle "
+                "(empêcher de la déplacer par erreur)."))
         )
         self.lock_button.toggled.connect(self._on_lock_toggled)
         layout.addWidget(self.lock_button)
@@ -73,8 +73,8 @@ class DockTitleBar(QWidget):
         self.dockable_button.setAutoRaise(True)
         self.dockable_button.setText("⚓")
         self.dockable_button.setToolTip(
-            "Rendre indocable : la fenêtre ne peut plus être ancrée à la\n"
-            "fenêtre principale (re-cliquer pour réautoriser l'ancrage)."
+            _(_("Rendre indocable : la fenêtre ne peut plus être ancrée à la\n"
+                "fenêtre principale (re-cliquer pour réautoriser l'ancrage)."))
         )
         self.dockable_button.toggled.connect(self._on_dockable_toggled)
         layout.addWidget(self.dockable_button)
