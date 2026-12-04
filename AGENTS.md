@@ -243,6 +243,8 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   boutons ; les titres d'axes du moteur sont traduits par la carte
   `options.labels` (`ENGINE_LABEL_KEYS`/`engine_labels()` dans
   `plots/payload.py` : côté Qt via i18n, côté export via `AR_LABELS`) ;
+  lecteur générique : `data.x_column`/`data.y_column` (numéros à partir
+  de 1) sélectionnent les colonnes X/Y d'un tableau multi-colonnes ;
   contrôles. Une méthode sans nouvelle physique = YAML pur ; la conversion
   manquante exige du JS, jamais du Python. Les familles non natives sont
   embarquées dans l'export HTML (bloc `analyses`) et matérialisées à
@@ -305,7 +307,10 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    `Panel.dirty` + dialogue Enregistrer/Quitter/Annuler à la fermeture ;
    pont déclaratif `fields:` (section facultative des profils : clés de
    métadonnées → champs de mesure, défaut Raman 532 nm déclaré dans les
-   profils).
+   profils) ; lecteur `reader: archive` (profil utilisateur, aucune
+   extension imposée : le YAML définit la reconnaissance ; le fichier
+   est rattaché sans jamais être parsé — pas de courbe ; un profil sans
+   aucun critère de reconnaissance ne classe rien).
 1. **Export HTML interactif autonome — livré en v1.0** : page unique
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et

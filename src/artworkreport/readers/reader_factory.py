@@ -16,12 +16,13 @@ from artworkreport.profile_service import (
     load_user_profiles,
 )
 from artworkreport.readers.generic import Dataset, read_with_profile
-from artworkreport.readers import xrdml
+from artworkreport.readers import archive, xrdml
 
 # Profiles may delegate the actual reading to a dedicated reader (complex
 # formats such as XRDML XML); everything else stays with the generic
-# profile-driven reader.
-_SPECIALIZED_READERS = {"xrdml": xrdml.read}
+# profile-driven reader. "archive" never parses the content: the file is
+# enrolled for safekeeping only (no axis, no curve).
+_SPECIALIZED_READERS = {"xrdml": xrdml.read, "archive": archive.read}
 
 
 class ReaderFactory:

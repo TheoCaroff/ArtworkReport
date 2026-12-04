@@ -862,3 +862,96 @@ def test_builtin_raman_profiles_declare_default_excitation():
     for profile_id in ("raman_raw", "raman_processed"):
         raw = ReaderFactory().profiles[profile_id + "@1.0"].raw
         assert raw["fields"]["excitation_nm"]["default"] == 532
+
+
+def _write_archive_profile(tmp_path, extra_recognition="    extension: [.h5]\n"):
+    """User archive profile: recognition entirely up to the user (the
+    default helper declares the .h5 extension; pass another criterion or
+    an empty string to replace it — nothing is hard-coded)."""
+    (tmp_path / "archive_h5.profile.yaml").write_text(
+        "profile:\n"
+        "  id: archive_h5\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        + extra_recognition
+        + "  metadata:\n"
+        "    mode: none\n"
+        "  data:\n"
+        "    reader: archive\n"
+        "  representation: file\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: archive_h5\n"
+        '    label: "Archive HDF5"\n',
+        encoding="utf-8",
+    )
+
+
+def test_archive_profile_enrols_without_reading(tmp_path):
+    """data.reader: archive: the file is attached (sha256, export,
+    re-import) but never parsed — no axis, no curve, no analysis family
+    required. The recognition rules are the user's YAML business."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(tmp_path)
+    path = tmp_path / "CDV_Bleu_A_spectre.h5"
+    payload = bytes(range(256)) * 4  # arbitrary binary content, never parsed
+    path.write_bytes(payload)
+    panel = create_panel("Archive")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_h5"
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_h5"
+    assert measurement.status == "raw"
+    assert measurement.quantities == {}
+    assert measurement.metadata["archived"] is True
+    assert measurement.metadata["byte_size"] == len(payload)
+
+    # the archived file travels in the export like any other attachment
+    from artworkreport.services.html_export import build_export_document
+    import base64 as b64
+
+    document = build_export_document(panel, tmp_path, factory=factory)
+    assert b64.b64encode(payload).decode() in document
+
+
+def test_archive_profile_without_extension_criterion(tmp_path):
+    """No extension required: file-name tokens (or any other declared
+    criterion) are enough — the reader imposes nothing."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_archive_profile(
+        tmp_path, extra_recognition="    filename_contains_any: [NEUTRON]\n"
+    )
+    path = tmp_path / "CDV_Bleu_A_NEUTRON_scan"  # no extension at all
+    path.write_bytes(b"\x00\x01binary-ish")
+    panel = create_panel("Archive")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_h5"
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_h5"
+
+
+def test_profile_without_recognition_criterion_classifies_nothing(tmp_path):
+    """Safety net: a profile with NO recognition criterion would match
+    every file (and steal classifications by tie-break) — it classifies
+    nothing; at least one criterion must be declared."""
+    (tmp_path / "catchall.profile.yaml").write_text(
+        "profile:\n"
+        "  id: catchall\n"
+        '  version: "1.0"\n'
+        "  status: raw\n",
+        encoding="utf-8",
+    )
+    path = tmp_path / "mystery.dat"
+    path.write_bytes(b"\x00\x01\x02")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    assert factory.classify(path) is None

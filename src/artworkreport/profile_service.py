@@ -163,6 +163,19 @@ def recognition_score(path: pathlib.Path, profile: Profile) -> int | None:
     recognition = profile.raw.get("recognition", {})
     name_upper = path.name.upper()
 
+    # Safety net: a profile without ANY recognition criterion would match
+    # every file (score 10) and, tie-break being the load order, could
+    # steal the classification of files meant for other profiles. Such a
+    # profile is simply not classifiable — the user must declare at least
+    # one criterion (extension, first line, name tokens, column probe).
+    if not any(
+        recognition.get(key) is not None
+        for key in ("extension", "first_line_startswith",
+                    "filename_contains_all", "filename_contains_any",
+                    "required_columns")
+    ):
+        return None
+
     extension = recognition.get("extension")
     if extension:
         allowed = [extension] if isinstance(extension, str) else list(extension)

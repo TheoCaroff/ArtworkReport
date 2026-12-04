@@ -484,6 +484,39 @@ profile:
       default: 532
 ```
 
+**Tableaux multi-colonnes** : dans la section `data:`, `x_column:` et
+`y_column:` (numéros de colonnes **à partir de 1**) désignent quelles
+colonnes alimentent X et Y — utile quand le fichier comporte une
+colonne initiale inutile (`x_column: 2, y_column: 3` pour un CSV à
+trois colonnes dont la première est à ignorer). Sans ces clés, les
+deux premières colonnes sont utilisées (comportement historique).
+
+**Archiver un fichier sans le lire** (`reader: archive`) : un profil
+declarant `data: {reader: archive}` rattache le fichier comme mesure
+(SHA-256, export, réimport) **sans jamais parser son contenu** — aucune
+courbe, aucune fenêtre d'analyse. Destiné aux formats que l'application
+ne sait pas lire (HDF5, formats propriétaires…). Aucune extension n'est
+imposée : **c'est votre YAML qui définit la reconnaissance**, par
+extension, motif de nom de fichier ou toute autre règle (un profil
+sans aucun critère de reconnaissance est ignoré par la classification,
+afin de ne jamais capter les fichiers d'un autre profil). Modèle à
+copier et adapter dans votre dossier de profils :
+
+```yaml
+profile:
+  id: archive_h5
+  version: "1.0"
+  recognition:
+    extension: [.h5, .hdf5]   # ou filename_contains_any: [NEUTRON], etc.
+  data:
+    reader: archive
+  representation: file
+  status: raw
+  import:
+    key: archive_h5
+    label: "Archive HDF5"
+```
+
 ### Quand un profil change, les mesures suivent
 
 L'affichage relit toujours les fichiers avec le profil **courant** : toute
