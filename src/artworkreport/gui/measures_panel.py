@@ -81,6 +81,14 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.setPlaceholderText("532")
         self.excitation_edit.setEnabled(False)
         self.excitation_edit.setVisible(False)  # shown for Raman only
+        # X-ray tube wavelength (visible for XRD only): read from the
+        # file metadata, editable per measurement like the Raman lambda.
+        self.wavelength_label = QLabel("λ du tube (Å, XRD)")
+        self.wavelength_label.setVisible(False)
+        self.wavelength_edit = QLineEdit()
+        self.wavelength_edit.setPlaceholderText("1.5406")
+        self.wavelength_edit.setEnabled(False)
+        self.wavelength_edit.setVisible(False)  # shown for XRD only
 
         point_buttons = QHBoxLayout()
         self.place_point_button = QPushButton(_(_('Placer le point sur la photo…')))
@@ -115,6 +123,8 @@ class MeasurementPanel(QWidget):
         point_layout.addWidget(self.measurement_name_edit)
         point_layout.addWidget(self.excitation_label)
         point_layout.addWidget(self.excitation_edit)
+        point_layout.addWidget(self.wavelength_label)
+        point_layout.addWidget(self.wavelength_edit)
         point_layout.addLayout(point_buttons)
         point_layout.addStretch(1)
         images_page = QWidget()
@@ -131,6 +141,7 @@ class MeasurementPanel(QWidget):
         # timer; a pending edit is flushed before the selection switches.
         self.measurement_name_edit.editingFinished.connect(self.apply_measurement_notes)
         self.excitation_edit.editingFinished.connect(self.apply_measurement_notes)
+        self.wavelength_edit.editingFinished.connect(self.apply_measurement_notes)
         self._notes_timer = QTimer(self)
         self._notes_timer.setSingleShot(True)
         self._notes_timer.setInterval(400)
@@ -204,6 +215,16 @@ class MeasurementPanel(QWidget):
             str(getattr(measurement, "excitation_nm", 532.0) or 532.0)
             if is_raman else ""
         )
+        # λ du tube : shown only for XRD measurements (read from the
+        # file, editable per measure); hidden for every other type.
+        is_xrd = (measurement.type or "").casefold().startswith("xrd")
+        self.wavelength_label.setVisible(is_xrd)
+        self.wavelength_edit.setVisible(is_xrd)
+        self.wavelength_edit.setEnabled(is_xrd)
+        wavelength = getattr(measurement, "wavelength_a", None)
+        self.wavelength_edit.setText(
+            f"{wavelength:.4f}".rstrip("0").rstrip(".") if is_xrd and wavelength else ""
+        )
         self.place_point_button.setEnabled(True)
         self.place_point_button.setText(
             _("Déplacer le point sur la photo…")
@@ -236,6 +257,10 @@ class MeasurementPanel(QWidget):
         self.excitation_edit.clear()
         self.excitation_edit.setEnabled(False)
         self.excitation_label.setEnabled(False)
+        self.wavelength_edit.clear()
+        self.wavelength_edit.setEnabled(False)
+        self.wavelength_edit.setVisible(False)
+        self.wavelength_label.setVisible(False)
         self.place_point_button.setEnabled(False)
         self.place_point_button.setText(_(_('Placer le point sur la photo…')))
         self.remove_point_button.setEnabled(False)
@@ -269,6 +294,18 @@ class MeasurementPanel(QWidget):
                     _("λ d'excitation invalide (nombre attendu, ex. 532) : non enregistrée.")
                 )
                 return
+        if self.wavelength_edit.isEnabled():
+            text = self.wavelength_edit.text().replace(",", ".").strip()
+            if not text:
+                kw["wavelength_a"] = None
+            else:
+                try:
+                    kw["wavelength_a"] = float(text)
+                except ValueError:
+                    self.status_message.emit(
+                        _("λ du tube invalide (nombre attendu, ex. 1.5406) : non enregistrée.")
+                    )
+                    return
         panel_service.update_measurement(self._panel, self._measurement_id, **kw)
         self.status_message.emit(_("Mesure mise à jour (commentaire, nom du point, λ)."))
         self.measurement_changed.emit(self._measurement_id)

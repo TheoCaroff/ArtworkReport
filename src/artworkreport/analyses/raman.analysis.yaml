@@ -1,0 +1,13 @@
+# Raman analysis family: intensity vs Raman shift (cm^-1); the nm axis
+# uses the laser excitation wavelength stored on each measurement
+# (editable per measurement in the Measurement window).
+analysis:
+  id: raman
+  label: "Analyse Raman"
+  section_label: "Spectres Raman"
+  order: 2
+  x_modes: [cm^-1, nm]
+  y_modes: [native]
+  default: {x: cm^-1, y: native}
+  features:
+    excitation: true

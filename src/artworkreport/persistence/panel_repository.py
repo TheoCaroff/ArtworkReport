@@ -40,6 +40,7 @@ def save(panel: Panel, path: str | os.PathLike[str]) -> None:
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_text(payload, encoding="utf-8")
     os.replace(tmp, target)
+    panel.dirty = False
 
 
 def load(path: str | os.PathLike[str]) -> Panel:

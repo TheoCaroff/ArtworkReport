@@ -18,13 +18,16 @@ import mimetypes
 import pathlib
 import shutil
 
+import yaml
+
 from artworkreport.i18n import _, current_language
 from artworkreport.model.panel import Panel
-from artworkreport.plots.payload import ANALYSIS_TYPES, build_analysis_payload
+from artworkreport.plots.payload import analysis_types, build_analysis_payload
 from artworkreport.plots.resources import engine_js_source, plotly_js_source
 from artworkreport.profile_service import (
     definition_to_yaml,
-    is_definition,
+    embedded_definitions,
+    load_builtin_families,
     load_builtin_profiles,
 )
 from artworkreport.services import file_integrity
@@ -35,22 +38,32 @@ EXPORT_VERSION = 1
 
 def build_export_document(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None, output_dir=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None, output_dir=None,
 ) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
-    When ``include_attachments`` is true, every measurement source file
-    is embedded as a base64 data URI; otherwise only its metadata is
-    listed in the attachments section. ``images_mode`` drives the zone
-    and measurement pictures: "embedded" (base64 in the page),
-    "separate" (files copied to a pieces/ folder next to the HTML) or
-    "none" (references listed only). ``output_dir`` is the folder that
-    will receive the HTML file: the separate pieces/ folder is created
-    there (next to the panel directory when not given). When ``factory``
-    is given, the definitions of the non-builtin reading profiles used
-    by the panel are embedded too (``profiles`` block), so an import on
-    another machine reads the data exactly as this export does.
+    ``attachments_mode`` drives the measurement source files:
+    "embedded" (base64 data URI in the page, the default), "separate"
+    (files copied to the shared ``pieces/`` folder next to the HTML,
+    together with the separate images) or "none" (metadata listed
+    only). The legacy ``include_attachments=False`` maps to "none".
+    ``images_mode`` drives the zone and measurement pictures:
+    "embedded" (base64 in the page), "separate" (files copied to the
+    shared ``pieces/`` folder next to the HTML) or "none" (references
+    listed only). ``output_dir`` is the folder that will receive the
+    HTML file: the separate pieces/ folder is created there (next to
+    the panel directory when not given) — measurements and pictures
+    share the same folder. When ``factory`` is given, the definitions
+    of the non-builtin reading profiles used by the panel are embedded
+    too (``profiles`` block), so an import on another machine reads the
+    data exactly as this export does.
     """
+    mode = attachments_mode or (
+        "embedded" if include_attachments else "none"
+    )
+    if mode not in ("embedded", "separate", "none"):
+        raise ValueError(f"Unknown attachments mode {mode!r}")
     manifest = {
         "format": EXPORT_FORMAT,
         "version": EXPORT_VERSION,
@@ -62,11 +75,15 @@ def build_export_document(
     }
     data = {
         "panel": panel.to_dict(),
-        "photos": _photos_data(panel, panel_dir, include_attachments),
-        "attachments": _attachments_data(panel, panel_dir, include_attachments),
+        "photos": _photos_data(panel, panel_dir, mode != "none"),
+        "attachments": _attachments_data(
+            panel, panel_dir, mode, factory, output_dir
+        ),
         "images": _images_data(panel, panel_dir, images_mode, output_dir),
-        "spectra": _spectra_payloads(panel, panel_dir),
+        "spectra": _spectra_payloads(panel, panel_dir, factory),
+        "analysis_sections": _analysis_sections(panel, factory),
         "profiles": _embedded_profiles(panel, factory),
+        "analyses": _embedded_families(factory),
     }
     return _render_page(panel, manifest, data)
 
@@ -80,11 +97,11 @@ def _embedded_profiles(panel: Panel, factory) -> dict[str, str]:
     never embedded.
     """
     builtin = set(load_builtin_profiles())
-    embedded: dict[str, str] = {}
-    for key, value in (panel.read_profiles or {}).items():
-        if value != key and is_definition(value):
-            embedded[key] = value
-        elif key not in builtin and factory is not None:
+    embedded = dict(embedded_definitions(panel.read_profiles))
+    if factory is not None:
+        for key, value in (panel.read_profiles or {}).items():
+            if key in embedded or key in builtin:
+                continue
             profile = factory.profiles.get(key)
             if profile is not None:
                 embedded[key] = definition_to_yaml(profile)
@@ -148,32 +165,41 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str,
     if mode == "embedded":
         return _data_uri(resolved, _photo_mime(resolved))
     if mode == "separate":
-        pieces = (
-            pathlib.Path(output_dir) if output_dir
-            else pathlib.Path(panel_dir).parent
-        ) / "pieces"
-        pieces.mkdir(parents=True, exist_ok=True)
-        target = pieces / resolved.name
-        relative = f"pieces/{resolved.name}"
-        if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
-            index = 2
-            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
-            while candidate.exists() and not filecmp.cmp(
-                resolved, candidate, shallow=False
-            ):
-                index += 1
-                candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
-            target = candidate
-            relative = f"pieces/{target.name}"
-        if not target.exists():
-            shutil.copyfile(resolved, target)
-        return relative
+        return _copy_to_pieces(resolved, output_dir or pathlib.Path(panel_dir).parent)
     return None
+
+
+def _copy_to_pieces(resolved: pathlib.Path, output_dir) -> str:
+    """Copy one file to the shared ``pieces/`` folder next to the future
+    HTML (``output_dir``) and return its relative path.
+
+    Measurements and pictures share the same folder. Two different files
+    sharing a name get distinct copies (name_2.ext…), an identical file
+    is reused.
+    """
+    pieces = pathlib.Path(output_dir) / "pieces"
+    pieces.mkdir(parents=True, exist_ok=True)
+    target = pieces / resolved.name
+    relative = f"pieces/{resolved.name}"
+    if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
+        index = 2
+        candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+        while candidate.exists() and not filecmp.cmp(
+            resolved, candidate, shallow=False
+        ):
+            index += 1
+            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+        target = candidate
+        relative = f"pieces/{target.name}"
+    if not target.exists():
+        shutil.copyfile(resolved, target)
+    return relative
 
 
 def write_html_export(
     panel: Panel, panel_dir, path, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None,
 ) -> pathlib.Path:
     """Build the export document (with the dialog options) and write it
     atomically to ``path``; the separate pieces/ folder is created next
@@ -185,6 +211,7 @@ def write_html_export(
         build_export_document(
             panel, panel_dir,
             include_attachments=include_attachments,
+            attachments_mode=attachments_mode,
             images_mode=images_mode,
             factory=factory,
             output_dir=path.parent,
@@ -252,6 +279,7 @@ def _page_overhead(panel: Panel) -> int:
         "attachments": attachments,
         "images": images,
         "spectra": {},
+        "analysis_sections": _analysis_sections(panel, None),
     }
     manifest = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION}
     return len(_render_page(panel, manifest, data).encode("utf-8"))
@@ -259,36 +287,44 @@ def _page_overhead(panel: Panel) -> int:
 
 def estimate_export_sizes(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None,
 ) -> dict:
     """Byte sizes of the data sections of the future export.
 
     Returns ``photo``, ``attachments`` and ``images`` (bytes of the files
-    that would be embedded in the page), ``pieces`` (the separate
-    ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
-    (plotly.js + display engine, for display) and ``page`` (the rendered
-    page WITHOUT payloads — already includes the fixed scripts) and
-    ``total`` (the estimated HTML size). The payloads are embedded ONCE
-    (in the ar-data block; the page tags are filled by JavaScript at
-    display time), so the base64 footprint is counted once. No file is
-    hashed and no directory is walked: files in place are measured
-    directly, relocated ones use the size stored at enrolment — the
-    estimate stays instantaneous even on big trees. The JSON of the
-    spectra series (rebuilt from the files at export time) is not
-    included.
+    that would be embedded in the page), ``pieces`` (the shared separate
+    ``pieces/`` folder when ``images_mode`` or ``attachments_mode`` is
+    "separate" — pictures AND measurement files), ``fixed`` (plotly.js +
+    display engine, for display) and ``page`` (the rendered page WITHOUT
+    payloads — already includes the fixed scripts) and ``total`` (the
+    estimated HTML size). The payloads are embedded ONCE (in the ar-data
+    block; the page tags are filled by JavaScript at display time), so
+    the base64 footprint is counted once. No file is hashed and no
+    directory is walked: files in place are measured directly, relocated
+    ones use the size stored at enrolment — the estimate stays
+    instantaneous even on big trees. The JSON of the spectra series
+    (rebuilt from the files at export time) is not included.
     """
+    mode = attachments_mode or (
+        "embedded" if include_attachments else "none"
+    )
     photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
     attachments = (
         sum(_resolved_size(m.source_file, panel_dir, panel)
             for m in panel.measurements)
-        if include_attachments else 0
+        if mode == "embedded" else 0
     )
     images = (
         images_bytes_total(panel, panel_dir)
         if images_mode == "embedded" else 0
     )
-    pieces = images_bytes_total(panel, panel_dir) \
-        if images_mode == "separate" else 0
+    pieces = 0
+    if images_mode == "separate":
+        pieces += images_bytes_total(panel, panel_dir)
+    if mode == "separate":
+        pieces += sum(_resolved_size(m.source_file, panel_dir, panel)
+                      for m in panel.measurements)
     fixed = len(plotly_js_source().encode("utf-8")) + \
         len(engine_js_source().encode("utf-8"))
     page = _page_overhead(panel)
@@ -337,11 +373,21 @@ def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dic
     return result
 
 
-def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dict]:
+def _attachments_data(
+    panel: Panel, panel_dir, mode: str, factory=None, output_dir=None,
+) -> list[dict]:
+    """Attachments section of the export.
+
+    ``mode`` is "embedded" (base64 data URI in the page), "separate"
+    (file copied to the shared ``pieces/`` folder; the entry carries the
+    relative path — the bootstrap fills the download links with it and
+    the HTML re-import reads it back) or "none" (metadata only).
+    """
+    table = analysis_types(factory)
     result = []
     for measurement in panel.measurements:
         zone = panel.zone(measurement.zone_id)
-        family = _family_of(measurement.type) or _("Autres")
+        family = _family_of(measurement.type, table) or _("Autres")
         family_label = {"xrf": "XRF", "raman": "Raman", "oas": "OAS"}.get(
             family, family
         )
@@ -357,7 +403,7 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
             "zone": zone.name if zone else _("(sans zone)"),
             "folder": f"{family_label} {status_label}",
         }
-        if include_attachments:
+        if mode != "none":
             path, state = file_integrity.resolve_ref(
                 measurement.source_file,
                 panel_dir,
@@ -365,22 +411,52 @@ def _attachments_data(panel: Panel, panel_dir, include_attachments: bool) -> lis
                 panel.data_roots,
             )
             if state == file_integrity.FileRef.RESOLVED and path is not None:
-                entry["data_uri"] = _data_uri(path, _guess_mime(path))
+                if mode == "separate":
+                    entry["data_uri"] = _copy_to_pieces(
+                        path,
+                        output_dir if output_dir
+                        else pathlib.Path(panel_dir).parent,
+                    )
+                else:
+                    entry["data_uri"] = _data_uri(path, _guess_mime(path))
         result.append(entry)
     return result
 
 
-def _spectra_payloads(panel: Panel, panel_dir) -> dict:
+def _analysis_families_of(factory=None) -> dict:
+    """Family definitions of the export: the factory's when it carries
+    some (user families included), the built-ins otherwise."""
+    families = getattr(factory, "families", None) if factory is not None else None
+    return families if families else load_builtin_families()
+
+
+def _analysis_sections(panel: Panel, factory=None) -> list[tuple[str, str]]:
+    """Ordered (family id, section title) of the families that have
+    measurements in the panel — the export tabs."""
+    table = analysis_types(factory)
+    sections = []
+    for family in sorted(
+        _analysis_families_of(factory).values(),
+        key=lambda family: (family.order, family.id),
+    ):
+        if any(_family_of(m.type, table) == family.id for m in panel.measurements):
+            sections.append(
+                (family.id, family.section_label or f"Spectres {family.label}")
+            )
+    return sections
+
+
+def _spectra_payloads(panel: Panel, panel_dir, factory=None) -> dict:
     """One shared-engine payload per analysis family present."""
+    table = analysis_types(factory)
     payloads = {}
-    for family in _ANALYSIS_SECTIONS:
-        key = family[0]
+    for key, _title in _analysis_sections(panel, factory):
         measurements = [
-            m for m in panel.measurements if _family_of(m.type) == key
+            m for m in panel.measurements if _family_of(m.type, table) == key
         ]
         if measurements:
             payloads[key] = build_analysis_payload(
-                panel, measurements, panel_dir, key
+                panel, measurements, panel_dir, key, factory
             )
     return payloads
 
@@ -398,15 +474,11 @@ def _guess_mime(path: pathlib.Path) -> str:
     return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
 
-_ANALYSIS_SECTIONS = (
-    ("xrf", "Spectres XRF"),
-    ("raman", "Spectres Raman"),
-    ("oas", "Spectres optiques (OAS)"),
-)
 
 
-def _family_of(measurement_type: str) -> str:
-    for family, keys in ANALYSIS_TYPES.items():
+
+def _family_of(measurement_type: str, table: dict) -> str:
+    for family, keys in table.items():
         if measurement_type in keys:
             return family
     return ""
@@ -467,12 +539,15 @@ th { background: #efe9dc; }
 """
 
 _JS_LABEL_KEYS = (
-    "Longueur d'onde (nm)", "Nombre d'onde (cm⁻¹)", "Énergie (eV)",
+    "Longueur d'onde (nm)", "Décalage Raman (cm⁻¹)", "Nombre d'onde (cm⁻¹)",
+    "Énergie (eV)",
     "Énergie (keV)", "Canal", "Natif", "Absorbance", "Transmittance (%)",
+    "Intensité", "Intensité ({unit})",
     "Données brutes", "Erreur d'affichage : ", "Erreur JS : ",
     "(sans groupe)", "(sans zone)", "Aucune", "Aire totale",
     "Soustraire le minimum", "Maximum = 1", "Min soustrait, max = 1",
     "Légende", "Arc-en-ciel",
+    "Toutes les longueurs d'onde",
 )
 
 _BOOTSTRAP_JS = """
@@ -516,6 +591,7 @@ _BOOTSTRAP_JS = """
         "nm": L("Longueur d'onde (nm)"), "cm^-1": L("Nombre d'onde (cm\u207b\u00b9)"),
         "eV": L("Énergie (eV)"), "keV": L("Énergie (keV)"),
         "canal": L("Canal"), "native": L("Natif"),
+        "2theta": "2θ (deg)", "d": "d (Å)",
     };
     var Y_LABELS = {
         "absorbance": L("Absorbance"), "transmittance": L("Transmittance (%)"),
@@ -560,6 +636,26 @@ _BOOTSTRAP_JS = """
                 ysel.appendChild(opt);
             });
             bar.appendChild(ysel);
+        }
+        var lambdas = [];
+        payload.series.forEach(function (s) {
+            if (s.ok === false || s.wavelength_a == null) return;
+            if (lambdas.indexOf(s.wavelength_a) === -1) lambdas.push(s.wavelength_a);
+        });
+        if (lambdas.length > 1) {
+            var lsel = document.createElement("select");
+            lsel.setAttribute("data-opt", "wavelength_filter");
+            var all = document.createElement("option");
+            all.value = "";
+            all.textContent = L("Toutes les longueurs d'onde");
+            lsel.appendChild(all);
+            lambdas.sort(function (a, b) { return a - b; }).forEach(function (value) {
+                var opt = document.createElement("option");
+                opt.value = String(value);
+                opt.textContent = value.toFixed(4) + " Å";
+                lsel.appendChild(opt);
+            });
+            bar.appendChild(lsel);
         }
         var norm = document.createElement("select");
         norm.setAttribute("data-opt", "normalize");
@@ -624,12 +720,17 @@ _BOOTSTRAP_JS = """
         var rainbow = controls.querySelector('[data-opt="rainbow"]');
         var rawBox = controls.querySelector('[data-opt="raw"]');
         var legend = controls.querySelector('[data-opt="legend"]');
+        var lambda = controls.querySelector('[data-opt="wavelength_filter"]');
         if (x) options.x_mode = x.value;
         if (y) options.y_mode = y.value;
         if (norm) options.normalize = norm.value;
         if (legend) options.legend = legend.checked;
         if (rainbow) options.rainbow = rainbow.checked;
         if (rawBox) options.show_raw = rawBox.checked;
+        options.wavelength_filter =
+            (lambda && lambda.value !== "") ? Number(lambda.value) : null;
+        // axis titles of the shared engine, in the page language
+        options.labels = window.AR_LABELS || {};
         return options;
     }
 
@@ -1025,7 +1126,12 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         part for part in (panel.building or "", panel.location or "") if part
     )
     photos_html = _photos_html(data["photos"])
-    spectra_html = _spectra_html(data["spectra"])
+    spectra_html = _spectra_html(data["spectra"], data["analysis_sections"])
+    # analysis_sections is render-time only: it is not embedded data
+    embedded_data = {
+        key: value for key, value in data.items()
+        if key != "analysis_sections"
+    }
     attachments_map = {
         entry["measurement_id"]: entry for entry in data["attachments"]
     }
@@ -1066,7 +1172,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         "<script id=\"ar-manifest\" type=\"application/json\">"
         f"{_json_block(manifest)}</script>\n"
         "<script id=\"ar-data\" type=\"application/json\">"
-        f"{_json_block(data)}</script>\n"
+        f"{_json_block(embedded_data)}</script>\n"
         f"<script>{plotly_js_source()}</script>\n"
         f"<script>{engine_js_source()}</script>\n"
         "<script>window.AR_LABELS = "
@@ -1137,10 +1243,32 @@ def _photos_html(photos: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def _spectra_html(spectra: dict) -> str:
+def _embedded_families(factory=None) -> dict[str, str]:
+    """YAML definitions of the non-builtin analysis families of the
+    factory; they travel with the export so another machine rebuilds the
+    same analysis windows (materialized next to the profiles at import)."""
+    builtin = load_builtin_families()
+    embedded: dict[str, str] = {}
+    for key, family in (_analysis_families_of(factory)).items():
+        if key in builtin:
+            continue
+        embedded[key] = yaml.safe_dump(
+            {"analysis": {
+                "id": family.id, "label": family.label,
+                "section_label": family.section_label, "order": family.order,
+                "x_modes": list(family.x_modes), "y_modes": list(family.y_modes),
+                "default": {"x": family.default_x, "y": family.default_y},
+                "features": family.features,
+            }},
+            allow_unicode=True, sort_keys=False,
+        )
+    return embedded
+
+
+def _spectra_html(spectra: dict, sections=None) -> str:
     tabs = []
     panels = []
-    for key, chart_title in _ANALYSIS_SECTIONS:
+    for key, chart_title in (sections or []):
         if key not in spectra:
             continue
         tabs.append(

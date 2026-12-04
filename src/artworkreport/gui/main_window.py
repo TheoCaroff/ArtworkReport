@@ -27,11 +27,7 @@ from PySide6.QtWidgets import (
 from artworkreport.gui.dock_titlebar import DockTitleBar
 from artworkreport.gui.export_html_dialog import ExportHtmlDialog
 from artworkreport.gui.panel_context import PanelContext
-from artworkreport.gui.analysis_window import (
-    OasAnalysisWindow,
-    RamanAnalysisWindow,
-    XrfAnalysisWindow,
-)
+from artworkreport.gui.analysis_window import AnalysisWindow
 from artworkreport.gui.import_types import ImportTypesDialog
 from artworkreport.gui.photo_viewer import PhotoViewer
 from artworkreport.gui.measures_panel import MeasurementPanel
@@ -45,14 +41,15 @@ from artworkreport.i18n import (
 )
 from artworkreport.persistence import panel_repository
 from artworkreport.plots.payload import (
-    ANALYSIS_TYPES,
     DEFAULT_EXCITATION_NM,
     PAYLOAD_FORMAT,
     PAYLOAD_VERSION,
+    analysis_types,
     build_analysis_payload,
 )
 from artworkreport.readers.reader_factory import ReaderFactory
 from artworkreport import profile_service, window_session
+from artworkreport.profile_service import load_builtin_families
 from artworkreport.services import (
     batch_import,
     file_integrity,
@@ -180,11 +177,10 @@ class MainWindow(QMainWindow):
         self._analysis_refresh_timer.setSingleShot(True)
         self._analysis_refresh_timer.timeout.connect(self.refresh_analysis_windows)
         self.analysis_windows = {}
-        self._analysis_action_classes = {
-            "xrf": XrfAnalysisWindow,
-            "oas": OasAnalysisWindow,
-            "raman": RamanAnalysisWindow,
-        }
+        # Analysis families: the built-in declarations (XRF / OAS / Raman),
+        # extended with the families carried by the factories of the opened
+        # objects (user families, e.g. materialized from an HTML import).
+        self._analysis_families = load_builtin_families()
 
         self._build_menus()
         self._update_title()
@@ -569,6 +565,7 @@ class MainWindow(QMainWindow):
         # used by file resolution are rebuilt lazily.
         file_integrity.clear_scan_cache()
         context.factory = self._build_factory(panel, context.panel_dir)
+        self._register_families(context.factory)
         try:
             panel_service.refresh_measurement_profiles(context.panel, context.factory)
         except Exception:
@@ -626,6 +623,15 @@ class MainWindow(QMainWindow):
             Qt.Orientation.Vertical,
         )
 
+    def _register_families(self, factory) -> None:
+        """Add the analysis families of a factory (user families) to the
+        registry and the Affichage menu; known families are ignored."""
+        for key, family in (getattr(factory, "families", None) or {}).items():
+            if key in self._analysis_families:
+                continue
+            self._analysis_families[key] = family
+            self._add_analysis_action(family)
+
     def _recreate_analysis_windows(self) -> tuple[list, list]:
         """Recreate (hidden) the analysis windows that were open at the
         previous closing; docked ones are added to the main window so
@@ -634,7 +640,7 @@ class MainWindow(QMainWindow):
         staggered."""
         floating, docked = [], []
         for key in window_session.analysis_windows():
-            if key not in self._analysis_action_classes:
+            if key not in self._analysis_families:
                 continue
             window = self._create_analysis_window(key)
             if window_session.analysis_window_info(key).get("floating", True):
@@ -682,6 +688,8 @@ class MainWindow(QMainWindow):
         window.show()
 
     def closeEvent(self, event) -> None:
+        if not self._confirm_unsaved_changes(event):
+            return
         # Remember the session: every open object (in opening order), the
         # active one, the dock arrangement, and which analysis windows were
         # open (with their geometry), so the next start reopens the same
@@ -760,22 +768,16 @@ class MainWindow(QMainWindow):
         # Extra viewer docks (one per additional open object) insert their
         # toggle action before this separator, next to the base ones.
         self._view_docks_separator = self.view_menu.addSeparator()
-        # Floating analysis windows (XRF / OAS / Raman), created on demand.
+        # Floating analysis windows, one per analysis family, created on
+        # demand; user families register their action when their object
+        # opens (inserted before this separator).
         self._analysis_actions = {}
-        for key, title in (
-            ("xrf", _(_('Analyse XRF'))),
-            ("oas", _(_('Analyse OAS'))),
-            ("raman", _(_('Analyse Raman'))),
+        for family in sorted(
+            self._analysis_families.values(),
+            key=lambda family: (family.order, family.id),
         ):
-            action = QAction(title, self)
-            action.setCheckable(True)
-            action.setChecked(False)
-            action.toggled.connect(
-                lambda checked, k=key: self._toggle_analysis_window(k, checked)
-            )
-            self._analysis_actions[key] = action
-            self.view_menu.addAction(action)
-        self.view_menu.addSeparator()
+            self._add_analysis_action(family)
+        self._analysis_menu_end = self.view_menu.addSeparator()
         act_pin_docks = QAction(_(_('Arrimer tous les panneaux à la fenêtre')), self)
         act_pin_docks.triggered.connect(self._fix_docks)
         self.view_menu.addAction(act_pin_docks)
@@ -990,7 +992,7 @@ class MainWindow(QMainWindow):
         try:
             html_export.write_html_export(
                 self.panel, self.panel_dir, target,
-                include_attachments=options["include_attachments"],
+                attachments_mode=options.get("attachments_mode"),
                 images_mode=options["images_mode"],
                 factory=self.factory,
             )
@@ -1066,6 +1068,7 @@ class MainWindow(QMainWindow):
         context.source_path = str(result.panel_path)
         file_integrity.clear_scan_cache()
         context.factory = self._build_factory(context.panel, context.panel_dir)
+        self._register_families(context.factory)
         try:
             panel_service.refresh_measurement_profiles(context.panel, context.factory)
         except Exception:
@@ -1089,11 +1092,7 @@ class MainWindow(QMainWindow):
         """Build the reader factory of one object, adding the profile
         definitions embedded in the panel (an imported object carries its
         own user profiles, written next to it as YAML files)."""
-        definitions = {
-            key: value
-            for key, value in (panel.read_profiles or {}).items()
-            if profile_service.is_definition(value)
-        }
+        definitions = profile_service.embedded_definitions(panel.read_profiles)
         directory = (
             profile_service.materialize_definitions(definitions, panel_dir)
             if definitions else None
@@ -1301,6 +1300,61 @@ class MainWindow(QMainWindow):
             self._highlight_measurement(measurement_id)
             self._highlight_tree_for_measurement(measurement_id)
 
+    def _confirm_unsaved_changes(self, event) -> bool:
+        """Warn when closing with unsaved objects; True = close allowed.
+
+        Save saves every unsaved object (asking a location for one never
+        saved); Cancel aborts the close. Discard closes without saving."""
+        dirty = [
+            context for context in self.contexts
+            if context.panel is not None and context.panel.dirty
+        ]
+        if not dirty:
+            return True
+        names = ", ".join(context.panel.name for context in dirty)
+        answer = QMessageBox.question(
+            self,
+            _(_("Modifications non enregistrées")),
+            _(_("{objets} : des modifications n'ont pas été enregistrées.\n"
+                 "Enregistrer avant de quitter ?")).format(objets=names),
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
+            QMessageBox.Save,
+        )
+        if answer == QMessageBox.Cancel:
+            event.ignore()
+            return False
+        if answer == QMessageBox.Save:
+            for context in dirty:
+                try:
+                    self._save_context_panel(context)
+                except Exception as error:
+                    QMessageBox.critical(
+                        self, _(_("Enregistrement impossible")), str(error)
+                    )
+                    event.ignore()
+                    return False
+        return True
+
+    def _save_context_panel(self, context) -> None:
+        """Save one object (directory asked for an object never saved)."""
+        if context.panel_dir is None:
+            directory = QFileDialog.getExistingDirectory(
+                self, _(_("Dossier du projet"))
+            )
+            if not directory:
+                raise ValueError(_(_("Enregistrement annulé.")))
+            context.panel_dir = pathlib.Path(directory)
+            self.zone_panel.setup(
+                context.panel, context.panel_dir, context.factory
+            )
+            self.measures_panel.setup(
+                context.panel, context.panel_dir, context.factory
+            )
+        panel_repository.save(
+            context.panel,
+            context.panel_dir / f"{context.panel.name}.panel.json",
+        )
+
     # ---------- analysis windows (XRF / OAS / Raman) ----------
 
     def _toggle_analysis_window(self, analysis_key: str, checked: bool) -> None:
@@ -1316,8 +1370,7 @@ class MainWindow(QMainWindow):
             window.hide()
 
     def _create_analysis_window(self, analysis_key: str):
-        window_class = self._analysis_action_classes[analysis_key]
-        window = window_class(self)
+        window = AnalysisWindow(self._analysis_families[analysis_key], self)
         window.setObjectName(f"analysisDock{analysis_key}")
         window.setTitleBarWidget(DockTitleBar(window))
         window.setFloating(True)
@@ -1333,6 +1386,20 @@ class MainWindow(QMainWindow):
         )
         self.analysis_windows[analysis_key] = window
         return window
+
+    def _add_analysis_action(self, family) -> None:
+        action = QAction(_(_(family.label)), self)
+        action.setCheckable(True)
+        action.setChecked(False)
+        action.toggled.connect(
+            lambda checked, k=family.id: self._toggle_analysis_window(k, checked)
+        )
+        self._analysis_actions[family.id] = action
+        end = getattr(self, "_analysis_menu_end", None)
+        if end is not None:
+            self.view_menu.insertAction(end, action)
+        else:
+            self.view_menu.addAction(action)
 
     def _sync_analysis_action(self, analysis_key: str, visible: bool) -> None:
         """Closing a window with its X (or docking it) keeps the menu in sync."""
@@ -1363,7 +1430,9 @@ class MainWindow(QMainWindow):
             if not window.isVisible():
                 continue
             if not has_data:
-                window.set_payload(self._empty_payload(key))
+                window.set_payload(
+                    self._empty_payload(key, self._analysis_families.get(key))
+                )
                 continue
             try:
                 payload = self._analysis_payload(key)
@@ -1373,14 +1442,14 @@ class MainWindow(QMainWindow):
             window.set_payload(payload)
 
     @staticmethod
-    def _empty_payload(analysis_key: str) -> dict:
+    def _empty_payload(analysis_key: str, family=None) -> dict:
         payload = {
             "format": PAYLOAD_FORMAT,
             "version": PAYLOAD_VERSION,
             "analysis": analysis_key,
             "series": [],
         }
-        if analysis_key == "raman":
+        if family is not None and family.features.get("excitation"):
             payload["excitation_nm"] = DEFAULT_EXCITATION_NM
         return payload
 
@@ -1405,7 +1474,7 @@ class MainWindow(QMainWindow):
         self, context: PanelContext, analysis_key: str
     ) -> list:
         """Measurements of ONE object displayed by an analysis window."""
-        wanted = ANALYSIS_TYPES.get(analysis_key, set())
+        wanted = analysis_types(context.factory).get(analysis_key, set())
         result = []
         for measurement in context.panel.measurements:
             if measurement.type not in wanted:
@@ -1929,7 +1998,9 @@ class MainWindow(QMainWindow):
         if self.panel is None:
             QMessageBox.information(self, _(_('Aucun panneau')), _(_("Créez ou ouvrez d'abord un panneau.")))
             return
-        dialog = ImportTypesDialog(self.panel, self.panel_dir or ".", self)
+        dialog = ImportTypesDialog(
+            self.panel, self.panel_dir or ".", self.factory, self
+        )
         if not dialog.exec():
             return
         type_dirs = dialog.collect()
@@ -1965,7 +2036,7 @@ class MainWindow(QMainWindow):
                 # no directory filled for this type: not shown at all
                 continue
             line = _(_("• {label} : {n} mesure(s) importée(s)")).format(
-                label=entry['label'], n=len(entry['imported'])
+                label=_(entry['label']), n=len(entry['imported'])
             )
             if entry.get("images_imported"):
                 line += _(_(", {n} image(s) attachée(s)")).format(

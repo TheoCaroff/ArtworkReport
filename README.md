@@ -22,9 +22,10 @@ avec d'autres logiciels.
   répertoires d'origine, jamais déplacés ni modifiés ; référencement
   résilient (chemin relatif + fichier d'ancrage + SHA-256) et
   relocalisation après renommage ou déplacement des dossiers.
-- **Profils de lecture** : formats CSV, TXT, MCA et textuels interprétés via
-  des profils YAML déclaratifs (encodages, séparateurs, décimales,
-  métadonnées, grandeurs et unités), sans modifier le code Python.
+- **Profils de lecture** : formats CSV, TXT, MCA, textuels et XRDML
+  (diffractométrie PANalytical) interprétés via des profils YAML déclaratifs
+  (encodages, séparateurs, décimales, métadonnées, grandeurs et unités),
+  sans modifier le code Python.
 - **Base JSON par panneau** : lisible par un humain, indépendante du
   logiciel, sauvegarde atomique.
 - **Export HTML interactif autonome** (finalité principale, livré en v1.0) :
@@ -136,7 +137,7 @@ navigateur, sans installation, sans serveur ni connexion Internet
   Photos des zones et mesures — ce dernier n'apparaît que si de telles
   photos existent) ;
 - la **visualisation** : photo du panneau à gauche, spectres à droite
-  (onglets XRF / OAS / Raman) avec les mêmes contrôles que les fenêtres
+  (onglets XRF / OAS / Raman / XRD) avec les mêmes contrôles que les fenêtres
   d'analyse, rendus par le moteur partagé `artworkreport_spectra.js` ;
   les **zones cliquables** sont dessinées sur leur seule photo, cercles
   et traits gardant une taille apparente constante quelle que soit la
@@ -150,6 +151,16 @@ navigateur, sans installation, sans serveur ni connexion Internet
 - les **photos des zones et mesures** et toutes les **pièces jointes**
   (fichiers de données d'origine) embarquées en base64, référencées avec
   le SHA-256 du fichier d'origine.
+
+Le **dialogue d'export** permet de choisir le sort des fichiers, photos
+et pièces jointes séparément : embarqués dans la page (base64), **mis
+dans le dossier séparé `pieces/`** à côté du fichier HTML — images et
+fichiers de mesures partagent alors le **même dossier** — ou
+références seules. Le réimport relit aussi bien les fichiers embarqués
+que le dossier `pieces/` (SHA-256 vérifiés dans les deux cas). Une
+export sans base64 divise environ par deux la taille du HTML, utile
+quand le volume de mesures devient important (un export monolithique
+reste lisible jusqu'à quelques centaines de spectres).
 
 Deux blocs JSON embarqués (`ar-manifest`, `ar-data`) décrivent l'export et
 le panneau complet : le fichier exporté reste une source de données
@@ -178,13 +189,37 @@ explicitement, jamais rattachés en silence. Si une base du même objet
 existe déjà à l'emplacement choisi, le remplacement est demandé
 (l'ancienne version est conservée en `.bak`).
 
-## Fenêtres d'analyse (XRF / OAS / Raman)
+## Fenêtres d'analyse (XRF / OAS / Raman / XRD)
 
-Trois fenêtres flottantes, **cachées au démarrage** et débrayables depuis
-le menu Affichage (« Analyse XRF », « Analyse OAS », « Analyse Raman ») :
+Des fenêtres flottantes, **cachées au démarrage** et débrayables depuis
+le menu Affichage (« Analyse XRF », « Analyse OAS », « Analyse Raman »,
+« Analyse XRD ») :
 elles peuvent être ancrées à la fenêtre principale par simple glissement.
 Elles tracent en Plotly (rendu local, aucune connexion Internet) les
 données de la photo affichée pour leur type d'analyse :
+
+Chaque fenêtre est pilotée par une **famille d'analyse déclarative**
+(`analyses/*.analysis.yaml` embarquées pour XRF, OAS, Raman et XRD) : axes
+proposés, modes d'ordonnée, valeurs par défaut et options (arc-en-ciel,
+λ par mesure, axe canal). Une nouvelle méthode de mesure s'ajoute par un
+simple fichier YAML de famille + les profils de lecture qui s'y rattachent
+(`import.analysis:`) — du code n'est nécessaire que pour une transformation
+d'affichage physiquement nouvelle (ex. l'axe d en diffraction). Les
+familles non natives voyagent avec l'export HTML et sont matérialisées à
+l'import, comme les profils : les fenêtres d'analyse se reconstruisent à
+l'identique sur une autre machine.
+
+**Famille XRD** (diffraction des rayons X) : profil `XRD_pan` pour les
+fichiers XRDML PANalytical — le tube (λ Kα1 en Å et matériau de l'anode,
+ex. Cu) est lu dans le fichier et porté par chaque mesure (éditable dans
+la fenêtre « Mesure ») ; les scans répétés d'un même fichier sont
+moyennés (le compte de répétitions est conservé). L'axe s'affiche en
+**2θ (deg)** ou en **d (Å)** (Bragg : d = λ / (2 sin θ)) : en d, tous les
+diffractogrammes sont superposables quelle que soit la λ ; en 2θ, un
+sélecteur de groupes de λ (celles effectivement présentes dans les
+fichiers) n'affiche que les diffractogrammes réalisés avec le même tube —
+mêmes commandes dans l'export HTML. Sans λ connue, la vue en d est
+masquée (jamais devinée) et la série n'appartient à aucun groupe 2θ.
 
 L'affichage suit simplement **les cases à cocher de la fenêtre
 « Liste objet »** :
@@ -214,7 +249,8 @@ propres à chaque technique :
   (350–850 nm) au bord supérieur de la figure, recalculé au zoom ;
 - **Raman** : décalage Raman (cm⁻¹) par défaut ; bouton nm ; la longueur
   d'onde d'excitation se **règle mesure par mesure** dans la fenêtre
-  « Mesure » (champ « λ d'excitation », 532 nm par défaut) ;
+  « Mesure » (champ « λ d'excitation », 532 nm par défaut déclaré dans
+  les profils YAML `raman_raw`/`raman_processed`, section `fields:`) ;
 - **XRF** : intensité vs keV ; bouton Canal (reconstruction depuis la
   calibration des fichiers MCA ; grisé si elle est indisponible).
 
@@ -237,12 +273,15 @@ Raman) et l'export HTML autonome afficheront exactement les mêmes courbes
 
 ## Types de données instrumentales
 
-Les blocs proposés : Raman brut, Raman traité verre, Raman traité
-altération, OAS brut (une seule ligne, couvrant TVIS et TNIR),
-OAS traité (_joint), XRF brut 20/50 keV, XRF traité 20/50 keV ;
-la composition chimique est prévue mais
-non encore prise en charge. Des champs libres (noms de types à la carte)
-sont ajoutables à la demande.
+Les blocs proposés sont **déclarés par les profils de lecture** : chaque
+profil YAML porte une section facultative `import:` (clé, libellé et
+famille d'analyse `xrf`/`oas`/`raman`) ; les profils partageant une même
+clé partagent une ligne, et un profil sans section crée la sienne (clé =
+`id`). Les profils embarqués couvrent Raman brut, Raman traité verre,
+Raman traité altération, OAS brut (une seule ligne, couvrant TVIS et
+TNIR), OAS traité (_joint), XRF brut 20/50 keV, XRF traité 20/50 keV et
+`XRD_pan` (diffractogrammes XRDML PANalytical). Des champs libres (noms
+de types à la carte) restent ajoutables à la demande.
 
 Dans l'interface (Outils → « Importer les données par type… ») chaque bloc
 déclare un ou plusieurs dossiers facultatifs ; l'import automatique n'attache
@@ -253,7 +292,8 @@ fichier déjà présent (SHA-256). Le compte-rendu reste court : seuls les
 types dont un dossier a été rempli apparaissent, avec le nombre de mesures
 importées ; seuls les noms ambigus et les formats non reconnus sont listés
 (un fichier reconnu dont le nom ne correspond à aucune zone est simplement
-ignoré).
+ignoré). Les fenêtres d'analyse reçoivent chaque famille selon le champ
+`analysis` (XRF, OAS, Raman) ; un bloc sans famille n'a pas de courbe.
 
 ## Zones : retouche et visibilité
 
@@ -286,7 +326,8 @@ ignoré).
   Le groupe et la racine passent en état intermédiaire si une seule zone est
   masquée.
 - **Fenêtres ancrables : verrouillage et indocable** : chaque fenêtre ancrable
-  (Liste objet, Visuel du panneau, Zone d'analyse, Mesure, analyses XRF/OAS/Raman)
+  (Liste objet, Visuel du panneau, Zone d'analyse, Mesure, analyses
+  XRF/OAS/Raman/XRD)
   a une barre de titre spécifique avec, à côté des boutons standards, deux
   nouvelles commandes : **🔒 verrouiller** (fige la fenêtre dans sa position
   actuelle — impossible de la déplacer par erreur; re-cliquer déverrouille) et
@@ -324,10 +365,15 @@ ignoré).
   seules les traitées) et « Images de la zone ».
 - **Fenêtre « Mesure »** (sous « Zone d'analyse ») : le commentaire de la
   mesure reste en haut, commun aux deux onglets — « Point d'analyse »
-  (nom du point, λ d'excitation pour les Raman, placer/déplacer le point,
+  (nom du point, λ d'excitation pour les Raman, λ du tube pour les XRD
+  (lue dans le fichier, modifiable), placer/déplacer le point,
   retirer le point ; activé automatiquement dès
   qu'une mesure est sélectionnée, même si vous étiez sur l'onglet images) et
   « Images de la mesure ».
+- **Avertissement à la fermeture** : quitter l'application avec des
+  modifications non enregistrées propose d'**enregistrer** (tous les objets
+  non enregistrés le sont, un objet jamais enregistré demande son dossier),
+  de **quitter sans enregistrer** ou d'**annuler** la fermeture ;
 - **Édition en direct, sans bouton de sauvegarde** : les champs des fenêtres
   « Zone d'analyse » (nom, groupe, sous-groupe, commentaire, noms
   alternatifs) et « Mesure » (commentaire, nom du point, λ d'excitation)
@@ -405,7 +451,38 @@ Ajouter un fichier YAML (champ racine `profile`) dans un dossier déclaré à
 `ReaderFactory(user_profile_dirs=[...])` : reconnaissance par extension,
 première ligne, tokens de nom de fichier et sonde de colonnes ; encodage,
 séparateur, décimales, entêtes, métadonnées, grandeurs/unités et
-représentation déclarés sans toucher au code.
+représentation déclarés sans toucher au code. Chaque profil peut aussi
+déclarer, dans une section facultative `import:`, le bloc d'import auquel
+il se rattache (`key`, `label`, `analysis`) : les profils partageant une
+même clé partagent une ligne de l'import par type, et un profil sans
+section crée la sienne (clé = `id`). Les chemins restent saisis dans
+l'interface et stockés dans le panneau (`instrument_roots`), jamais dans
+le YAML. Les **familles d'analyse** utilisateur se déclarent de la même
+façon : un fichier YAML à racine `analysis:` (id, libellé, axes, modes,
+options) posé dans l'un des mêmes dossiers ; la fenêtre d'analyse
+correspondante apparaît au menu Affichage dès qu'un objet utilise un
+profil rattaché à elle.
+
+Chaque profil peut enfin déclarer une section facultative `fields:` qui
+**relie les métadonnées lues dans le fichier aux champs propres de la
+mesure** (λ d'excitation Raman `excitation_nm`, λ du tube XRD
+`wavelength_a`, anode `tube_anode`). Pour chaque champ : une liste
+`keys:` de clés de métadonnées candidates (première présente gagne,
+recherche insensible à la casse) et/ou une valeur `default:` appliquée
+quand aucune clé n'est présente. Formes raccourcies acceptées :
+`field: [clé1, clé2]` (clés seules) et `field: valeur` (défaut seule).
+Une valeur invalide est signalée dans les avertissements de lecture et
+le champ garde sa valeur par défaut — jamais devinée. Exemple :
+
+```yaml
+profile:
+  id: raman_raw
+  # …
+  fields:
+    excitation_nm:
+      keys: [excitation, excitation_nm]   # facultatif : auto-lecture d'en-tête
+      default: 532
+```
 
 ### Quand un profil change, les mesures suivent
 
@@ -436,7 +513,11 @@ Pistes déjà discutées, dans l'ordre d'arrivée prévu :
   choix manuel se fait dans Affichage → Langue (persistant). **Toute
   nouvelle chaîne d'interface doit être enveloppée dans `_()`** et, si elle
   est dynamique (f-string), convertie en template : `_("texte {x}").format(...)`,
-  puis ajoutée au catalogue anglais de `i18n.py`.
+  puis ajoutée au catalogue anglais de `i18n.py`. Les **titres d'axes**
+  des fenêtres d'analyse suivent aussi la langue : le moteur JS partagé
+  traduit ses libellés via la carte `labels` passée dans les options
+  (catalogue `ENGINE_LABEL_KEYS` de `plots/payload.py`, alimenté par
+  l'i18n côté application et par `AR_LABELS` côté export HTML).
 - **Composition chimique** : profil de lecture à définir (format à fournir).
 - **CI GitHub** : actuellement en déclenchement manuel uniquement (plus de
   crédits Actions) ; la matrice macOS et Python 3.12 est commentée dans

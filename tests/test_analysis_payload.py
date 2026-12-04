@@ -172,7 +172,13 @@ def test_payload_only_keeps_matching_analysis_types(raman_panel, oas_panel):
         panel, everything, project, "raman"
     )
     assert len(data["series"]) == 2
-    assert all(s["type"] == "raman" for s in data["series"])
+    # direct additions keep the profile's import block key when it
+    # declares one ("raman_raw"), like the per-type import; multi-block
+    # profiles keep the legacy generic type ("raman")
+    assert all(
+        s["type"] in payload_module.DEFAULT_ANALYSIS_TYPES["raman"]
+        for s in data["series"]
+    )
 
 
 def test_unknown_analysis_type_raises(raman_panel):
@@ -277,12 +283,49 @@ def test_analysis_types_cover_the_catalogue_keys():
     """The automatic import stores catalogue keys in Measurement.type; every
     available catalogue key must be reachable from exactly one analysis
     window (oas/XRF/Raman), plus the legacy generic names."""
+    from artworkreport.profile_service import (
+        import_blocks,
+        load_builtin_profiles,
+    )
     from artworkreport.services.instrument_types import INSTRUMENT_TYPES
 
-    covered = set().union(*payload_module.ANALYSIS_TYPES.values())
+    table = payload_module.analysis_types()
+    covered = set().union(*table.values())
     for item in INSTRUMENT_TYPES:
         if item.available:
             assert item.key in covered, f"catalogue key orphan: {item.key}"
-    assert {"oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint"} <= payload_module.ANALYSIS_TYPES["oas"]
-    assert {"raman_raw", "raman_processed_glass", "raman_processed_alteration"} <= payload_module.ANALYSIS_TYPES["raman"]
-    assert {"xrf_raw_20kev", "xrf_processed_20kev"} <= payload_module.ANALYSIS_TYPES["xrf"]
+    assert {"oas_raw_tvis", "oas_raw_tnir", "oas_processed_joint"} <= table["oas"]
+    assert {"raman_raw", "raman_processed_glass", "raman_processed_alteration"} <= table["raman"]
+    assert {"xrf_raw_20kev", "xrf_processed_20kev"} <= table["xrf"]
+    for block in import_blocks(load_builtin_profiles()):
+        assert block.analysis, f"builtin block without analysis: {block.key}"
+        assert block.key in table[block.analysis], (
+            f"builtin block orphan: {block.key}"
+    )
+
+
+def test_engine_labels_follow_language():
+    from artworkreport.i18n import set_language
+    from artworkreport.plots.payload import ENGINE_LABEL_KEYS, engine_labels
+
+    set_language("fr", persist=False)
+    labels = engine_labels()
+    assert labels["Intensité"] == "Intensité"
+    set_language("en", persist=False)
+    try:
+        labels = engine_labels()
+        assert labels["Décalage Raman (cm⁻¹)"] == "Raman shift (cm⁻¹)"
+        assert labels["Intensité ({unit})"] == "Intensity ({unit})"
+        assert labels["Longueur d'onde (nm)"] == "Wavelength (nm)"
+        assert set(labels) == set(ENGINE_LABEL_KEYS)
+    finally:
+        set_language("fr", persist=False)
+
+
+def test_engine_js_localizes_axis_titles():
+    source = resources.engine_js_source()
+    assert "function labelOf" in source
+    assert "options.labels" in source
+    # the hardcoded "Intensité (" concatenation is gone: the unit goes
+    # through the translated "Intensité ({unit})" template
+    assert '"Intensité ({unit})"' in source

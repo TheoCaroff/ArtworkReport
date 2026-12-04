@@ -2,21 +2,56 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ArtworkReport panel database",
   "type": "object",
-  "required": ["schema_version", "panel", "zones", "measurements"],
+  "required": [
+    "schema_version",
+    "panel",
+    "zones",
+    "measurements"
+  ],
   "properties": {
-    "schema_version": {"type": "integer", "enum": [1, 2]},
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
     "panel": {
       "type": "object",
-      "required": ["id", "name"],
+      "required": [
+        "id",
+        "name"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^p-[0-9a-f]{12}$"},
-        "name": {"type": "string"},
-        "building": {"type": "string"},
-        "location": {"type": "string"},
-        "notes": {"type": "string"},
-        "created": {"type": "string"},
-        "modified": {"type": "string"},
-        "main_photo_id": {"type": ["string", "null"]}
+        "id": {
+          "type": "string",
+          "pattern": "^p-[0-9a-f]{12}$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "building": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "created": {
+          "type": "string"
+        },
+        "modified": {
+          "type": "string"
+        },
+        "main_photo_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "additionalProperties": true
     },
@@ -24,13 +59,33 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "file"],
+        "required": [
+          "id",
+          "file"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^ph-[0-9a-f]{12}$"},
-          "file": {"$ref": "#/$defs/file_ref"},
-          "role": {"enum": ["main", "detail"]},
-          "scale_px_per_mm": {"type": ["number", "null"]},
-          "notes": {"type": "string"}
+          "id": {
+            "type": "string",
+            "pattern": "^ph-[0-9a-f]{12}$"
+          },
+          "file": {
+            "$ref": "#/$defs/file_ref"
+          },
+          "role": {
+            "enum": [
+              "main",
+              "detail"
+            ]
+          },
+          "scale_px_per_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       }
@@ -39,26 +94,70 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^z-[0-9a-f]{12}$"},
-          "name": {"type": "string", "minLength": 1},
-          "color_group": {"type": "string"},
-          "color_subgroup": {"type": "string"},
-          "shape": {"enum": ["polygon", "point"]},
+          "id": {
+            "type": "string",
+            "pattern": "^z-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color_group": {
+            "type": "string"
+          },
+          "color_subgroup": {
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "polygon",
+              "point"
+            ]
+          },
           "coordinates": {
             "type": "object",
             "properties": {
-              "x": {"type": "array", "items": {"type": "number"}},
-              "y": {"type": "array", "items": {"type": "number"}}
+              "x": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "y": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
             },
             "additionalProperties": false
           },
-          "photo_id": {"type": "string"},
-          "notes": {"type": "string"},
-          "alternate_names": {"type": "array", "items": {"type": "string"}},
-          "custom_variables": {"type": "object"},
-          "images": {"type": "array", "items": {"$ref": "#/$defs/image_ref"}}
+          "photo_id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "alternate_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "custom_variables": {
+            "type": "object"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/image_ref"
+            }
+          }
         },
         "additionalProperties": false
       }
@@ -67,55 +166,134 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "type", "status", "source"],
+        "required": [
+          "id",
+          "type",
+          "status",
+          "source"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^m-[0-9a-f]{12}$"},
-          "zone_id": {"type": "string", "pattern": "^z-[0-9a-f]{12}$"},
-          "type": {"type": "string"},
-          "status": {"enum": ["raw", "processed", "interpreted"]},
+          "id": {
+            "type": "string",
+            "pattern": "^m-[0-9a-f]{12}$"
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^z-[0-9a-f]{12}$"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "raw",
+              "processed",
+              "interpreted"
+            ]
+          },
           "source": {
             "type": "object",
-            "required": ["file"],
+            "required": [
+              "file"
+            ],
             "properties": {
-              "file": {"$ref": "#/$defs/file_ref"},
-              "dataset_index": {"type": "integer", "minimum": 0}
+              "file": {
+                "$ref": "#/$defs/file_ref"
+              },
+              "dataset_index": {
+                "type": "integer",
+                "minimum": 0
+              }
             },
             "additionalProperties": false
           },
-          "profile": {"type": "string"},
+          "profile": {
+            "type": "string"
+          },
           "quantities": {
             "type": "object",
             "properties": {
-              "x": {"$ref": "#/$defs/quantity"},
-              "y": {"$ref": "#/$defs/quantity"}
+              "x": {
+                "$ref": "#/$defs/quantity"
+              },
+              "y": {
+                "$ref": "#/$defs/quantity"
+              }
             },
             "additionalProperties": true
           },
-          "metadata": {"type": "object"},
+          "metadata": {
+            "type": "object"
+          },
           "derived_from": {
             "type": "object",
             "properties": {
-              "measurement_id": {"type": "string", "pattern": "^m-[0-9a-f]{12}$"},
-              "description": {"type": "string"}
+              "measurement_id": {
+                "type": "string",
+                "pattern": "^m-[0-9a-f]{12}$"
+              },
+              "description": {
+                "type": "string"
+              }
             },
             "additionalProperties": false
           },
-          "notes": {"type": "string"},
-          "matching_name": {"type": "string"},
-          "matching_names": {"type": "array", "items": {"type": "string"}},
-          "name": {"type": "string"},
+          "notes": {
+            "type": "string"
+          },
+          "matching_name": {
+            "type": "string"
+          },
+          "matching_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
           "point": {
-            "type": ["object", "null"],
-            "required": ["x", "y"],
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "x",
+              "y"
+            ],
             "properties": {
-              "x": {"type": "number"},
-              "y": {"type": "number"}
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
             },
             "additionalProperties": false
           },
-          "visible": {"type": "boolean"},
-          "excitation_nm": {"type": "number"},
-          "images": {"type": "array", "items": {"$ref": "#/$defs/image_ref"}}
+          "visible": {
+            "type": "boolean"
+          },
+          "excitation_nm": {
+            "type": "number"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/image_ref"
+            }
+          },
+          "wavelength_a": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "tube_anode": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       }
@@ -124,25 +302,52 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "file"],
+        "required": [
+          "id",
+          "file"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^r-[0-9a-f]{12}$"},
-          "file": {"$ref": "#/$defs/file_ref"},
-          "anchor_filename": {"type": "string"}
+          "id": {
+            "type": "string",
+            "pattern": "^r-[0-9a-f]{12}$"
+          },
+          "file": {
+            "$ref": "#/$defs/file_ref"
+          },
+          "anchor_filename": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       }
     },
-    "read_profiles": {"type": "object", "additionalProperties": {"type": "string"}},
-    "search_dirs": {"type": "array", "items": {"type": "string"}},
+    "read_profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "search_dirs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "audit_log": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["date", "action"],
+        "required": [
+          "date",
+          "action"
+        ],
         "properties": {
-          "date": {"type": "string"},
-          "action": {"type": "string"}
+          "date": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
         },
         "additionalProperties": true
       }
@@ -151,37 +356,85 @@
   "$defs": {
     "file_ref": {
       "type": "object",
-      "required": ["relative", "filename", "sha256"],
+      "required": [
+        "relative",
+        "filename",
+        "sha256"
+      ],
       "properties": {
-        "relative": {"type": "string"},
-        "filename": {"type": "string"},
-        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "byte_size": {"type": "integer", "minimum": 0},
-        "mtime": {"type": "string"},
-        "root_id": {"type": "string"},
-        "subpath_from_root": {"type": "string"},
-        "resolve_state": {"enum": ["resolved", "needs_relocation", "missing", "changed"]},
-        "last_resolved": {"type": "string"}
+        "relative": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mtime": {
+          "type": "string"
+        },
+        "root_id": {
+          "type": "string"
+        },
+        "subpath_from_root": {
+          "type": "string"
+        },
+        "resolve_state": {
+          "enum": [
+            "resolved",
+            "needs_relocation",
+            "missing",
+            "changed"
+          ]
+        },
+        "last_resolved": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
     "image_ref": {
       "type": "object",
-      "required": ["id", "file"],
+      "required": [
+        "id",
+        "file"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^i-[0-9a-f]{12}$"},
-        "file": {"$ref": "#/$defs/file_ref"},
-        "label": {"type": "string"},
-        "notes": {"type": "string"}
+        "id": {
+          "type": "string",
+          "pattern": "^i-[0-9a-f]{12}$"
+        },
+        "file": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "label": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
     "quantity": {
       "type": "object",
-      "required": ["kind", "unit"],
+      "required": [
+        "kind",
+        "unit"
+      ],
       "properties": {
-        "kind": {"type": "string"},
-        "unit": {"type": "string"}
+        "kind": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     }

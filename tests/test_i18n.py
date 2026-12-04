@@ -109,3 +109,37 @@ def test_no_function_assigns_to_underscore_and_calls_it():
         "Fonctions assignant à `_` tout en appelant la traduction `_()` "
         "(renommer la variable jetable) : " + ", ".join(conflicts)
     )
+
+
+def test_every_translatable_literal_has_a_catalog_entry():
+    """Toute chaîne littérale passée à `_()` doit avoir une entrée dans le
+    catalogue anglais : sans elle, la chaîne s'affiche en français dans
+    l'interface anglaise (bug classiquement introduit en ajoutant un
+    texte sans compléter `_TRANSLATIONS`). Le balayage AST attrape les
+    littéraux directs et les concaténations implicites adjacentes."""
+    import ast
+    import glob
+
+    from artworkreport.i18n import _TRANSLATIONS
+
+    missing = []
+    for path in sorted(glob.glob("src/artworkreport/**/*.py", recursive=True)):
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call)
+                    and getattr(node.func, "id", None) == "_"):
+                continue
+            if not node.args:
+                continue
+            literal = node.args[0]
+            if not (isinstance(literal, ast.Constant)
+                    and isinstance(literal.value, str)):
+                continue
+            text = literal.value
+            if text not in _TRANSLATIONS:
+                missing.append(f"{path}:{node.lineno} {text[:70]!r}")
+    assert not missing, (
+        "Chaînes littérales sans entrée du catalogue anglais "
+        "(ajouter \"français\": \"English\" à _TRANSLATIONS) : "
+        + "; ".join(missing)
+    )

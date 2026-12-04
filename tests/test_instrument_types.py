@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pathlib
 import shutil
 
 import pytest
@@ -224,3 +225,640 @@ def test_free_type_key_from_label():
     assert instrument_types.type_key_for_label("Raman brut") == "raman_raw"
     assert instrument_types.type_key_for_label("Épaisseur") == "epaisseur"
     assert instrument_types.label_for_key("epaisseur") == "epaisseur"
+
+
+def test_import_blocks_from_builtin_profiles():
+    from artworkreport.profile_service import import_blocks, load_builtin_profiles
+
+    blocks = import_blocks(load_builtin_profiles())
+    assert [(b.key, b.label, b.analysis) for b in blocks] == [
+        ("oas_processed_joint", "OAS traité (_joint)", "oas"),
+        ("oas_raw", "OAS brut", "oas"),
+        ("raman_processed_glass", "Raman traité verre", "raman"),
+        ("raman_processed_alteration", "Raman traité altération", "raman"),
+        ("raman_raw", "Raman brut", "raman"),
+        ("xrd_pan", "XRD_pan", "xrd"),
+        ("xrf_raw_20kev", "XRF brut 20 keV", "xrf"),
+        ("xrf_raw_50kev", "XRF brut 50 keV", "xrf"),
+        ("xrf_processed_20kev", "XRF traité 20 keV", "xrf"),
+        ("xrf_processed_50kev", "XRF traité 50 keV", "xrf"),
+    ]
+
+
+def test_user_profile_declares_its_import_block(tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n'
+        "    analysis: raman\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    blocks = import_blocks(factory.profiles)
+    assert sum(b.key == "oas_raw" for b in blocks) == 1
+    ir = next(b for b in blocks if b.key == "ir_raw")
+    assert (ir.label, ir.analysis) == ("Infrarouge brut", "raman")
+    from artworkreport.plots.payload import analysis_types
+
+    assert "ir_raw" in analysis_types(factory)["raman"]
+
+
+def test_user_profile_without_import_section_gets_own_block(tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    (tmp_path / "custom.profile.yaml").write_text(
+        "profile:\n"
+        "  id: custom_thing\n"
+        "  version: \"1.0\"\n"
+        "  status: processed\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    block = next(b for b in import_blocks(factory.profiles) if b.key == "custom_thing")
+    assert (block.label, block.analysis) == ("custom_thing", "")
+
+
+def test_import_blocks_rejects_malformed_section():
+    import pytest
+
+    from artworkreport.errors import ProfileError
+    from artworkreport.profile_service import Profile, import_blocks
+
+    with pytest.raises(ProfileError):
+        import_blocks({"bad@1.0": Profile("bad", "1.0", {"id": "bad", "import": "x"})})
+    with pytest.raises(ProfileError):
+        import_blocks({
+            "bad@1.0": Profile(
+                "bad", "1.0", {"id": "bad", "import": {"blocks": [{"label": "x"}]}}
+            )
+        })
+
+
+def test_import_by_types_labels_from_profiles(zones_panel, tmp_path):
+    from artworkreport.profile_service import import_blocks
+
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    data_dir = tmp_path / "ir"
+    data_dir.mkdir()
+    rows = "\n".join(f"{100.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    (data_dir / "CDV_Bleu_A_ir.txt").write_text(
+        "Data from test\n" + rows + "\n", encoding="utf-8", newline=""
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n',
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {"ir_raw": str(data_dir)}
+    )
+    assert report["ir_raw"]["label"] == "Infrarouge brut"
+    assert report["ir_raw"]["imported"] == ["CDV_Bleu_A_ir.txt"]
+    assert panel.measurements[0].type == "ir_raw"
+    assert panel.measurements[0].status == "raw"
+    assert any(b.key == "ir_raw" for b in import_blocks(factory.profiles))
+
+
+def test_embedded_definitions_filters_plain_keys():
+    from artworkreport.profile_service import embedded_definitions
+
+    definition = (
+        "profile:\n  id: ir_raw\n  version: \"1.0\"\n  status: raw\n"
+    )
+    read_profiles = {
+        "raman_raw@1.0": "raman_raw@1.0",   # plain key (pre-embedding panel)
+        "ir_raw@1.0": definition,           # embedded definition
+        "empty@1.0": "",
+    }
+    assert embedded_definitions(read_profiles) == {"ir_raw@1.0": definition}
+    assert embedded_definitions(None) == {}
+
+
+def test_builtin_families_loaded():
+    from artworkreport.profile_service import load_builtin_families
+
+    families = load_builtin_families()
+    assert set(families) == {"xrf", "oas", "raman", "xrd"}
+    xrd = families["xrd"]
+    assert xrd.x_modes == ("2theta", "d")
+    assert xrd.features["wavelength_groups"] is True
+    assert (xrd.default_x, xrd.default_y) == ("2theta", "native")
+    oas = families["oas"]
+    assert (oas.label, oas.section_label, oas.order) == (
+        "Analyse OAS", "Spectres optiques (OAS)", 3
+    )
+    assert oas.x_modes == ("nm", "cm^-1", "eV")
+    assert oas.y_modes == ("absorbance", "transmittance")
+    assert (oas.default_x, oas.default_y) == ("nm", "absorbance")
+    assert oas.features["rainbow"] is True
+    assert families["raman"].features["excitation"] is True
+    assert families["xrf"].features["channel_axis"] is True
+    assert families["xrf"].order < families["raman"].order < families["oas"].order
+
+
+def test_user_family_mixed_directory(tmp_path):
+    """A user directory may hold profiles AND families; each loader picks
+    its own kind and skips the other."""
+    from artworkreport.profile_service import (
+        load_user_families,
+        load_user_profiles,
+    )
+
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n  id: ir_raw\n  version: \"1.0\"\n  status: raw\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n"
+        "  id: ir\n"
+        '  label: "Analyse IR"\n'
+        "  x_modes: [nm, cm^-1]\n"
+        "  y_modes: [transmittance]\n"
+        "  default: {x: nm, y: transmittance}\n"
+        "  order: 9\n",
+        encoding="utf-8",
+    )
+    profiles = load_user_profiles([tmp_path])
+    families = load_user_families([tmp_path])
+    assert [key.split("@")[0] for key in profiles] == ["ir_raw"]
+    assert set(families) == {"ir"}
+    assert families["ir"].default_x == "nm"
+    assert families["ir"].features == {}
+
+
+def test_malformed_family_file_rejected(tmp_path):
+    import pytest
+
+    from artworkreport.errors import ProfileError
+    from artworkreport.profile_service import load_family_file
+
+    bad = tmp_path / "bad.analysis.yaml"
+    bad.write_text("analysis:\n  label: 'Sans id'\n", encoding="utf-8")
+    with pytest.raises(ProfileError):
+        load_family_file(bad)
+    empty = tmp_path / "empty.analysis.yaml"
+    empty.write_text("profile:\n  id: x\n", encoding="utf-8")
+    with pytest.raises(ProfileError):
+        load_family_file(empty)
+
+
+def test_analysis_types_gains_user_family(tmp_path):
+    from artworkreport.plots.payload import analysis_types
+    from artworkreport.readers.reader_factory import ReaderFactory
+
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n  id: ir\n  label: 'Analyse IR'\n", encoding="utf-8"
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        "    analysis: ir\n",
+        encoding="utf-8",
+    )
+    table = analysis_types(ReaderFactory(user_profile_dirs=[tmp_path]))
+    assert table["ir"] == {"ir_raw"}
+    assert table["raman"]  # default families untouched
+
+
+def test_x_axes_follow_conversion_graph():
+    from artworkreport.plots.payload import _available_x_axes
+    from artworkreport.profile_service import AnalysisFamily
+
+    raman = AnalysisFamily(
+        id="raman", label="Raman",
+        x_modes=("cm^-1", "nm"), y_modes=("native",),
+    )
+    # raman-shift native: both axes (nm via the excitation)
+    assert _available_x_axes(raman, "raman_shift", "cm^-1", False) == ["cm^-1", "nm"]
+    # wavelength-native raman file: native axis first
+    assert _available_x_axes(raman, "wavelength", "nm", False) == ["nm", "cm^-1"]
+    # unrelated native axis: nothing convertible
+    assert _available_x_axes(raman, "counts", "", False) == ["native"]
+    # channel axis only reachable with a calibration
+    xrf = AnalysisFamily(
+        id="xrf", label="XRF",
+        x_modes=("keV", "canal"), y_modes=("native",),
+        features={"channel_axis": True},
+    )
+    assert _available_x_axes(xrf, "energy", "keV", False) == ["keV"]
+    assert _available_x_axes(xrf, "energy", "keV", True) == ["keV", "canal"]
+
+
+def test_export_sections_come_from_families(tmp_path):
+    from artworkreport.services import html_export
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    panel = create_panel("XrdExp")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    (tmp_path / "ir.analysis.yaml").write_text(
+        "analysis:\n"
+        "  id: ir\n"
+        "  label: 'Analyse IR'\n"
+        "  section_label: 'Spectres IR'\n"
+        "  order: 9\n"
+        "  x_modes: [nm, cm^-1]\n"
+        "  y_modes: [native]\n"
+        "  default: {x: nm, y: native}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  status: raw\n"
+        "  recognition:\n"
+        '    first_line_startswith: "IRDATA"\n'
+        '    filename_contains_any: ["IR"]\n'
+        "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    required_columns: 2\n"
+        "    delimiter: auto\n"
+        "    decimal: '.'\n"
+        "  quantities:\n"
+        "    x: {kind: wavelength, unit: nm}\n"
+        "    y: {kind: intensity, unit: counts}\n"
+        "  representation: spectrum\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        "    analysis: ir\n",
+        encoding="utf-8",
+    )
+    rows = "\n".join(f"{400.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    data_file = tmp_path / "CDV_Bleu_A_ir.txt"
+    data_file.write_text("IRDATA test\n" + rows + "\n", encoding="utf-8", newline="")
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    add_measurement(
+        panel, data_file, zone.id, factory, tmp_path, measure_type="ir_raw"
+    )
+
+    sections = html_export._analysis_sections(panel, factory)
+    assert sections == [("ir", "Spectres IR")]
+    embedded = html_export._embedded_families(factory)
+    assert set(embedded) == {"ir"}
+    assert "analysis:" in embedded["ir"] and "id: ir" in embedded["ir"]
+    payload = html_export._spectra_payloads(panel, tmp_path, factory)
+    assert set(payload) == {"ir"}
+    assert payload["ir"]["series"][0]["options"]["axes"] == ["nm", "cm^-1"]
+
+
+def _write_xrdml(path, scans, kalpha1="1.5405980", anode="Cu"):
+    """Synthetic PANalytical XRDML file (XRDMeasurement 1.5 namespace)."""
+    entries = []
+    for start, end, values in scans:
+        entries.append(
+            "\t\t\t<scan>\n"
+            "\t\t\t\t<dataPoints>\n"
+            "\t\t\t\t\t<positions axis=\"2Theta\" unit=\"deg\">\n"
+            f"\t\t\t\t\t\t<startPosition>{start}</startPosition>\n"
+            f"\t\t\t\t\t\t<endPosition>{end}</endPosition>\n"
+            "\t\t\t\t\t</positions>\n"
+            "\t\t\t\t\t<commonCountingTime unit=\"seconds\">10.0</commonCountingTime>\n"
+            f"\t\t\t\t\t<intensities unit=\"counts\">{' '.join(str(v) for v in values)}</intensities>\n"
+            "\t\t\t\t</dataPoints>\n"
+            "\t\t\t</scan>\n"
+        )
+    path.write_text(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<xrdMeasurements xmlns=\"http://www.xrdml.com/XRDMeasurement/1.5\">\n"
+        "\t<sample type=\"To be analyzed\">\n"
+        "\t\t<id>SYN_Sample_1</id>\n\t\t<name>SYN_Sample_1</name>\n"
+        "\t</sample>\n"
+        "\t<xrdMeasurement measurementType=\"Repeated scan\" sampleMode=\"Reflection\">\n"
+        "\t\t<usedWavelength intended=\"K-Alpha 1\">\n"
+        f"\t\t\t<kAlpha1 unit=\"Angstrom\">{kalpha1}</kAlpha1>\n"
+        "\t\t\t<kAlpha2 unit=\"Angstrom\">1.5444260</kAlpha2>\n"
+        "\t\t</usedWavelength>\n"
+        "\t\t<incidentBeamPath>\n"
+        "\t\t\t<xRayTube id=\"1\" name=\"Empyrean Cu LFF HR\">\n"
+        "\t\t\t\t<tension unit=\"kV\">45</tension>\n"
+        "\t\t\t\t<anodeMaterial>Cu</anodeMaterial>\n"
+        "\t\t\t</xRayTube>\n"
+        "\t\t</incidentBeamPath>\n"
+        + "".join(entries) +
+        "\t</xrdMeasurement>\n"
+        "</xrdMeasurements>\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_xrdml_reader_averages_repeated_scans(tmp_path):
+    from artworkreport.profile_service import load_profile_file
+    from artworkreport.readers import xrdml
+
+    path = _write_xrdml(
+        tmp_path / "SYN_Sample_1.xrdml",
+        scans=[
+            ("10.0", "12.0", [100, 200, 300, 400]),
+            ("10.0", "12.0", [200, 300, 400, 500]),
+        ],
+    )
+    profile = load_profile_file(
+        pathlib.Path(__file__).parents[1]
+        / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml"
+    )
+    dataset = xrdml.read(path, profile)
+    assert dataset.quantities["x"]["kind"] == "two_theta"
+    assert dataset.x == pytest.approx([10.0, 10.666666, 11.333333, 12.0])
+    assert dataset.y == pytest.approx([150.0, 250.0, 350.0, 450.0])
+    assert dataset.metadata["wavelength_a"] == pytest.approx(1.5405980)
+    assert dataset.metadata["tube_anode"] == "Cu"
+    assert dataset.metadata["sample"] == "SYN_Sample_1"
+    assert dataset.metadata["scan_count"] == 2
+    assert dataset.metadata["scans_averaged"] is True
+    assert dataset.warnings == []
+
+
+def test_xrdml_reader_reports_unknown_wavelength(tmp_path):
+    from artworkreport.profile_service import load_profile_file
+    from artworkreport.readers import xrdml
+
+    path = _write_xrdml(
+        tmp_path / "SYN_Sample_1.xrdml",
+        scans=[("10.0", "12.0", [1, 2, 3, 4])],
+        kalpha1="",
+    )
+    profile = load_profile_file(
+        pathlib.Path(__file__).parents[1]
+        / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml"
+    )
+    dataset = xrdml.read(path, profile)
+    assert dataset.metadata.get("wavelength_a") is None
+    assert any("wavelength" in warning for warning in dataset.warnings)
+
+
+def test_xrd_profile_classifies_and_imports(zones_panel, tmp_path):
+    panel, panel_dir = zones_panel
+    factory = ReaderFactory()
+    path = _write_xrdml(
+        tmp_path / "CDV_Bleu_A.xrdml",
+        scans=[("10.0", "12.0", [10, 20, 30, 40])],
+    )
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "xrd_pan"
+    report = batch_import.import_by_types(
+        panel, panel_dir, factory, {"xrd_pan": tmp_path}
+    )
+    assert report["xrd_pan"]["imported"] == ["CDV_Bleu_A.xrdml"]
+    measurement = panel.measurements[0]
+    assert measurement.type == "xrd_pan"
+    assert measurement.status == "raw"
+    assert measurement.wavelength_a == pytest.approx(1.5405980)
+    assert measurement.tube_anode == "Cu"
+
+    from artworkreport.plots.payload import build_analysis_payload
+
+    payload = build_analysis_payload(
+        panel, [measurement], panel_dir, "xrd", factory
+    )
+    entry = payload["series"][0]
+    assert entry["options"]["axes"] == ["2theta", "d"]
+    assert entry["wavelength_a"] == pytest.approx(1.5405980)
+
+
+def test_xrd_d_axis_hidden_without_wavelength(tmp_path):
+    from artworkreport.plots.payload import build_analysis_payload
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+    from artworkreport.persistence import panel_repository
+    from artworkreport.model.panel import Panel
+
+    path = _write_xrdml(tmp_path / "CDV_Bleu_A.xrdml", scans=[("10.0", "12.0", [1, 2, 3, 4])])
+    panel = create_panel("Xrd")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    (tmp_path / "xrd_pan.profile.yaml").write_text(
+        (pathlib.Path(__file__).parents[1]
+         / "src" / "artworkreport" / "profiles" / "xrd_pan.profile.yaml").read_text(
+            encoding="utf-8"
+        ),
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+    measurement = add_measurement(
+        panel, tmp_path / "CDV_Bleu_A.xrdml", zone.id, factory, tmp_path,
+        measure_type="xrd_pan",
+    )
+    measurement.wavelength_a = None
+    payload = build_analysis_payload(
+        panel, [measurement], tmp_path, "xrd", factory
+    )
+    assert payload["series"][0]["options"]["axes"] == ["2theta"]
+
+
+def test_engine_js_covers_xrd_axes():
+    from artworkreport.plots.resources import engine_js_source
+
+    engine = engine_js_source()
+    assert '"2theta"' in engine and '"d"' in engine
+    assert "Math.sin" in engine
+    assert "wavelength_filter" in engine
+
+
+def test_direct_measurement_add_keeps_profile_import_key(tmp_path):
+    """\"Ajouter une mesure\" passes no measure_type: the type comes from
+    the profile's own import block key, so the measurement lands in its
+    analysis family (bug reported: XRDML files showed as other/raw)."""
+    from artworkreport.plots.payload import analysis_types
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    path = _write_xrdml(tmp_path / "CDV_Bleu_A.xrdml", scans=[("10.0", "12.0", [10, 20, 30, 40])])
+    panel = create_panel("Direct")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(panel, path, zone.id, ReaderFactory(), tmp_path)
+    assert measurement.type == "xrd_pan"
+    assert measurement.wavelength_a == pytest.approx(1.5405980)
+    assert "xrd_pan" in analysis_types(ReaderFactory())["xrd"]
+
+    tvis = tmp_path / "CDV_Bleu_A_TVIS__0__06.txt"
+    rows = "\n".join(f"{400.0 + i * 0.5:.4f}\t{2000 - i * 5}" for i in range(20))
+    tvis.write_text("Data from test\n" + rows + "\n", encoding="utf-8", newline="")
+    tvis_measurement = add_measurement(
+        panel, tvis, zone.id, ReaderFactory(), tmp_path
+    )
+    assert tvis_measurement.type == "oas_raw"
+    assert "oas_raw" in analysis_types(ReaderFactory())["oas"]
+
+
+def _raman_like_rows():
+    return "\n".join(f"{100.0 + i * 2.0}\t{1000 - i * 3}" for i in range(20))
+
+
+def _write_raman_lab_profile(tmp_path, fields_yaml, metadata_mode="none"):
+    header = '    first_line_startswith: "Data from test"\n'
+    metadata = f"  metadata:\n    mode: {metadata_mode}\n" if metadata_mode != "none" else "  metadata:\n    mode: none\n"
+    (tmp_path / "raman_lab.profile.yaml").write_text(
+        "profile:\n"
+        "  id: raman_lab\n"
+        '  version: "1.0"\n'
+        "  recognition:\n"
+        "    filename_contains_any: [LABRAMAN]\n"
+        + header
+        + metadata
+        + "  data:\n"
+        "    header_mode: first_numeric\n"
+        "    required_columns: 2\n"
+        "    delimiter: auto\n"
+        '    decimal: "."\n'
+        "  quantities:\n"
+        "    x: {kind: raman_shift, unit: cm^-1}\n"
+        "    y: {kind: intensity, unit: counts}\n"
+        "  representation: spectrum\n"
+        "  status: raw\n"
+        "  import:\n"
+        "    key: raman_lab\n"
+        '    label: "Raman lab"\n'
+        "    analysis: raman\n"
+        + fields_yaml,
+        encoding="utf-8",
+    )
+
+
+def test_declared_field_default_applied(tmp_path):
+    """A profile-declared default fills the measurement field when the
+    file header carries no matching key (Raman 532 nm style)."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(tmp_path, "  fields:\n    excitation_nm:\n      default: 785\n")
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text("Data from test\n" + _raman_like_rows() + "\n", encoding="utf-8", newline="")
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(785.0)
+    assert "reader_warnings" not in measurement.metadata
+
+
+def test_declared_field_reads_metadata_key(tmp_path):
+    """When the header carries the key (any declared spelling, case
+    insensitive), its value wins over the declared default."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(
+        tmp_path,
+        "  fields:\n"
+        "    excitation_nm:\n"
+        "      keys: [excitation, excitation_nm]\n"
+        "      default: 785\n",
+        metadata_mode="kv",
+    )
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text(
+        "Data from test\nExcitation: 365\n" + _raman_like_rows() + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(365.0)
+
+
+def test_unknown_declared_field_is_ignored(tmp_path):
+    """A fields: entry that is not a model field is silently skipped."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(tmp_path, "  fields:\n    laser_color:\n      default: green\n")
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text("Data from test\n" + _raman_like_rows() + "\n", encoding="utf-8", newline="")
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert not hasattr(measurement, "laser_color")
+    assert "reader_warnings" not in measurement.metadata
+
+
+def test_invalid_declared_field_value_warns_and_keeps_field(tmp_path):
+    """An unparsable declared value is reported in the reader warnings and
+    the field keeps its model default (never guessed)."""
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    _write_raman_lab_profile(
+        tmp_path,
+        "  fields:\n    excitation_nm:\n      keys: [excitation]\n      default: 785\n",
+        metadata_mode="kv",
+    )
+    path = tmp_path / "CDV_Bleu_A_LabRaman.txt"
+    path.write_text(
+        "Data from test\nExcitation: unknown\n" + _raman_like_rows() + "\n",
+        encoding="utf-8", newline="",
+    )
+    panel = create_panel("Fields")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(
+        panel, path, zone.id, ReaderFactory(user_profile_dirs=[tmp_path]), tmp_path
+    )
+    assert measurement.excitation_nm == pytest.approx(532.0)
+    warnings = measurement.metadata["reader_warnings"]
+    assert any("excitation_nm" in warning for warning in warnings)
+
+
+def test_declared_fields_match_keys_case_insensitively():
+    """The key lookup is case-insensitive and short-hand forms are
+    accepted (list = keys only, scalar = default only)."""
+    from types import SimpleNamespace
+
+    from artworkreport.ids import new_id
+    from artworkreport.model.panel import Measurement
+    from artworkreport.services.panel_service import _apply_declared_fields
+
+    profile = SimpleNamespace(raw={
+        "fields": {
+            "wavelength_a": {"keys": ["KAlpha1_A"]},
+            "tube_anode": ["TubeAnode"],
+            "excitation_nm": 633,
+        }
+    })
+    measurement = Measurement(
+        id=new_id("m"), zone_id="z", type="x", status="raw",
+        source_file=SimpleNamespace(filename="f"),
+        metadata={"kalpha1_a": 1.54, "tubeanode": "Cu"},
+    )
+    _apply_declared_fields(measurement, profile)
+    assert measurement.wavelength_a == pytest.approx(1.54)
+    assert measurement.tube_anode == "Cu"
+    assert measurement.excitation_nm == pytest.approx(633.0)
+
+
+def test_builtin_raman_profiles_declare_default_excitation():
+    for profile_id in ("raman_raw", "raman_processed"):
+        raw = ReaderFactory().profiles[profile_id + "@1.0"].raw
+        assert raw["fields"]["excitation_nm"]["default"] == 532

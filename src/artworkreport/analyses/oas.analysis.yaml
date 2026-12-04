@@ -1,0 +1,13 @@
+# Optical absorption spectroscopy family: absorbance/transmittance vs
+# wavelength; cm^-1 and eV axes and the absorbed-colours rainbow are
+# offered when the data carry a wavelength axis.
+analysis:
+  id: oas
+  label: "Analyse OAS"
+  section_label: "Spectres optiques (OAS)"
+  order: 3
+  x_modes: [nm, cm^-1, eV]
+  y_modes: [absorbance, transmittance]
+  default: {x: nm, y: absorbance}
+  features:
+    rainbow: true

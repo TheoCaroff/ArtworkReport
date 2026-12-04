@@ -1,0 +1,15 @@
+# X-ray diffraction family: intensity vs 2Theta (deg); the d axis
+# (Bragg: d = lambda / (2 sin(theta))) uses the tube wavelength carried
+# by each measurement (read from the file, editable per measurement).
+# In 2Theta a wavelength-group selector shows only diffractograms
+# recorded with the same tube wavelength; in d all wavelengths compare.
+analysis:
+  id: xrd
+  label: "Analyse XRD"
+  section_label: "Spectres XRD"
+  order: 4
+  x_modes: [2theta, d]
+  y_modes: [native]
+  default: {x: 2theta, y: native}
+  features:
+    wavelength_groups: true

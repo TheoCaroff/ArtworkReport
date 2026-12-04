@@ -44,6 +44,12 @@ _TRANSLATIONS: dict[str, str] = {
         "Separate pieces/ folder next to the file",
     "Références seules (images absentes de la page)":
         "References only (pictures absent from the page)",
+    "Fichiers de mesures": "Measurement files",
+    "Embarqués dans la page (base64)": "Embedded in the page (base64)",
+    "Dossier séparé « pieces/ » (même dossier que les images)":
+        "Separate pieces/ folder (same folder as the pictures)",
+    "Références seules (fichiers absents de la page)":
+        "References only (files absent from the page)",
     "Embarquer les fichiers de mesures (pièces jointes)":
         "Embed the measurement files (attachments)",
     "Photo du panneau : {size}": "Panel picture: {size}",
@@ -51,6 +57,8 @@ _TRANSLATIONS: dict[str, str] = {
         "Attachments (measurement files): {size}",
     "Dossier « pieces/ » (images) : {size}":
         "pieces/ folder (pictures): {size}",
+    "Dossier « pieces/ » (images et fichiers de mesures) : {size}":
+        "pieces/ folder (pictures and measurement files): {size}",
     "Images embarquées : {size}": "Embedded pictures: {size}",
     "Options d'export": "Export options",
     "Dialogue d'options indisponible ({error}) — export avec les options par défaut.":
@@ -60,6 +68,9 @@ _TRANSLATIONS: dict[str, str] = {
     "<b>Taille totale estimée : {size}</b>":
         "<b>Estimated total size: {size}</b>",
     "Importer un rapport HTML…": "Import an HTML report…",
+    "Importer un rapport HTML": "Import an HTML report",
+    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)":
+        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;All files (*)",
     "Import impossible": "Cannot import",
     "Enregistrer l'objet importé sous…": "Save the imported object as…",
     "Rapport HTML (*.html);;Tous les fichiers (*)":
@@ -77,7 +88,10 @@ _TRANSLATIONS: dict[str, str] = {
         "{nmissing} to relocate",
     "Ajouter une photo du panneau…": "Add a panel picture…",
     "Nouvelle zone (polygone)…": "New zone (polygon)…",
+    "Nouvelle zone (rectangle)…": "New zone (rectangle)…",
     "Nouvelle zone (point)…": "New zone (point)…",
+    "Cliquez-glissez pour dessiner le rectangle ; relâchez pour terminer.":
+        "Click and drag to draw the rectangle; release to finish.",
     "Redimensionner la zone sélectionnée…": "Resize the selected zone…",
     "Supprimer la zone sélectionnée…": "Delete the selected zone…",
     "Placer le point de la mesure sélectionnée…":
@@ -120,6 +134,18 @@ _TRANSLATIONS: dict[str, str] = {
     "Analyse XRF": "XRF analysis",
     "Analyse OAS": "OAS analysis",
     "Analyse Raman": "Raman analysis",
+    "Analyse XRD": "XRD analysis",
+    "Toutes": "All",
+    "Toutes les longueurs d'onde": "All tube wavelengths",
+    "\u03bb du tube (\u00c5) :": "Tube wavelength (\u00c5):",
+    "\u03bb du tube (\u00c5, XRD)": "Tube wavelength (\u00c5, XRD)",
+    "\u03bb du tube invalide (nombre attendu, ex. 1.5406) : non enregistr\u00e9e.":
+        "Invalid tube wavelength (number expected, e.g. 1.5406): not saved.",
+    "Modifications non enregistr\u00e9es": "Unsaved changes",
+    "{objets} : des modifications n'ont pas \u00e9t\u00e9 enregistr\u00e9es.\nEnregistrer avant de quitter ?":
+        "{objets}: some changes have not been saved.\nSave before quitting?",
+    "Enregistrement annul\u00e9.": "Saving cancelled.",
+    "Transmittance": "Transmittance",
     "Identifiant": "ID",
     "Nom": "Name",
     "Groupe": "Group",
@@ -359,6 +385,16 @@ _TRANSLATIONS: dict[str, str] = {
     'Ajouter un dossier…': 'Add a folder…',
     'Vider': 'Clear',
     'Dossiers des données instrumentales': 'Instrumental data folders',
+    # Import blocks declared by the built-in reading profiles
+    'OAS brut': 'Raw OAS',
+    'OAS traité (_joint)': 'Processed OAS (_joint)',
+    'Raman brut': 'Raw Raman',
+    'Raman traité verre': 'Processed Raman (glass)',
+    'Raman traité altération': 'Processed Raman (alteration)',
+    'XRF brut 20 keV': 'Raw XRF 20 keV',
+    'XRF brut 50 keV': 'Raw XRF 50 keV',
+    'XRF traité 20 keV': 'Processed XRF 20 keV',
+    'XRF traité 50 keV': 'Processed XRF 50 keV',
     "Déclarez le ou les dossiers de chaque type de données ; seule la mesure dont le nom de fichier correspond à une zone est importée. Les images présentes dans les dossiers sont attachées à la zone dont le nom (ou un nom alternatif) fait partie du nom de l'image. Un type sans dossier est passé. La ligne « OAS brut » couvre TVIS et TNIR (même dossier).": 'Declare the folder(s) of each data type; only the measurement whose file name matches a zone is imported. Pictures found in the folders are attached to the zone whose name (or an alternate name) is part of the picture file name. A type without a folder is skipped. The « OAS brut » row covers TVIS and TNIR (same folder).',
     'Importer': 'Import',
     'Annuler': 'Cancel',
@@ -411,6 +447,7 @@ _TRANSLATIONS: dict[str, str] = {
         "The new language will be applied when the application starts again.",
     # Export HTML
     "Longueur d'onde (nm)": "Wavelength (nm)",
+    "Décalage Raman (cm⁻¹)": "Raman shift (cm⁻¹)",
     "Nombre d'onde (cm⁻¹)": "Wavenumber (cm⁻¹)",
     "Énergie (eV)": "Energy (eV)",
     "Énergie (keV)": "Energy (keV)",
@@ -418,6 +455,8 @@ _TRANSLATIONS: dict[str, str] = {
     "Natif": "Native",
     "Absorbance": "Absorbance",
     "Transmittance (%)": "Transmittance (%)",
+    "Intensité": "Intensity",
+    "Intensité ({unit})": "Intensity ({unit})",
     "Données brutes": "Raw data",
     "Erreur d'affichage : ": "Display error: ",
     "Erreur JS : ": "JS error: ",

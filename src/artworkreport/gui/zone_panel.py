@@ -82,8 +82,8 @@ class ZonePanel(QWidget):
         layout.addWidget(self.alternate_label)
         self.alternate_edit = QPlainTextEdit()
         self.alternate_edit.setPlaceholderText(
-            "Noms alternatifs de la zone : tous les fichiers qui s'y rapportent\n"
-            "sont captés par l'association automatique"
+            _(_("Noms alternatifs de la zone : tous les fichiers qui s'y rapportent\n"
+                "sont captés par l'association automatique"))
         )
         self.alternate_edit.setMaximumHeight(70)
         layout.addWidget(self.alternate_edit)
@@ -97,8 +97,8 @@ class ZonePanel(QWidget):
         self.show_raw_checkbox = QCheckBox(_("données brutes"))
         self.show_raw_checkbox.setChecked(True)
         self.show_raw_checkbox.setToolTip(
-            "Afficher aussi les mesures brutes ; décoché, seules les "
-            "mesures traitées sont listées"
+            _(_("Afficher aussi les mesures brutes ; décoché, seules les "
+                "mesures traitées sont listées"))
         )
         measurements_row.addWidget(self.measurements_label)
         measurements_row.addStretch(1)
@@ -342,7 +342,7 @@ class ZonePanel(QWidget):
             return
         path, _filter = QFileDialog.getOpenFileName(
             self, _(_('Fichier de mesure')), str(self._panel_dir),
-            _(_('Données scientifiques (*.mca *.txt *.csv *.dat *.TXT *.CSV);;Tous les fichiers (*)')),
+            _(_('Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)')),
         )
         if not path:
             return

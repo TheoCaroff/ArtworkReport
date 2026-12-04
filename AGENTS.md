@@ -4,7 +4,7 @@ Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire).
+développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Chantier en cours sur la **PR #27** (en attente de fusion/release) : import par type piloté par les profils, familles d'analyse déclaratives, XRD (XRDML, schéma v3), avertissement de fermeture.
 
 ## Mission du projet
 
@@ -65,10 +65,17 @@ src/artworkreport/
 │   │                           dans un dossier de données choisi, profils
 │   │                           embarqués matérialisés, .panel.json reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
-├── profile_service.py          chargement/classification des profils YAML
+├── profile_service.py          chargement/classification des profils YAML,
+│                               blocs d'import (`import:`) et familles d'analyse
+├── analyses/                   familles d'analyse embarquées (xrf, oas, raman,
+│                               xrd) : affichage déclaratif des fenêtres d'analyse
 ├── readers/
 │   ├── generic.py              lecteur générique piloté par profil
-│   ├── reader_factory.py       facade lecture (builtin + profils utilisateur)
+│   ├── xrdml.py                lecteur XRDML (XML PANalytical : Kα1, anode,
+│   │                           scans répétés moyennés, grille 2θ reconstruite)
+│   ├── reader_factory.py       facade lecture (builtin + profils utilisateur,
+│   │                           aiguillage vers les lecteurs spécialisés via
+│   │                           data.reader:)
 │   └── profiles/               profils embarqués : xrf_mca, xrf_processed
 │                               (SHIFTED/RESAMPLED), raman_raw, raman_processed,
 │                               optical_raw_tvis/tnir, optical_processed_joint
@@ -82,8 +89,10 @@ src/artworkreport/
     ├── panel_context.py         contexte d'un objet ouvert (panneau,
     │                           dossier, factory, visuel + dock) — un par objet ;
     ├── zone_panel.py           « Zone d'analyse » : propriétés, mesures, images de zone
-    ├── measures_panel.py       « Mesure » : point, λ d'excitation, images de mesure
-    ├── analysis_window.py      fenêtres d'analyse XRF/OAS/Raman (Plotly embarqué)
+    ├── measures_panel.py       « Mesure » : point, λ d'excitation (Raman),
+    │                           λ du tube (XRD), images de mesure
+    ├── analysis_window.py      AnalysisWindow(family) générique, pilotée par les
+    │                           familles d'analyse (Plotly embarqué)
     ├── spectrum_viewer.py      lecteur de spectre (fenêtre indépendante)
     ├── image_viewer.py         visionneuse d'images attachées (zoom, rotation)
     ├── image_block.py          bloc « images » réutilisable (zones et mesures)
@@ -100,8 +109,9 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 ## Conventions GUI (points durs acquis à ne pas casser)
 
 - **Fenêtres ancrables** : Liste objet (arbre), Visuel du panneau (photo),
-  Zone d'analyse, Mesure, + fenêtres d'analyse XRF/OAS/Raman (flottantes par
-  défaut, cachées au démarrage, débrayables du menu Affichage).
+  Zone d'analyse, Mesure, + fenêtres d'analyse (une par famille déclarative :
+  XRF, OAS, Raman, XRD — flottantes par défaut, cachées au démarrage,
+  débrayables du menu Affichage).
 - **Multi-objets (v1.2)** : `MainWindow.contexts` (liste de `PanelContext`,
   un par objet ouvert, `gui/panel_context.py`) + `_active` (objet actif) ;
   les attributs historiques `self.panel` / `self.panel_dir` / `self.factory` /
@@ -130,6 +140,15 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   QWebChannel** (absent de PySide6-Essentials). Le hook
   `window.ArtworkReportHost.measurementSelected()` reste prioritaire : c'est
   ainsi que l'export HTML réagit aux clics sur les courbes.
+- **Drapeau « sale » et fermeture** : `Panel.dirty` (jamais sérialisé) est
+  posé par `panel_service.record` (toute mutation journalisée) et effacé par
+  `panel_repository.save` — c'est lui qui déclenche le dialogue
+  Enregistrer/Quitter/Annuler de `closeEvent` (`_confirm_unsaved_changes`).
+  Un panneau neuf est sale par définition. Dans les tests, la fixture
+  autouse `_answer_close_prompt` (conftest) répond « Ignorer » à
+  `QMessageBox.question` : ne jamais retirer, sinon tout `close()` de
+  fenêtre sale bloque la suite offscreen ; les tests du dialogue la
+  remplacent localement.
 - **Session (v1.1, multi-objets en v1.2)** : à la fermeture (`closeEvent`), `window_session` mémorise dans `session.json` TOUS les objets ouverts (`open_panels`, ordre d'ouverture), l'objet actif (`active_panel`, + `last_panel` conservé pour compatibilité), la disposition Qt (`saveState`), les fenêtres d'analyse visibles et leur placement par fenêtre (`floating`/`area`/`geometry`). Au démarrage : rouverture silencieuse du dernier objet (fenêtre vide sans erreur si introuvable), puis restauration de la disposition ; l'action « Rétablir la disposition par défaut » du menu Affichage remet la disposition d'usine.
 - **Rouverture des fenêtres d'analyse au démarrage** (`window_session.py` :
   `analysis_window_info` / `remember_analysis_window_info` mémorisent par
@@ -175,7 +194,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (184 tests + 1 skip conditionnel à la date de ce fichier : la
+  (239 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -198,7 +217,36 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
   `QWebEngineView`/`QWebEnginePage` directement (les vues sont créées
   paresseusement et les tests les simulent par `object()`/stubs).
 - **Profil de lecture** : la lecture est pilotée par YAML ; les lecteurs
-  complexes (MCA) peuvent rester codés en main.
+  complexes (MCA) peuvent rester codés en main. Chaque profil peut déclarer
+  une section `import:` (`key`, `label`, `analysis`) : `import_blocks()`
+  (profile_service) construit les lignes du dialogue d'import par type, et
+  `analysis_types()` (plots/payload) étend dynamiquement la table
+  `DEFAULT_ANALYSIS_TYPES` qui route les types vers les fenêtres d'analyse —
+  ne jamais réintroduire de table statique dans les appelants
+  (`main_window`, `html_export`).
+- **XRD** : profil `xrd_pan` (XRDML, lecteur dédié `readers/xrdml.py`
+  désigné par `data.reader:`) + famille `xrd` (2θ/d, feature
+  `wavelength_groups`). λ du tube : champ `Measurement.wavelength_a`
+  (Å, Kα1 lu dans le fichier, éditable dans « Mesure »), schéma v3.
+  Le sélecteur de groupes de λ filtre les séries CÔTÉ JS
+  (`options.wavelength_filter`, actif seulement en mode 2theta) —
+  application et export partagent le même moteur. Les scans répétés
+  d'un fichier sont MOYENNÉS (décision utilisateur, comptage conservé
+  dans les métadonnées). Ne jamais deviner une λ : sans λ, pas d'axe d.
+- **Familles d'analyse** (v2 du mécanisme) : chaque fenêtre d'analyse est
+  une `AnalysisWindow(family)` générique pilotée par un YAML racine
+  `analysis:` (`analyses/*.analysis.yaml` embarquées ; familles utilisateur
+  dans les mêmes dossiers que les profils, chargés par ReaderFactory). Les
+  modes x/y sont des choix parmi les conversions du moteur JS partagé
+  (`_CONVERTIBLE_X` dans plots/payload.py est le miroir Python) ; les
+  features (rainbow, excitation, channel_axis, wavelength_groups) gate les
+  boutons ; les titres d'axes du moteur sont traduits par la carte
+  `options.labels` (`ENGINE_LABEL_KEYS`/`engine_labels()` dans
+  `plots/payload.py` : côté Qt via i18n, côté export via `AR_LABELS`) ;
+  contrôles. Une méthode sans nouvelle physique = YAML pur ; la conversion
+  manquante exige du JS, jamais du Python. Les familles non natives sont
+  embarquées dans l'export HTML (bloc `analyses`) et matérialisées à
+  l'import à côté des profils.
 
 ## Tests
 
@@ -237,10 +285,27 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - Un dossier par type d'import (Raman brut, OAS brut TVIS+TNIR dans le même
   dossier, XRF…). OAS brut = deux fichiers par zone (TVIS + TNIR) ;
   traité = `_joint` (TVIS+TNIR fusionnés).
-- λ d'excitation Raman : champ par mesure, 532 nm par défaut.
+- λ d'excitation Raman : champ par mesure, 532 nm par défaut — défaut
+  **déclaré dans les profils YAML** (`fields:` de `raman_raw` et
+  `raman_processed`) ; la même section `fields:` relie des clés de
+  métadonnées du fichier aux champs de mesure (`excitation_nm`,
+  `wavelength_a`, `tube_anode`) : c'est le pont déclaratif qui remplit
+  ces champs à l'import (`_apply_declared_fields` dans `panel_service.py`,
+  clés candidates case-insensibles, défaut appliqué sinon, valeur
+  invalide → avertissement de lecture et champ inchangé).
 
 ## Feuille de route (à la date de ce fichier)
 
+0. **Import par type piloté par les profils, familles d'analyse déclaratives,
+   XRD (XRDML) et avertissement de fermeture — livrés sur la PR #27**
+   (en attente de fusion/release) : blocs d'import déclarés par la section
+   `import:` des profils ; fenêtres d'analyse génériques pilotées par les
+   familles `analyses/*.analysis.yaml` ; lecteur XRDML + fenêtre 2θ/d avec
+   groupes de λ (schéma v3 : `wavelength_a`/`tube_anode`) ; drapeau
+   `Panel.dirty` + dialogue Enregistrer/Quitter/Annuler à la fermeture ;
+   pont déclaratif `fields:` (section facultative des profils : clés de
+   métadonnées → champs de mesure, défaut Raman 532 nm déclaré dans les
+   profils).
 1. **Export HTML interactif autonome — livré en v1.0** : page unique
    hors-ligne (photo + zones cliquables, spectres Plotly via le moteur
    partagé, tableaux, pièces jointes et photos en base64, zips par zone et
@@ -253,7 +318,12 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    modes d'export livré** (`gui/export_html_dialog.py`) : mode des
    images (embarqué/séparé `pieces/`/références seules), pièces
    jointes, estimation de taille instantanée (page mesurée à vide +
-   données×4/3, aucune donnée n'étant écrite deux fois).
+   données×4/3, aucune donnée n'étant écrite deux fois). Les fichiers
+   de mesures ont leurs propres modes (embarqués/séparés `pieces/`/
+   références seules) ; en mode séparé ils partagent le dossier `pieces/`
+   avec les images, le HTML ne porte que des liens relatifs et le
+   réimport les lit aussi bien que les base64 (`_copy_to_pieces`,
+   collisions de noms en `nom_2.ext`).
 2. **Multi-panneau** : premier pas livré en v1.2 (objets ouverts
    simultanés, branche par objet dans l'arbre, fenêtre de vue par objet
    tabifiée par défaut, session multi-objets, import HTML en objet

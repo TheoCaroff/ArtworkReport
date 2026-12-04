@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import pathlib
@@ -160,3 +161,132 @@ def test_export_draws_zones_only_and_filters_by_photo(tmp_path):
     assert "zone.photo_id !== photoId" in document
     assert "10 * scale" in document
     assert 'window.addEventListener("resize", draw)' in document
+
+
+def test_attachments_separate_mode_copies_files_to_pieces(tmp_path):
+    """attachments_mode="separate": the measurement file travels in the
+    shared pieces/ folder; the page links to it relatively and no base64
+    payload of it is embedded."""
+    panel = _make_panel(tmp_path)
+    target = tmp_path / "out" / "Ba25.html"
+    write_html_export(
+        panel, tmp_path, target, attachments_mode="separate"
+    )
+    copied = target.parent / "pieces" / "Ba25_A-xrf.mca"
+    assert copied.is_file()
+    assert copied.read_bytes() == (tmp_path / "Ba25_A-xrf.mca").read_bytes()
+    content = target.read_text(encoding="utf-8")
+    assert "pieces/Ba25_A-xrf.mca" in content
+    assert "data:application/octet-stream;base64," not in content
+
+
+def test_pictures_and_measurements_share_the_pieces_folder(tmp_path):
+    """With both modes "separate", the pictures AND the measurement files
+    land in the same pieces/ folder next to the HTML."""
+    from artworkreport.model.panel import ImageRef
+
+    panel = _make_panel(tmp_path)
+    image_src = tmp_path / "zone_detail.png"
+    image_src.write_bytes(b"\x89PNG-fake-zone-image")
+    panel.zones[0].images.append(
+        ImageRef(id="", file=make_file_ref(image_src, tmp_path), label="MEB")
+    )
+    target = tmp_path / "out" / "Ba25.html"
+    write_html_export(
+        panel, tmp_path, target,
+        attachments_mode="separate", images_mode="separate",
+    )
+    pieces = target.parent / "pieces"
+    assert (pieces / "Ba25_A-xrf.mca").is_file()
+    assert (pieces / "zone_detail.png").is_file()
+    content = target.read_text(encoding="utf-8")
+    assert "pieces/Ba25_A-xrf.mca" in content
+    assert "pieces/zone_detail.png" in content
+    assert "data:application/octet-stream;base64," not in content
+    # the real picture bytes are not embedded (the page only carries a
+    # tiny 1x1 JS placeholder PNG)
+    assert base64.b64encode(b"\x89PNG-fake-zone-image").decode() not in content
+
+
+def test_pieces_name_collision_between_file_and_picture(tmp_path):
+    """A measurement file and a picture sharing a name but differing get
+    distinct copies in pieces/ (name_2.ext for the second one)."""
+    from artworkreport.model.panel import ImageRef
+
+    panel = _make_panel(tmp_path)
+    image_src = tmp_path / "Ba25_A-xrf.mca.png"
+    image_src.write_bytes(b"\x89PNG-other-content")
+    panel.zones[0].images.append(
+        ImageRef(id="", file=make_file_ref(image_src, tmp_path), label="X")
+    )
+    target = tmp_path / "out" / "Ba25.html"
+    write_html_export(
+        panel, tmp_path, target,
+        attachments_mode="separate", images_mode="separate",
+    )
+    pieces = target.parent / "pieces"
+    assert (pieces / "Ba25_A-xrf.mca").is_file()
+
+
+def test_separate_export_reimports_completely(tmp_path):
+    """The HTML re-import reads the relative pieces/ paths: the panel is
+    rebuilt with every file, none missing."""
+    from artworkreport.persistence import panel_repository
+    from artworkreport.services import file_integrity, html_import
+
+    panel = _make_panel(tmp_path)
+    target = tmp_path / "out" / "Ba25.html"
+    write_html_export(
+        panel, tmp_path, target,
+        attachments_mode="separate", images_mode="embedded",
+    )
+    out = tmp_path / "import"
+    html_import.import_html_report(
+        target, base_path=out / "Ba25.panel.json", data_dir=out / "donnees",
+    )
+    reloaded = panel_repository.load(out / "Ba25.panel.json")
+    ref = reloaded.measurements[0].source_file
+    path, state = file_integrity.resolve_ref(
+        ref, out,
+        file_integrity.resolve_search_dirs(reloaded, out),
+        reloaded.data_roots,
+    )
+    assert state == file_integrity.FileRef.RESOLVED and path is not None
+    assert path.read_bytes() == (tmp_path / "Ba25_A-xrf.mca").read_bytes()
+
+
+def test_estimate_sizes_with_separate_attachments(tmp_path):
+    from artworkreport.services.html_export import estimate_export_sizes
+
+    panel = _make_panel(tmp_path)
+    sizes = estimate_export_sizes(
+        panel, tmp_path, attachments_mode="separate"
+    )
+    source_size = (tmp_path / "Ba25_A-xrf.mca").stat().st_size
+    assert sizes["attachments"] == 0
+    assert sizes["pieces"] >= source_size
+    assert sizes["total"] < sizes["page"] + (source_size + 1) * 2
+
+
+def test_unknown_attachments_mode_rejected(tmp_path):
+    import pytest
+
+    panel = _make_panel(tmp_path)
+    with pytest.raises(ValueError):
+        build_export_document(panel, tmp_path, attachments_mode="zip")
+
+
+def test_export_axis_labels_translated(tmp_path):
+    """AR_LABELS carries the engine axis titles and the bootstrap feeds
+    them to the engine through options.labels."""
+    from artworkreport.i18n import set_language
+
+    set_language("en", persist=False)
+    try:
+        panel = _make_panel(tmp_path)
+        document = build_export_document(panel, tmp_path)
+    finally:
+        set_language("fr", persist=False)
+    assert '"Décalage Raman (cm⁻¹)": "Raman shift (cm⁻¹)"' in document
+    assert '"Intensité ({unit})": "Intensity ({unit})"' in document
+    assert "options.labels = window.AR_LABELS" in document

@@ -33,6 +33,66 @@ class Profile:
         return dict(self.raw)
 
 
+@dataclasses.dataclass(frozen=True)
+class ImportBlock:
+    """One block of the per-type import dialog, declared by the
+    ``import:`` section of one or more reading profiles."""
+
+    key: str
+    label: str
+    analysis: str = ""   # xrf | oas | raman; empty = no analysis window
+
+
+def _import_entries(profile: Profile, raw: Any) -> list[dict]:
+    if not isinstance(raw, dict):
+        raise ProfileError(
+            f"Profile {profile.key}: 'import' must be a mapping"
+        )
+    entries = raw.get("blocks")
+    if entries is None:
+        key = str(raw.get("key", profile.id))
+        return [{"key": key, "label": raw.get("label", key),
+                 "analysis": raw.get("analysis", "")}]
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and entry.get("key") for entry in entries
+    ):
+        raise ProfileError(
+            f"Profile {profile.key}: 'import.blocks' must be a list of "
+            "{key, label} mappings"
+        )
+    return entries
+
+
+def import_blocks(profiles: dict[str, Profile]) -> list[ImportBlock]:
+    """Import blocks declared by the ``import:`` section of the profiles.
+
+    Profiles sharing the same block key share one dialog row; a profile
+    without an ``import:`` section contributes its own block, keyed by its
+    id. The first occurrence of a key wins for label and analysis; the
+    order follows the profiles dict (built-ins first, then user profiles).
+    """
+    blocks: list[ImportBlock] = []
+    seen: dict[str, ImportBlock] = {}
+    for profile in profiles.values():
+        raw = profile.raw.get("import")
+        if raw is None:
+            entries = [{"key": profile.id, "label": profile.id,
+                        "analysis": ""}]
+        else:
+            entries = _import_entries(profile, raw)
+        for entry in entries:
+            key = str(entry["key"])
+            block = ImportBlock(
+                key,
+                str(entry.get("label") or key),
+                str(entry.get("analysis") or ""),
+            )
+            if key not in seen:
+                seen[key] = block
+                blocks.append(block)
+    return blocks
+
+
 def _require(profile: dict, field: str, source: pathlib.Path) -> Any:
     if field not in profile:
         raise ProfileError(f"Profile {source}: missing field 'profile.{field}'")
@@ -66,11 +126,23 @@ def load_builtin_profiles() -> dict[str, Profile]:
 
 
 def load_user_profiles(directories) -> dict[str, Profile]:
+    """User profiles from the given directories.
+
+    Tolerant by design: a user directory may hold reading profiles AND
+    analysis families; files without a ``profile`` root are skipped."""
     profiles: dict[str, Profile] = {}
     for directory in directories or ():
         directory = pathlib.Path(directory)
+        if not directory.is_dir():
+            continue
         for path in sorted(directory.glob("*")):
-            if path.suffix in _EXTENSIONS:
+            if path.suffix not in _EXTENSIONS:
+                continue
+            try:
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                continue
+            if isinstance(document, dict) and "profile" in document:
                 profile = load_profile_file(path)
                 profiles[profile.key] = profile
     return profiles
@@ -189,9 +261,114 @@ def is_definition(text: object) -> bool:
     )
 
 
+def embedded_definitions(read_profiles: dict[str, str] | None) -> dict[str, str]:
+    """Definitions (YAML with a profile root) carried by ``read_profiles``.
+
+    Plain keys (value equal to its key, panels written before profile
+    embedding) are excluded: a bare key parses as a plain string, never
+    as a document with a ``profile`` root.
+    """
+    return {
+        str(key): value
+        for key, value in (read_profiles or {}).items()
+        if value != key and is_definition(value)
+    }
+
+
 def definition_to_yaml(profile: Profile) -> str:
     """Serialise a profile as YAML text for embedding (export, panel)."""
     return yaml.safe_dump(profile.raw, allow_unicode=True, sort_keys=False)
+
+
+# ---------- analysis families (declarative display definitions) ----------
+
+
+@dataclasses.dataclass(frozen=True)
+class AnalysisFamily:
+    """Declarative definition of one analysis window ("Analyse XXX").
+
+    ``x_modes``/``y_modes`` select among the display transforms already
+    implemented by the shared JS engine; ``features`` gate the optional
+    controls (rainbow, per-measurement excitation, channel axis)."""
+
+    id: str
+    label: str
+    x_modes: tuple[str, ...] = ("native",)
+    y_modes: tuple[str, ...] = ("native",)
+    default_x: str = ""
+    default_y: str = ""
+    features: dict[str, bool] = dataclasses.field(default_factory=dict)
+    order: int = 100
+    section_label: str = ""
+
+
+def load_family_file(path: str | pathlib.Path) -> AnalysisFamily:
+    path = pathlib.Path(path)
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ProfileError(f"Cannot read analysis family {path}: {exc}") from exc
+    if not isinstance(document, dict) or "analysis" not in document:
+        raise ProfileError(f"Analysis family {path}: no 'analysis' root key")
+    body = document["analysis"]
+    if not isinstance(body, dict) or "id" not in body or "label" not in body:
+        raise ProfileError(f"Analysis family {path}: missing 'id' or 'label'")
+    x_modes = tuple(str(mode) for mode in body.get("x_modes") or ("native",))
+    y_modes = tuple(str(mode) for mode in body.get("y_modes") or ("native",))
+    default = body.get("default") or {}
+    default_x = str(default.get("x") or (x_modes[0] if x_modes else "native"))
+    default_y = str(default.get("y") or (y_modes[0] if y_modes else "native"))
+    features = {
+        str(name): bool(value)
+        for name, value in (body.get("features") or {}).items()
+    }
+    return AnalysisFamily(
+        id=str(body["id"]),
+        label=str(body["label"]),
+        x_modes=x_modes,
+        y_modes=y_modes,
+        default_x=default_x,
+        default_y=default_y,
+        features=features,
+        order=int(body.get("order", 100)),
+        section_label=str(body.get("section_label") or ""),
+    )
+
+
+def _family_files(directory: pathlib.Path):
+    return sorted(
+        path for path in directory.glob("*") if path.suffix in _EXTENSIONS
+    )
+
+
+def load_builtin_families() -> dict[str, AnalysisFamily]:
+    directory = pathlib.Path(__file__).parent / "analyses"
+    families: dict[str, AnalysisFamily] = {}
+    for path in _family_files(directory):
+        family = load_family_file(path)
+        families[family.id] = family
+    return families
+
+
+def load_user_families(directories) -> dict[str, AnalysisFamily]:
+    """User analysis families from the given directories.
+
+    Tolerant by design: files without an ``analysis`` root (reading
+    profiles sharing the directory) are skipped."""
+    families: dict[str, AnalysisFamily] = {}
+    for directory in directories or ():
+        directory = pathlib.Path(directory)
+        if not directory.is_dir():
+            continue
+        for path in _family_files(directory):
+            try:
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                continue
+            if isinstance(document, dict) and "analysis" in document:
+                family = load_family_file(path)
+                families[family.id] = family
+    return families
 
 
 def materialize_definitions(definitions: dict[str, str], directory) -> pathlib.Path | None:

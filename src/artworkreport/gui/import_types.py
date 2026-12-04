@@ -1,7 +1,11 @@
 """Dialog: optional source directories per instrumental data type (several
-are allowed for one type; the "OAS brut" row covers TVIS and TNIR together,
-necessarily with the same directory), then automatic import of the files of
-the declared directories."""
+are allowed for one type), then automatic import of the files of the
+declared directories. The block list is driven by the reading profiles:
+each profile declares its block (``import:`` section of its YAML) and the
+profiles sharing a key share one row. Directories recorded in the panel
+under legacy keys keep their row (merged into their block when the block
+key is a prefix of the legacy key). Paths live in the panel JSON, never in
+the profiles."""
 
 from __future__ import annotations
 
@@ -19,17 +23,9 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
 )
 
+from artworkreport.profile_service import import_blocks, load_builtin_profiles
 from artworkreport.services import instrument_types, panel_service
 from artworkreport.i18n import _
-
-OAS_RAW_PREFIX = "oas_raw"
-
-
-def _oas_raw_keys() -> list[str]:
-    return [
-        item.key for item in instrument_types.INSTRUMENT_TYPES
-        if item.key.startswith(OAS_RAW_PREFIX)
-    ]
 
 
 class _TypeRow(QWidget):
@@ -37,6 +33,7 @@ class _TypeRow(QWidget):
         super().__init__(parent)
         self.keys = list(keys)
         self.key = self.keys[0]
+        self.label = label
         self.available = available
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -97,16 +94,18 @@ class _TypeRow(QWidget):
 
 
 class ImportTypesDialog(QDialog):
-    """List of instrumental types with optional directories each.
+    """List of import blocks with optional directories each.
 
-    All the raw-OAS keys share a single row: one directory list driving
-    every OAS brut type at once.
+    The rows come from the reading profiles (built-ins and user profiles
+    alike); profiles sharing a block key share one row. Directories
+    already recorded in the panel keep their row.
     """
 
-    def __init__(self, panel, panel_dir, parent=None):
+    def __init__(self, panel, panel_dir, factory=None, parent=None):
         super().__init__(parent)
         self.panel = panel
         self.panel_dir = panel_dir
+        self.factory = factory
         self.setWindowTitle(_(_('Dossiers des données instrumentales')))
 
         outer = QVBoxLayout(self)
@@ -127,7 +126,7 @@ class ImportTypesDialog(QDialog):
         outer.addWidget(rows_host, 1)
 
         self.rows: list[_TypeRow] = []
-        self._add_catalogue_rows()
+        self._add_block_rows()
         add_button = QPushButton(_("Ajouter un champ libre…"))
         add_button.clicked.connect(self.add_free_row)
         outer.addWidget(add_button)
@@ -153,18 +152,35 @@ class ImportTypesDialog(QDialog):
                     found.append(str(path))
         return found
 
-    def _add_catalogue_rows(self) -> None:
-        oas_raw_keys = _oas_raw_keys()
-        for item in instrument_types.INSTRUMENT_TYPES:
-            if item.key in oas_raw_keys:
-                if item.key != oas_raw_keys[0]:
-                    continue
-                row = _TypeRow(oas_raw_keys, item.label, item.available, self)
-            else:
-                row = _TypeRow([item.key], item.label, item.available, self)
-            row.set_directories(self._existing_dirs_for(row.keys))
-            self.rows_layout.addWidget(row)
-            self.rows.append(row)
+    def _profile_blocks(self) -> list:
+        profiles = (
+            self.factory.profiles
+            if self.factory is not None else load_builtin_profiles()
+        )
+        return import_blocks(profiles)
+
+    def _add_block_rows(self) -> None:
+        roots = getattr(self.panel, "instrument_roots", {}) or {}
+        covered: set[str] = set()
+        for block in self._profile_blocks():
+            legacy = [
+                key for key in sorted(roots)
+                if key not in covered and key.startswith(block.key + "_")
+            ]
+            keys = [block.key] + legacy
+            covered.update(keys)
+            self._add_row(keys, _(block.label))
+        for key in sorted(roots):
+            if key in covered:
+                continue
+            self._add_row([key], _(instrument_types.label_for_key(key)))
+            covered.add(key)
+
+    def _add_row(self, keys, label: str) -> None:
+        row = _TypeRow(keys, label, True, self)
+        row.set_directories(self._existing_dirs_for(keys))
+        self.rows_layout.addWidget(row)
+        self.rows.append(row)
 
     def add_free_row(self, default_label: str = "") -> None:
         label, ok = QInputDialog.getText(

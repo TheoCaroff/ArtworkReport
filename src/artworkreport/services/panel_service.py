@@ -189,10 +189,19 @@ def add_measurement(
 ) -> Measurement:
     dataset = factory.read(file_path)
     profile = factory.profiles[dataset.profile_key]
+    # Default type: the profile's own import block key when it declares
+    # one (single-key profiles route themselves to their analysis family);
+    # otherwise the legacy mapping, else "other".
+    import_section = profile.raw.get("import")
+    declared_key = (
+        str(import_section.get("key"))
+        if isinstance(import_section, dict) and import_section.get("key")
+        else None
+    )
     measurement = Measurement(
         id=new_id("m"),
         zone_id=zone_id,
-        type=measure_type or _default_type(profile.id),
+        type=measure_type or declared_key or _default_type(profile.id),
         status=profile.raw.get("status", "raw"),
         source_file=file_integrity.make_file_ref(file_path, panel_dir),
         profile=dataset.profile_key,
@@ -202,6 +211,7 @@ def add_measurement(
     )
     if dataset.warnings:
         measurement.metadata["reader_warnings"] = dataset.warnings
+    _apply_declared_fields(measurement, profile)
     file_integrity.attach_to_root(measurement.source_file, file_path, panel, panel_dir)
     panel.read_profiles.setdefault(dataset.profile_key, dataset.profile_key)
     panel.measurements.append(measurement)
@@ -253,6 +263,7 @@ def update_measurement(
     panel: Panel, measurement_id: str, name: str | None = None,
     x: float | None = None, y: float | None = None, notes: str | None = None,
     visible: bool | None = None, excitation_nm: float | None = None,
+    wavelength_a: float | None = None, tube_anode: str | None = None,
 ) -> Measurement:
     """Edit the localization point (name and/or position in image pixels),
     or the notes, of a measurement. The source file is never touched."""
@@ -269,6 +280,10 @@ def update_measurement(
         measurement.visible = bool(visible)
     if excitation_nm is not None:
         measurement.excitation_nm = float(excitation_nm)
+    if wavelength_a is not None:
+        measurement.wavelength_a = float(wavelength_a)
+    if tube_anode is not None:
+        measurement.tube_anode = str(tube_anode)
     record(panel, f"measurement {measurement_id} updated (name={measurement.name!r}, point set={measurement.point is not None})")
     return measurement
 
@@ -431,6 +446,59 @@ def record(panel: Panel, action: str, extra=None) -> None:
         entry.update(extra)
     panel.audit_log.append(entry)
     panel.modified = now_iso()
+    panel.dirty = True
+
+
+# Per-measurement parameters a profile may initialize from its declared
+# fields (model fields only: the YAML routes, it never invents a field).
+_DECLARED_FIELD_TYPES = {
+    "excitation_nm": float,
+    "wavelength_a": float,
+    "tube_anode": str,
+}
+
+
+def _apply_declared_fields(measurement: Measurement, profile) -> None:
+    """Apply the profile's ``fields:`` section: metadata keys (first
+    present wins, case-insensitive) then the declared default feed the
+    measurement's own fields. Invalid or absent values leave the field
+    unchanged and are reported in the reader warnings, never guessed."""
+    fields = profile.raw.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        return
+    metadata = measurement.metadata or {}
+    lowered = {str(key).lower(): value for key, value in metadata.items()}
+    for name, spec in fields.items():
+        name = str(name)
+        coerce = _DECLARED_FIELD_TYPES.get(name)
+        if coerce is None:
+            continue  # not a model field: silently ignored
+        if isinstance(spec, dict):
+            candidates = list(spec.get("keys") or ())
+            default = spec.get("default")
+        elif isinstance(spec, (list, tuple)):
+            candidates, default = list(spec), None
+        else:
+            candidates, default = [], spec
+        value = None
+        for key in (str(key) for key in candidates):
+            if key in metadata:
+                value = metadata[key]
+                break
+            if key.lower() in lowered:
+                value = lowered[key.lower()]
+                break
+        if value is None and default is not None:
+            value = default
+        if value is None or value == "":
+            continue
+        try:
+            setattr(measurement, name, coerce(value))
+        except (TypeError, ValueError):
+            warnings = measurement.metadata.setdefault("reader_warnings", [])
+            warnings.append(
+                f"profile field {name!r}: invalid value {value!r}, ignored"
+            )
 
 
 def _default_type(profile_id: str) -> str:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pathlib
 
 import pytest
 
@@ -457,18 +458,84 @@ def test_import_types_dialog_single_oas_raw_row(app, sample_project):
     oas_rows = [row for row in dialog.rows if row.key.startswith("oas_raw")]
     assert len(oas_rows) == 1
     row = oas_rows[0]
-    assert len(row.keys) == 2
-    assert all(k.startswith("oas_raw") for k in row.keys)
+    assert row.keys == ["oas_raw"]
 
     shared = str(panel_dir / "donnees_oas")
     row.add_directory(shared)
     collected = dialog.collect()
-    assert collected[row.keys[0]] == [shared]
-    assert collected[row.keys[1]] == [shared]
+    assert collected["oas_raw"] == [shared]
 
     row.clear_directories()
-    assert dialog.collect()[row.keys[0]] is None
-    assert dialog.collect()[row.keys[1]] is None
+    assert dialog.collect()["oas_raw"] is None
+
+
+def test_import_types_dialog_merges_legacy_oas_keys(app, sample_project, tmp_path):
+    from artworkreport.gui.import_types import ImportTypesDialog
+
+    panel_dir, photo = sample_project
+    panel = panel_service.create_panel("Legacy")
+    legacy_dir = tmp_path / "oas_legacy"
+    legacy_dir.mkdir()
+    chimie_dir = tmp_path / "chimie"
+    chimie_dir.mkdir()
+    panel_service.register_instrument_root(panel, "oas_raw_tvis", legacy_dir, panel_dir)
+    panel_service.register_instrument_root(panel, "oas_raw_tnir", legacy_dir, panel_dir)
+    panel_service.register_instrument_root(
+        panel, "chemical_composition", chimie_dir, panel_dir
+    )
+
+    dialog = ImportTypesDialog(panel, panel_dir)
+    oas_rows = [row for row in dialog.rows if row.key.startswith("oas_raw")]
+    assert len(oas_rows) == 1
+    row = oas_rows[0]
+    assert row.keys == ["oas_raw", "oas_raw_tnir", "oas_raw_tvis"]
+    assert [
+        pathlib.Path(p).resolve() for p in row.directories()
+    ] == [legacy_dir.resolve()]
+
+    updated = str(tmp_path / "oas_nouveau")
+    row.add_directory(updated)
+    collected = dialog.collect()
+    assert [
+        pathlib.Path(p).resolve() for p in collected["oas_raw"]
+    ] == [legacy_dir.resolve(), (tmp_path / "oas_nouveau").resolve()]
+    assert collected["oas_raw_tvis"] == collected["oas_raw"]
+    assert collected["oas_raw_tnir"] == collected["oas_raw"]
+
+    composition = next(r for r in dialog.rows if r.key == "chemical_composition")
+    assert composition.label == "Composition chimique"
+
+
+def test_import_types_dialog_rows_come_from_profiles(app, sample_project, tmp_path):
+    from artworkreport.gui.import_types import ImportTypesDialog
+    from artworkreport.readers.reader_factory import ReaderFactory
+
+    panel_dir, photo = sample_project
+    panel = panel_service.create_panel("Profils")
+    (tmp_path / "ir_raw.profile.yaml").write_text(
+        "profile:\n"
+        "  id: ir_raw\n"
+        "  version: \"1.0\"\n"
+        "  recognition:\n"
+        '    first_line_startswith: "Data from"\n'
+        "  status: raw\n"
+        "  import:\n"
+        "    key: ir_raw\n"
+        '    label: "Infrarouge brut"\n'
+        "    analysis: raman\n",
+        encoding="utf-8",
+    )
+    factory = ReaderFactory(user_profile_dirs=[tmp_path])
+
+    dialog = ImportTypesDialog(panel, panel_dir, factory)
+    ir_rows = [row for row in dialog.rows if row.key == "ir_raw"]
+    assert len(ir_rows) == 1
+    assert ir_rows[0].label == "Infrarouge brut"
+    assert ir_rows[0].keys == ["ir_raw"]
+    assert any(row.key == "oas_raw" for row in dialog.rows)
+
+    no_factory_dialog = ImportTypesDialog(panel, panel_dir)
+    assert any(row.key == "ir_raw" for row in no_factory_dialog.rows) is False
 
 
 def test_delete_measurement_from_zone_panel(app, sample_project):
@@ -1065,11 +1132,12 @@ def test_export_html_dialog_modes_and_estimate(app, tmp_path):
     assert "pieces/" in dialog.estimate_label.text()
 
     dialog.radio_none.setChecked(True)
-    dialog.attachments_box.setChecked(False)
+    dialog.radio_att_none.setChecked(True)
     assert dialog.images_mode() == "none"
     assert dialog.include_attachments() is False
     assert dialog.options() == {
         "include_attachments": False,
+        "attachments_mode": "none",
         "images_mode": "none",
     }
     window.close()
@@ -1097,7 +1165,7 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
 
     dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
     dialog.radio_none.setChecked(True)
-    dialog.attachments_box.setChecked(False)
+    dialog.radio_att_none.setChecked(True)
     # exec() opens a modal loop: simulate the user clicking OK.
     dialog.exec = lambda: QDialog.DialogCode.Accepted
     monkeypatch.setattr(
@@ -1382,3 +1450,62 @@ def test_vertex_delete_and_insert_survive_escape(app, sample_project):
     assert [round(v, 1) for v in final_x] == [10.0, 30.0, 50.0, 10.0]
     assert [round(v, 1) for v in final_y] == [10.0, 25.1, 40.0, 40.0]
     window.close()
+
+
+def test_close_prompts_and_saves_unsaved_panel(app, sample_project, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("CloseSave")
+    window.panel_dir = panel_dir
+    panel_service.add_zone(window.panel, "CDV_Bleu_A")
+    assert window.panel.dirty is True
+
+    answers = []
+    def fake_question(*args, **kwargs):
+        answers.append(kwargs.get("buttons"))
+        return QMessageBox.StandardButton.Save
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fake_question))
+
+    window.show()
+    window.close()
+    assert answers, "the unsaved-changes dialog must appear"
+    assert (panel_dir / "CloseSave.panel.json").is_file()
+    assert window.panel.dirty is False
+
+
+def test_close_cancelled_keeps_window_open(app, sample_project, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("CloseCancel")
+    window.panel_dir = panel_dir
+    panel_service.add_zone(window.panel, "CDV_Bleu_A")
+    window.show()
+
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Cancel),
+    )
+    window.close()
+    assert window.isVisible()
+
+
+def test_close_without_changes_no_prompt(app, sample_project, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    panel_dir, photo = sample_project
+    window = MainWindow()
+    window.panel = panel_service.create_panel("Clean")
+    window.panel_dir = panel_dir
+    panel_repository.save(window.panel, panel_dir / "Clean.panel.json")
+    assert window.panel.dirty is False
+
+    def fail(*args, **kwargs):
+        raise AssertionError("no dialog expected when nothing is unsaved")
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fail))
+    window.show()
+    window.close()
+    assert not window.isVisible()
