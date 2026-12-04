@@ -73,12 +73,16 @@ src/artworkreport/
 │   ├── generic.py              lecteur générique piloté par profil
 │   ├── xrdml.py                lecteur XRDML (XML PANalytical : Kα1, anode,
 │   │                           scans répétés moyennés, grille 2θ reconstruite)
+│   ├── archive.py              lecteur « archive » : rattache le fichier
+│   │                           SANS le lire (aucune courbe ; la
+│   │                           reconnaissance appartient au YAML)
 │   ├── reader_factory.py       facade lecture (builtin + profils utilisateur,
 │   │                           aiguillage vers les lecteurs spécialisés via
 │   │                           data.reader:)
 │   └── profiles/               profils embarqués : xrf_mca, xrf_processed
 │                               (SHIFTED/RESAMPLED), raman_raw, raman_processed,
-│                               optical_raw_tvis/tnir, optical_processed_joint
+│                               optical_raw_tvis/tnir, optical_processed_joint,
+│                               xrd_pan, archive_generic (.arch, sans lecture)
 ├── plots/                      socle d'affichage partagé (Plotly)
 │   ├── payload.py              mesures → séries JSON pour le moteur JS
 │   ├── resources.py            plotly.js local + cache de la page HTML

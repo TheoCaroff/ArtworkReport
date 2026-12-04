@@ -500,12 +500,14 @@ deux premières colonnes sont utilisées (comportement historique).
 declarant `data: {reader: archive}` rattache le fichier comme mesure
 (SHA-256, export, réimport) **sans jamais parser son contenu** — aucune
 courbe, aucune fenêtre d'analyse. Destiné aux formats que l'application
-ne sait pas lire (HDF5, formats propriétaires…). Aucune extension n'est
-imposée : **c'est votre YAML qui définit la reconnaissance**, par
-extension, motif de nom de fichier ou toute autre règle (un profil
-sans aucun critère de reconnaissance est ignoré par la classification,
-afin de ne jamais capter les fichiers d'un autre profil). Modèle à
-copier et adapter dans votre dossier de profils :
+ne sait pas lire (HDF5, formats propriétaires…). Un profil natif
+**`archive_generic`** est fourni pour l'extension `.arch` (il apparaît
+comme bloc « Archive (.arch) » dans l'import par type, sans famille
+d'analyse) ; pour les autres formats, **c'est votre YAML qui définit la
+reconnaissance**, par extension, motif de nom de fichier ou toute autre
+règle (un profil sans aucun critère de reconnaissance est ignoré par la
+classification, afin de ne jamais capter les fichiers d'un autre
+profil). Modèle à copier et adapter dans votre dossier de profils :
 
 ```yaml
 profile:

@@ -69,8 +69,8 @@ _TRANSLATIONS: dict[str, str] = {
         "<b>Estimated total size: {size}</b>",
     "Importer un rapport HTML…": "Import an HTML report…",
     "Importer un rapport HTML": "Import an HTML report",
-    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)":
-        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;All files (*)",
+    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.arch *.TXT *.CSV);;Tous les fichiers (*)":
+        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.arch *.TXT *.CSV);;All files (*)",
     "Import impossible": "Cannot import",
     "Enregistrer l'objet importé sous…": "Save the imported object as…",
     "Rapport HTML (*.html);;Tous les fichiers (*)":

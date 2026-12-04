@@ -342,7 +342,7 @@ class ZonePanel(QWidget):
             return
         path, _filter = QFileDialog.getOpenFileName(
             self, _(_('Fichier de mesure')), str(self._panel_dir),
-            _(_('Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)')),
+            _(_('Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.arch *.TXT *.CSV);;Tous les fichiers (*)')),
         )
         if not path:
             return

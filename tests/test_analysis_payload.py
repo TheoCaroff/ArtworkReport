@@ -298,6 +298,8 @@ def test_analysis_types_cover_the_catalogue_keys():
     assert {"raman_raw", "raman_processed_glass", "raman_processed_alteration"} <= table["raman"]
     assert {"xrf_raw_20kev", "xrf_processed_20kev"} <= table["xrf"]
     for block in import_blocks(load_builtin_profiles()):
+        if block.key == "archive_generic":
+            continue  # archive: volontairement sans analyse (jamais tracée)
         assert block.analysis, f"builtin block without analysis: {block.key}"
         assert block.key in table[block.analysis], (
             f"builtin block orphan: {block.key}"

@@ -232,6 +232,7 @@ def test_import_blocks_from_builtin_profiles():
 
     blocks = import_blocks(load_builtin_profiles())
     assert [(b.key, b.label, b.analysis) for b in blocks] == [
+        ("archive_generic", "Archive (.arch)", ""),
         ("oas_processed_joint", "OAS traité (_joint)", "oas"),
         ("oas_raw", "OAS brut", "oas"),
         ("raman_processed_glass", "Raman traité verre", "raman"),
@@ -1034,3 +1035,34 @@ def test_reassign_measurement_profile_service(tmp_path):
     assert "reader: archive" in panel.read_profiles["archive_h5@1.0"]
     with pytest.raises(ValueError):
         reassign_measurement_profile(panel, m.id, tmp_path, factory, "nope@9")
+
+
+def test_builtin_archive_generic_profile(tmp_path):
+    """Shipped archive_generic profile (.arch): classified without
+    competition, enrolled without reading, listed in the import blocks
+    (no analysis family: importable, never plotted)."""
+    from artworkreport.profile_service import import_blocks
+    from artworkreport.services.panel_service import (
+        add_measurement, add_zone, create_panel,
+    )
+
+    factory = ReaderFactory()
+    path = tmp_path / "CDV_Bleu_A_spectre.arch"
+    payload = b"\x00\x01\x02archived-bytes"
+    path.write_bytes(payload)
+    profile = factory.classify(path)
+    assert profile is not None and profile.id == "archive_generic"
+    block = next(b for b in import_blocks(factory.profiles) if b.key == "archive_generic")
+    assert block.label == "Archive (.arch)" and block.analysis == ""
+
+    from artworkreport.services.panel_service import create_panel, add_zone
+    panel = create_panel("ArchG")
+    zone = add_zone(panel, "CDV_Bleu_A")
+    measurement = add_measurement(panel, path, zone.id, factory, tmp_path)
+    assert measurement.type == "archive_generic"
+    assert measurement.quantities == {}
+    assert measurement.metadata["archived"] is True
+    # in the analysis payloads: absent (no family)
+    from artworkreport.plots.payload import analysis_types
+    table = analysis_types(factory)
+    assert not any("archive_generic" in keys for keys in table.values())
