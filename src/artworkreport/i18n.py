@@ -68,6 +68,9 @@ _TRANSLATIONS: dict[str, str] = {
     "<b>Taille totale estimée : {size}</b>":
         "<b>Estimated total size: {size}</b>",
     "Importer un rapport HTML…": "Import an HTML report…",
+    "Importer un rapport HTML": "Import an HTML report",
+    "Données scientifiques (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;Tous les fichiers (*)":
+        "Scientific data (*.mca *.txt *.csv *.dat *.xrdml *.TXT *.CSV);;All files (*)",
     "Import impossible": "Cannot import",
     "Enregistrer l'objet importé sous…": "Save the imported object as…",
     "Rapport HTML (*.html);;Tous les fichiers (*)":
@@ -85,7 +88,10 @@ _TRANSLATIONS: dict[str, str] = {
         "{nmissing} to relocate",
     "Ajouter une photo du panneau…": "Add a panel picture…",
     "Nouvelle zone (polygone)…": "New zone (polygon)…",
+    "Nouvelle zone (rectangle)…": "New zone (rectangle)…",
     "Nouvelle zone (point)…": "New zone (point)…",
+    "Cliquez-glissez pour dessiner le rectangle ; relâchez pour terminer.":
+        "Click and drag to draw the rectangle; release to finish.",
     "Redimensionner la zone sélectionnée…": "Resize the selected zone…",
     "Supprimer la zone sélectionnée…": "Delete the selected zone…",
     "Placer le point de la mesure sélectionnée…":
