@@ -38,22 +38,32 @@ EXPORT_VERSION = 1
 
 def build_export_document(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None, output_dir=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None, output_dir=None,
 ) -> str:
     """Build the full self-contained HTML export document of ``panel``.
 
-    When ``include_attachments`` is true, every measurement source file
-    is embedded as a base64 data URI; otherwise only its metadata is
-    listed in the attachments section. ``images_mode`` drives the zone
-    and measurement pictures: "embedded" (base64 in the page),
-    "separate" (files copied to a pieces/ folder next to the HTML) or
-    "none" (references listed only). ``output_dir`` is the folder that
-    will receive the HTML file: the separate pieces/ folder is created
-    there (next to the panel directory when not given). When ``factory``
-    is given, the definitions of the non-builtin reading profiles used
-    by the panel are embedded too (``profiles`` block), so an import on
-    another machine reads the data exactly as this export does.
+    ``attachments_mode`` drives the measurement source files:
+    "embedded" (base64 data URI in the page, the default), "separate"
+    (files copied to the shared ``pieces/`` folder next to the HTML,
+    together with the separate images) or "none" (metadata listed
+    only). The legacy ``include_attachments=False`` maps to "none".
+    ``images_mode`` drives the zone and measurement pictures:
+    "embedded" (base64 in the page), "separate" (files copied to the
+    shared ``pieces/`` folder next to the HTML) or "none" (references
+    listed only). ``output_dir`` is the folder that will receive the
+    HTML file: the separate pieces/ folder is created there (next to
+    the panel directory when not given) — measurements and pictures
+    share the same folder. When ``factory`` is given, the definitions
+    of the non-builtin reading profiles used by the panel are embedded
+    too (``profiles`` block), so an import on another machine reads the
+    data exactly as this export does.
     """
+    mode = attachments_mode or (
+        "embedded" if include_attachments else "none"
+    )
+    if mode not in ("embedded", "separate", "none"):
+        raise ValueError(f"Unknown attachments mode {mode!r}")
     manifest = {
         "format": EXPORT_FORMAT,
         "version": EXPORT_VERSION,
@@ -65,8 +75,10 @@ def build_export_document(
     }
     data = {
         "panel": panel.to_dict(),
-        "photos": _photos_data(panel, panel_dir, include_attachments),
-        "attachments": _attachments_data(panel, panel_dir, include_attachments, factory),
+        "photos": _photos_data(panel, panel_dir, mode != "none"),
+        "attachments": _attachments_data(
+            panel, panel_dir, mode, factory, output_dir
+        ),
         "images": _images_data(panel, panel_dir, images_mode, output_dir),
         "spectra": _spectra_payloads(panel, panel_dir, factory),
         "analysis_sections": _analysis_sections(panel, factory),
@@ -153,32 +165,41 @@ def _image_src(panel: Panel, ref, panel_dir, mode: str,
     if mode == "embedded":
         return _data_uri(resolved, _photo_mime(resolved))
     if mode == "separate":
-        pieces = (
-            pathlib.Path(output_dir) if output_dir
-            else pathlib.Path(panel_dir).parent
-        ) / "pieces"
-        pieces.mkdir(parents=True, exist_ok=True)
-        target = pieces / resolved.name
-        relative = f"pieces/{resolved.name}"
-        if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
-            index = 2
-            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
-            while candidate.exists() and not filecmp.cmp(
-                resolved, candidate, shallow=False
-            ):
-                index += 1
-                candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
-            target = candidate
-            relative = f"pieces/{target.name}"
-        if not target.exists():
-            shutil.copyfile(resolved, target)
-        return relative
+        return _copy_to_pieces(resolved, output_dir or pathlib.Path(panel_dir).parent)
     return None
+
+
+def _copy_to_pieces(resolved: pathlib.Path, output_dir) -> str:
+    """Copy one file to the shared ``pieces/`` folder next to the future
+    HTML (``output_dir``) and return its relative path.
+
+    Measurements and pictures share the same folder. Two different files
+    sharing a name get distinct copies (name_2.ext…), an identical file
+    is reused.
+    """
+    pieces = pathlib.Path(output_dir) / "pieces"
+    pieces.mkdir(parents=True, exist_ok=True)
+    target = pieces / resolved.name
+    relative = f"pieces/{resolved.name}"
+    if target.exists() and not filecmp.cmp(resolved, target, shallow=False):
+        index = 2
+        candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+        while candidate.exists() and not filecmp.cmp(
+            resolved, candidate, shallow=False
+        ):
+            index += 1
+            candidate = pieces / f"{resolved.stem}_{index}{resolved.suffix}"
+        target = candidate
+        relative = f"pieces/{target.name}"
+    if not target.exists():
+        shutil.copyfile(resolved, target)
+    return relative
 
 
 def write_html_export(
     panel: Panel, panel_dir, path, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None,
 ) -> pathlib.Path:
     """Build the export document (with the dialog options) and write it
     atomically to ``path``; the separate pieces/ folder is created next
@@ -190,6 +211,7 @@ def write_html_export(
         build_export_document(
             panel, panel_dir,
             include_attachments=include_attachments,
+            attachments_mode=attachments_mode,
             images_mode=images_mode,
             factory=factory,
             output_dir=path.parent,
@@ -265,36 +287,44 @@ def _page_overhead(panel: Panel) -> int:
 
 def estimate_export_sizes(
     panel: Panel, panel_dir, *, include_attachments: bool = True,
-    images_mode: str = "embedded", factory=None,
+    attachments_mode: str | None = None, images_mode: str = "embedded",
+    factory=None,
 ) -> dict:
     """Byte sizes of the data sections of the future export.
 
     Returns ``photo``, ``attachments`` and ``images`` (bytes of the files
-    that would be embedded in the page), ``pieces`` (the separate
-    ``pieces/`` folder when ``images_mode`` is "separate"), ``fixed``
-    (plotly.js + display engine, for display) and ``page`` (the rendered
-    page WITHOUT payloads — already includes the fixed scripts) and
-    ``total`` (the estimated HTML size). The payloads are embedded ONCE
-    (in the ar-data block; the page tags are filled by JavaScript at
-    display time), so the base64 footprint is counted once. No file is
-    hashed and no directory is walked: files in place are measured
-    directly, relocated ones use the size stored at enrolment — the
-    estimate stays instantaneous even on big trees. The JSON of the
-    spectra series (rebuilt from the files at export time) is not
-    included.
+    that would be embedded in the page), ``pieces`` (the shared separate
+    ``pieces/`` folder when ``images_mode`` or ``attachments_mode`` is
+    "separate" — pictures AND measurement files), ``fixed`` (plotly.js +
+    display engine, for display) and ``page`` (the rendered page WITHOUT
+    payloads — already includes the fixed scripts) and ``total`` (the
+    estimated HTML size). The payloads are embedded ONCE (in the ar-data
+    block; the page tags are filled by JavaScript at display time), so
+    the base64 footprint is counted once. No file is hashed and no
+    directory is walked: files in place are measured directly, relocated
+    ones use the size stored at enrolment — the estimate stays
+    instantaneous even on big trees. The JSON of the spectra series
+    (rebuilt from the files at export time) is not included.
     """
+    mode = attachments_mode or (
+        "embedded" if include_attachments else "none"
+    )
     photo = sum(_resolved_size(p.file, panel_dir, panel) for p in panel.photos)
     attachments = (
         sum(_resolved_size(m.source_file, panel_dir, panel)
             for m in panel.measurements)
-        if include_attachments else 0
+        if mode == "embedded" else 0
     )
     images = (
         images_bytes_total(panel, panel_dir)
         if images_mode == "embedded" else 0
     )
-    pieces = images_bytes_total(panel, panel_dir) \
-        if images_mode == "separate" else 0
+    pieces = 0
+    if images_mode == "separate":
+        pieces += images_bytes_total(panel, panel_dir)
+    if mode == "separate":
+        pieces += sum(_resolved_size(m.source_file, panel_dir, panel)
+                      for m in panel.measurements)
     fixed = len(plotly_js_source().encode("utf-8")) + \
         len(engine_js_source().encode("utf-8"))
     page = _page_overhead(panel)
@@ -344,8 +374,15 @@ def _photos_data(panel: Panel, panel_dir, include_attachments: bool) -> list[dic
 
 
 def _attachments_data(
-    panel: Panel, panel_dir, include_attachments: bool, factory=None,
+    panel: Panel, panel_dir, mode: str, factory=None, output_dir=None,
 ) -> list[dict]:
+    """Attachments section of the export.
+
+    ``mode`` is "embedded" (base64 data URI in the page), "separate"
+    (file copied to the shared ``pieces/`` folder; the entry carries the
+    relative path — the bootstrap fills the download links with it and
+    the HTML re-import reads it back) or "none" (metadata only).
+    """
     table = analysis_types(factory)
     result = []
     for measurement in panel.measurements:
@@ -366,7 +403,7 @@ def _attachments_data(
             "zone": zone.name if zone else _("(sans zone)"),
             "folder": f"{family_label} {status_label}",
         }
-        if include_attachments:
+        if mode != "none":
             path, state = file_integrity.resolve_ref(
                 measurement.source_file,
                 panel_dir,
@@ -374,7 +411,14 @@ def _attachments_data(
                 panel.data_roots,
             )
             if state == file_integrity.FileRef.RESOLVED and path is not None:
-                entry["data_uri"] = _data_uri(path, _guess_mime(path))
+                if mode == "separate":
+                    entry["data_uri"] = _copy_to_pieces(
+                        path,
+                        output_dir if output_dir
+                        else pathlib.Path(panel_dir).parent,
+                    )
+                else:
+                    entry["data_uri"] = _data_uri(path, _guess_mime(path))
         result.append(entry)
     return result
 

@@ -10,7 +10,6 @@ the future document is recomputed on every change.
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QGroupBox,
@@ -63,11 +62,26 @@ class ExportHtmlDialog(QDialog):
         self.radio_separate.toggled.connect(self.update_estimate)
         self.radio_none.toggled.connect(self.update_estimate)
 
-        self.attachments_box = QCheckBox(
-            _("Embarquer les fichiers de mesures (pièces jointes)"), self
+        attachments_group = QGroupBox(_("Fichiers de mesures"), self)
+        attachments_layout = QVBoxLayout(attachments_group)
+        self.radio_att_embedded = QRadioButton(
+            _("Embarqués dans la page (base64)"), attachments_group
         )
-        self.attachments_box.setChecked(True)
-        self.attachments_box.toggled.connect(self.update_estimate)
+        self.radio_att_separate = QRadioButton(
+            _("Dossier séparé « pieces/ » (même dossier que les images)"),
+            attachments_group,
+        )
+        self.radio_att_none = QRadioButton(
+            _("Références seules (fichiers absents de la page)"),
+            attachments_group,
+        )
+        self.radio_att_embedded.setChecked(True)
+        attachments_layout.addWidget(self.radio_att_embedded)
+        attachments_layout.addWidget(self.radio_att_separate)
+        attachments_layout.addWidget(self.radio_att_none)
+        self.radio_att_embedded.toggled.connect(self.update_estimate)
+        self.radio_att_separate.toggled.connect(self.update_estimate)
+        self.radio_att_none.toggled.connect(self.update_estimate)
 
         self.estimate_label = QLabel(self)
         self.estimate_label.setWordWrap(True)
@@ -80,7 +94,7 @@ class ExportHtmlDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(images_group)
-        layout.addWidget(self.attachments_box)
+        layout.addWidget(attachments_group)
         layout.addWidget(self.estimate_label)
         layout.addStretch(1)
         layout.addWidget(buttons)
@@ -96,11 +110,19 @@ class ExportHtmlDialog(QDialog):
         return "embedded"
 
     def include_attachments(self) -> bool:
-        return self.attachments_box.isChecked()
+        return self.attachments_mode() != "none"
+
+    def attachments_mode(self) -> str:
+        if self.radio_att_separate.isChecked():
+            return "separate"
+        if self.radio_att_none.isChecked():
+            return "none"
+        return "embedded"
 
     def options(self) -> dict:
         return {
             "include_attachments": self.include_attachments(),
+            "attachments_mode": self.attachments_mode(),
             "images_mode": self.images_mode(),
         }
 
@@ -109,7 +131,7 @@ class ExportHtmlDialog(QDialog):
     def update_estimate(self) -> None:
         sizes = html_export.estimate_export_sizes(
             self.panel, self.panel_dir,
-            include_attachments=self.include_attachments(),
+            attachments_mode=self.attachments_mode(),
             images_mode=self.images_mode(),
             factory=self.factory,
         )
@@ -121,9 +143,9 @@ class ExportHtmlDialog(QDialog):
                 size=_format_size(sizes["attachments"])
             ),
         ]
-        if self.images_mode() == "separate":
+        if self.images_mode() == "separate" or self.attachments_mode() == "separate":
             lines.append(
-                _("Dossier « pieces/ » (images) : {size}").format(
+                _("Dossier « pieces/ » (images et fichiers de mesures) : {size}").format(
                     size=_format_size(sizes["pieces"])
                 )
             )

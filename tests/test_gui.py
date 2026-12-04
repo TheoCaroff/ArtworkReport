@@ -1132,11 +1132,12 @@ def test_export_html_dialog_modes_and_estimate(app, tmp_path):
     assert "pieces/" in dialog.estimate_label.text()
 
     dialog.radio_none.setChecked(True)
-    dialog.attachments_box.setChecked(False)
+    dialog.radio_att_none.setChecked(True)
     assert dialog.images_mode() == "none"
     assert dialog.include_attachments() is False
     assert dialog.options() == {
         "include_attachments": False,
+        "attachments_mode": "none",
         "images_mode": "none",
     }
     window.close()
@@ -1164,7 +1165,7 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
 
     dialog = ExportHtmlDialog(window.panel, panel_dir, window.factory)
     dialog.radio_none.setChecked(True)
-    dialog.attachments_box.setChecked(False)
+    dialog.radio_att_none.setChecked(True)
     # exec() opens a modal loop: simulate the user clicking OK.
     dialog.exec = lambda: QDialog.DialogCode.Accepted
     monkeypatch.setattr(

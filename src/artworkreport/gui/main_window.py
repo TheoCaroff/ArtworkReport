@@ -992,7 +992,7 @@ class MainWindow(QMainWindow):
         try:
             html_export.write_html_export(
                 self.panel, self.panel_dir, target,
-                include_attachments=options["include_attachments"],
+                attachments_mode=options.get("attachments_mode"),
                 images_mode=options["images_mode"],
                 factory=self.factory,
             )

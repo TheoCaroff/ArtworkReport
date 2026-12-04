@@ -152,6 +152,16 @@ navigateur, sans installation, sans serveur ni connexion Internet
   (fichiers de données d'origine) embarquées en base64, référencées avec
   le SHA-256 du fichier d'origine.
 
+Le **dialogue d'export** permet de choisir le sort des fichiers, photos
+et pièces jointes séparément : embarqués dans la page (base64), **mis
+dans le dossier séparé `pieces/`** à côté du fichier HTML — images et
+fichiers de mesures partagent alors le **même dossier** — ou
+références seules. Le réimport relit aussi bien les fichiers embarqués
+que le dossier `pieces/` (SHA-256 vérifiés dans les deux cas). Une
+export sans base64 divise environ par deux la taille du HTML, utile
+quand le volume de mesures devient important (un export monolithique
+reste lisible jusqu'à quelques centaines de spectres).
+
 Deux blocs JSON embarqués (`ar-manifest`, `ar-data`) décrivent l'export et
 le panneau complet : le fichier exporté reste une source de données
 structurée, indépendante du logiciel, exploitable pour un réimport

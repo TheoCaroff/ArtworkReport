@@ -194,7 +194,7 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
 - **Sandbox agent** : Qt tourne en offscreen —
   `QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1
   LD_LIBRARY_PATH=/tmp/qtlibs/extracted/usr/lib/x86_64-linux-gnu python3 -m pytest tests -q`
-  (228 tests + 1 skip conditionnel à la date de ce fichier : la
+  (234 tests + 1 skip conditionnel à la date de ce fichier : la
    vérification `node --check` du bootstrap est sautée si Node.js
    est absent). Technique pour les bibliothèques
   système Qt (à refaire si `/tmp` a été vidé) :
@@ -315,7 +315,12 @@ courant (relire avec le profil actif ; adaptation tracée dans le journal).
    modes d'export livré** (`gui/export_html_dialog.py`) : mode des
    images (embarqué/séparé `pieces/`/références seules), pièces
    jointes, estimation de taille instantanée (page mesurée à vide +
-   données×4/3, aucune donnée n'étant écrite deux fois).
+   données×4/3, aucune donnée n'étant écrite deux fois). Les fichiers
+   de mesures ont leurs propres modes (embarqués/séparés `pieces/`/
+   références seules) ; en mode séparé ils partagent le dossier `pieces/`
+   avec les images, le HTML ne porte que des liens relatifs et le
+   réimport les lit aussi bien que les base64 (`_copy_to_pieces`,
+   collisions de noms en `nom_2.ext`).
 2. **Multi-panneau** : premier pas livré en v1.2 (objets ouverts
    simultanés, branche par objet dans l'arbre, fenêtre de vue par objet
    tabifiée par défaut, session multi-objets, import HTML en objet

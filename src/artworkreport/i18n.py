@@ -44,6 +44,12 @@ _TRANSLATIONS: dict[str, str] = {
         "Separate pieces/ folder next to the file",
     "Références seules (images absentes de la page)":
         "References only (pictures absent from the page)",
+    "Fichiers de mesures": "Measurement files",
+    "Embarqués dans la page (base64)": "Embedded in the page (base64)",
+    "Dossier séparé « pieces/ » (même dossier que les images)":
+        "Separate pieces/ folder (same folder as the pictures)",
+    "Références seules (fichiers absents de la page)":
+        "References only (files absent from the page)",
     "Embarquer les fichiers de mesures (pièces jointes)":
         "Embed the measurement files (attachments)",
     "Photo du panneau : {size}": "Panel picture: {size}",
@@ -51,6 +57,8 @@ _TRANSLATIONS: dict[str, str] = {
         "Attachments (measurement files): {size}",
     "Dossier « pieces/ » (images) : {size}":
         "pieces/ folder (pictures): {size}",
+    "Dossier « pieces/ » (images et fichiers de mesures) : {size}":
+        "pieces/ folder (pictures and measurement files): {size}",
     "Images embarquées : {size}": "Embedded pictures: {size}",
     "Options d'export": "Export options",
     "Dialogue d'options indisponible ({error}) — export avec les options par défaut.":
