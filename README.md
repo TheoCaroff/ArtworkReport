@@ -1,184 +1,179 @@
 # ArtworkReport
 
-Logiciel Python multiplateforme (Windows, Linux, macOS) de documentation,
-archivage et publication en science ouverte des analyses scientifiques
-réalisées sur des œuvres d'art. Il permet la création d'un export HTML contenant toutes les
-analyses réalisées, les commentaires associés et des vues de détail si besoin.
-Pour le moment, la visualisation des analyses ne concerne que certaines techniques
-1D (XRF, Raman, absorption optique, XRD, etc.).
-Les compositions chimiques ne sont pas encore prises en charge.
+A Python application (Windows, Linux, macOS) for documenting, archiving and
+publishing — in open science — the scientific analyses carried out on works
+of art. It creates an HTML report containing all the analyses performed, the
+associated comments and, where relevant, detail views. For the time being,
+analysis visualisation is limited to 1D techniques (XRF, Raman, optical
+absorption, XRD, etc.). Chemical compositions are not yet supported.
 
-Le logiciel ne fait aucun traitement scientifique : il centralise, organise,
-visualise et publie des mesures réalisées et traitées avec d'autres
-logiciels.
-- **Base JSON par objet** : chaque objet est matérialisé par un fichier JSON, lisible par un humain,
-  indépendant du logiciel.
+The software performs no scientific processing: it centralises, organises,
+visualises and publishes measurements acquired and processed with other
+software.
 
-- **Fichiers intacts** : les fichiers scientifiques et les images restent dans leurs
-  répertoires d'origine, jamais déplacés ni modifiés. Les fichiers sont liés par leur chemin
-  relatif ; un fichier d'ancrage est placé dans les répertoires de mesure, permettant la
-  relocalisation après renommage ou déplacement des dossiers (ou du fichier JSON).
+- **JSON database per object**: each object is materialised by a single JSON
+  file, human-readable and independent of the software.
+- **Files left untouched**: scientific files and images stay in their
+  original directories, never moved or modified. Files are linked by
+  relative path; an anchor file is placed in the measurement directories so
+  that data can be relocated after directories (or the JSON database) are
+  renamed or moved.
+- **Objects and zones**: integrates a photograph of the object with zoom and
+  pan, manual zone drawing (polygons, rectangles or points) in the GUI,
+  permanent zone identifiers independent of names, free classification into
+  groups and subgroups, and free-form comments.
+- **Measurements**: measurements are attached to zones. An option associates
+  measurements with zones automatically (matching between file names, zone
+  names and zone alternate names). When a measurement is named XXX-AY where
+  Y is a digit, it is attached to zone XXX-A (e.g. Vert_C2 is attached to
+  zone Vert_C). Measurements can also be imported manually into a zone; the
+  measurement type is recognised through YAML profiles (see below). Each
+  measurement family has two statuses: raw and processed.
+- **Reading profiles**: currently CSV, TXT, MCA, textual and XRDML
+  (PANalytical diffractometry) formats are supported, interpreted through
+  declarative YAML profiles (encoding, separators, decimals, metadata,
+  quantities and units) without touching the Python code — so that a
+  reading profile can be adapted to each file.
+- **Self-contained interactive HTML export**: a single `.html` file (or a
+  `pieces/` folder next to it) including the photograph and the defined
+  zones. Compatible measurements are plotted with Plotly through the same
+  renderer as the main application. Tables and photos of zones and
+  measurements are exported too, and the HTML allows downloading the
+  original data files — viewable in a browser with no installation, no
+  server and no Internet connection. The HTML report can also be imported
+  back (see below).
 
-- **Objets et zones** : intègre une photographie de l'objet avec zoom/déplacement,
-  délimitation manuelle de zones (polygones, rectangles ou points) dans l'interface
-  graphique, identifiants de zones permanents indépendants des noms, classification libre en
-  groupes et sous-groupes, commentaires libres.
+## Installation, tests and running
 
-- **Mesures** : les mesures sont attachées à des zones.
-  Une option existe pour associer automatiquement des mesures à une zone
-  (correspondance noms de fichiers ↔ noms de zones et noms alternatifs de zones).
-  Quand la mesure est de la forme XXX-AY où Y est un chiffre, elle est rattachée à la zone XXX-A (par exemple Vert_C2 est rattaché à la zone Vert_C).
-  Il est aussi possible d'importer manuellement une mesure dans une zone ; la reconnaissance du
-  type de mesure est effectuée via des profils YAML (voir plus bas).
-  Pour chaque famille de mesure, deux statuts existent : brut et traité.
-
-- **Profils de lecture** : actuellement les formats CSV, TXT, MCA, textuels et XRDML
-  (diffractométrie PANalytical) sont pris en charge, interprétés via des profils YAML déclaratifs
-  (encodages, séparateurs, décimales, métadonnées, grandeurs et unités),
-  sans modifier le code Python. Cela permet d'adapter les profils de lecture à chaque fichier.
-
-- **Export HTML interactif autonome** : un fichier
-  `.html` unique autoportant (ou avec un dossier `pieces/` à côté) incluant la photo et les zones définies.
-  Les mesures compatibles sont affichées avec Plotly via le même afficheur que celui du programme principal.
-  Sont exportés les tableaux, photos des zones et mesures. Le HTML permet le téléchargement des
-  fichiers de données d'origine — consultable dans un navigateur sans
-  installation, sans serveur ni connexion Internet.
-  Le réimport de ce fichier HTML est possible (voir plus bas).
-
-## Installation, tests et lancement
-
-Python ≥ 3.10 est requis.
+Python ≥ 3.10 is required.
 
 ```bash
-# Installation avec l'interface graphique
+# Install with the GUI
 pip install -e .[gui]
 
-# Installation avec en plus les outils de développement (tests)
+# Install with the development tools (tests) as well
 pip install -e .[dev,gui]
 
-# Lancer la suite de tests
+# Run the test suite
 python -m pytest tests -q
 
-# Lancer l'interface graphique
+# Run the GUI
 artworkreport-gui
-# ou
+# or
 python -m artworkreport.gui.main_window
 ```
 
-## L'interface graphique en bref
+## The GUI at a glance
 
-L'écran est composé de **fenêtres ancrables** que l'on arrange librement :
-Liste objet (arbre des zones), Visuel du panneau (photo), Zone d'analyse,
-Mesure, et une fenêtre d'analyse par technique (XRF, OAS, Raman, XRD).
-Chaque fenêtre peut être déplacée, dockée à la fenêtre principale, regroupée
-en onglets ou détachée en fenêtre flottante. La disposition est mémorisée
-d'une session à l'autre ; **Affichage → « Rétablir la disposition par
-défaut »** remet l'agencement d'usine.
+The screen is made of freely arrangeable dockable windows: the Object list
+(zone tree), the Panel view (photo), Analysis zones, Measurements, and one
+analysis window per technique (XRF, OAS, Raman, XRD). Each window can be
+moved, docked to the main window, grouped into tabs or floated as an
+independent window. The layout is remembered between sessions; **View →
+"Restore default layout"** restores the factory arrangement.
 
-Chaque barre de titre porte des boutons dédiés :
+Each title bar carries dedicated buttons:
 
-- **🔒 Verrouiller** : fige la fenêtre dans sa position actuelle — impossible
-  de la déplacer par erreur ; re-cliquer déverrouille.
-- **⚓ Indocable** : détache la fenêtre si besoin et lui interdit tout
-  re-ancrage à la fenêtre principale, pour la poser librement au-dessus
-  d'elle ; aucune zone d'ancrage n'apparaît au glissement. Re-cliquer
-  réautorise l'ancrage.
-- **⧉ Détacher / ré-ancrer** et **✕ Fermer** (réaffichage via le menu
-  Affichage).
+- **🔒 Lock**: freezes the window in its current position — it cannot be
+  moved by mistake; click again to unlock.
+- **⚓ Undockable**: floats the window if needed and forbids any further
+  re-docking to the main window, so it can rest freely above it; no docking
+  area appears while dragging. Click again to allow docking again.
+- **⧉ Float / re-dock** and **✕ Close** (reopen from the View menu).
 
-L'interface est bilingue français / anglais : langue détectée au démarrage
-(locale du système), choix manuel persistant dans **Affichage → Langue**.
+The interface is bilingual (French/English): the language is detected at
+startup (system locale) and can be set manually — persistently — in
+**View → Language**.
 
-## Utilisation de base
+## Basic workflow
 
-1. **Créer un objet et importer la photo** — Fichier → « Nouveau panneau… »
-   choisit un dossier de travail ; la photographie de l'œuvre est référencée
-   (jamais copiée ni modifiée) et affichée avec zoom et déplacement.
-2. **Délimiter des zones d'analyse** — menu Zone : polygone sommet par
-   sommet, rectangle au cliquer-glisser ou zone-point. Les contours se
-   retouchent par poignées, la visibilité se pilote par les cases de l'arbre
-   (Liste objet). Chaque zone porte un nom, un groupe (ex. la couleur), un
-   sous-groupe, un commentaire et des **noms alternatifs**.
-3. **Nommer intelligemment** — les noms alternatifs d'une zone permettent
-   l'association automatique de tous les fichiers dont le nom mentionne
-   l'un d'eux (prioritaires sur les noms de zones) : utile quand les
-   fichiers proviennent de plusieurs instruments avec des conventions de
-   nommage différentes, sans renommer ni les fichiers ni les zones.
-4. **Importer les mesures par lot** — Outils → « Importer les données par
-   type… » : on déclare un ou plusieurs dossiers par bloc instrumental
-   (Raman brut, OAS brut — TVIS et TNIR dans le même dossier —, XRF, XRD,
-   archives…). Seuls les fichiers dont le nom correspond à une zone déjà
-   identifiée (ou à un de ses noms alternatifs) sont attachés ; le
-   compte-rendu est court : imports, ambiguïtés, formats non reconnus. Un
-   fichier déjà présent (même SHA-256) n'est jamais réimporté.
-5. **Localiser les mesures sur la photo** — chaque mesure peut recevoir un
-   point de localisation (nom + position en pixels) : le point apparaît sous
-   sa zone dans l'arbre, se sélectionne au clic sur la photo et pilote
-   l'affichage de la courbe.
-6. **Inspecter** — double-clic sur une mesure : le **lecteur de spectre**
-   (fenêtre indépendante) trace la courbe. Chaque zone et chaque mesure
-   peuvent porter des **images libres** (MEB, détail, carte XRF…) avec
-   libellé et visionneuse zoom/pan/rotation.
-7. **Exporter le rapport HTML** — Fichier → « Exporter le rapport HTML… »
-   produit le rapport autonome décrit plus bas. Les modifications non
-   enregistrées sont signalées à la fermeture de l'application.
+1. **Create an object and import the photo** — File → "New panel…" picks a
+   working directory; the photograph of the object is referenced (never
+   copied or modified) and displayed with zoom and pan.
+2. **Draw analysis zones** — Zone menu: polygon (vertex by vertex),
+   click-and-drag rectangle or point zone. Contours are edited with
+   handles; visibility is controlled from the tree checkboxes (Object
+   list). Each zone carries a name, a group (e.g. the colour), a subgroup,
+   a comment and **alternate names**.
+3. **Name smartly** — a zone's alternate names let every file whose name
+   mentions one of them be attached automatically (they take priority over
+   zone names). Useful when files come from several instruments with
+   different naming conventions, without renaming either files or zones.
+4. **Batch import measurements** — Tools → "Import data by type…": declare
+   one or more directories per instrumental block (raw Raman, raw OAS —
+   TVIS and TNIR in the same folder —, XRF, XRD, archives…). Only files
+   whose name matches an already identified zone (or one of its alternate
+   names) are attached; the report is short: imports, ambiguities,
+   unrecognised formats. A file already present (same SHA-256) is never
+   imported twice.
+5. **Locate measurements on the photo** — each measurement can receive a
+   localisation point (name + pixel position); the point appears under its
+   zone in the tree, is selected by clicking the photo, and drives the
+   curve display.
+6. **Inspect** — double-click a measurement to open the **spectrum viewer**
+   (an independent window) and plot the curve. Zones and measurements can
+   both carry free images (SEM, detail, XRF map…) with a label and a
+   zoom/pan/rotate viewer.
+7. **Export the HTML report** — File → "Export HTML report…" produces the
+   self-contained report described below. Unsaved changes are reported when
+   the application closes.
 
-## Plusieurs objets en parallèle et réimport du HTML
+## Multiple objects in parallel and HTML re-import
 
-Plusieurs objets peuvent être ouverts en même temps, et un rapport HTML
-exporté peut redevenir un objet de travail :
+Several objects can be open at the same time, and an exported HTML report
+can become a working object again:
 
-- **Liste objet** : chaque objet ouvert apparaît comme une racine
-  « Objet : nom » portant ses groupes, zones et points ; les cases à cocher
-  de chaque branche pilotent la visibilité de son seul objet.
-- **Fenêtre de vue par objet** : la fenêtre où apparaît l'image d'un objet
-  porte le nom de l'objet ; les vues sont groupées en onglets par défaut,
-  détachables ensuite comme n'importe quelle fenêtre ancrable.
-- **Objet actif** : la dernière interaction (arbre, photo, courbe) pilote
-  « Zone d'analyse », « Mesure », les menus, l'export et l'import HTML, et
-  les fenêtres d'analyse.
-- **Fenêtres d'analyse multi-objets** : elles agrègent les mesures de tous
-  les objets ouverts dont une zone adaptée est cochée (libellés préfixés
-  par le nom de l'objet).
-- **Session** : tous les objets ouverts (et l'objet actif) sont rouverts
-  silencieusement au lancement suivant, disposition des fenêtres comprise.
+- **Object list**: each open object appears as an "Object: name" root
+  carrying its groups, zones and points; each branch's checkboxes control
+  the visibility of that object only.
+- **One view window per object**: the window showing an object's image is
+  titled with the object's name; views are grouped in tabs by default and
+  can later be floated like any dockable window.
+- **Active object**: the last interaction (tree, photo, curve) drives
+  Analysis zones, Measurements, the menus, HTML export/import and the
+  analysis windows.
+- **Multi-object analysis windows**: they aggregate the measurements of all
+  open objects with a checked matching zone (labels prefixed with the
+  object name).
+- **Session**: all open objects (and the active one) are silently reopened
+  at the next launch, window layout included.
 
-### Importer un rapport HTML
+### Importing an HTML report
 
-Menu **Fichier → « Importer un rapport HTML… »** : un rapport exporté
-devient à nouveau un objet de travail, **ajouté aux objets déjà ouverts**
-(il devient l'objet actif). L'application vérifie le format et la version du
-fichier, reconstruit l'objet complet (identifiants permanents, zones,
-mesures, points, commentaires) et extrait les fichiers embarqués — photo,
-fichiers de mesures, images — dans un dossier de données choisi à l'import,
-chacun vérifié par son SHA-256. Les profils de lecture non natifs embarqués
-sont matérialisés à côté des données et relisent les spectres exactement
-comme à l'export. Les éléments non embarqués (export sans pièces jointes ou
-sans images) restent à relocaliser, signalés explicitement, jamais rattachés
-en silence. Si une base du même objet existe déjà à l'emplacement choisi, le
-remplacement est demandé (l'ancienne version est conservée en `.bak`).
+**File → "Import an HTML report…"**: an exported report becomes a working
+object again, **added to the objects already open** (and becomes the active
+object). The application checks the file format and version, rebuilds the
+complete object (permanent identifiers, zones, measurements, points,
+comments) and extracts the embedded files — photo, measurement files,
+images — into a data directory chosen at import time, each one verified by
+its SHA-256. Embedded non-native reading profiles are materialised next to
+the data and read the spectra exactly as at export time. Elements that were
+not embedded (export without attachments or images) remain to be
+relocated, explicitly reported, never silently re-attached. If a database
+for the same object already exists at the chosen location, replacement is
+requested (the old version is kept as `.bak`).
 
-C'est aussi le moyen de transmettre un objet complet : celui qui reçoit le
-fichier HTML (et son dossier `pieces/` le cas échéant) retrouve un objet de
-travail sans aucune configuration.
+This is also the way to hand over a complete object: whoever receives the
+HTML file (and its `pieces/` folder, if any) gets a working object with no
+configuration at all.
 
-## Les YAML : profils de lecture et fenêtres d'analyse
+## YAML files: reading profiles and analysis windows
 
-Deux familles de fichiers YAML déclaratifs étendent le logiciel sans
-toucher au code : les **profils de lecture** (racine `profile:`) et les
-**familles d'analyse** (racine `analysis:`). Ils se posent dans un dossier
-de profils utilisateur ; toute définition utilisée est embarquée dans la
-base de l'objet (et dans l'export HTML), si bien qu'un objet rouvert ou
-importé ailleurs relit ses données sans aucune configuration.
+Two families of declarative YAML files extend the software without touching
+the code: **reading profiles** (root key `profile:`) and **analysis
+families** (root key `analysis:`). They are placed in user profile
+directories; every definition in use is embedded in the object's database
+(and in the HTML export), so an object reopened or imported elsewhere reads
+its data with no configuration at all.
 
-### YAML de lecture des mesures
+### YAML for reading measurements
 
-Un profil de lecture décrit comment interpréter un fichier de mesures :
-règles de reconnaissance, encodage, séparateur, décimales, métadonnées,
-grandeurs et unités, statut (brut / traité). Les profils embarqués couvrent
-le XRF brut (MCA) et traité, le Raman brut et traité, l'OAS brut (TVIS et
-TNIR) et traité, le XRDML PANalytical (XRD) et les archives génériques.
-Pour un nouveau format, un YAML suffit :
+A reading profile describes how to interpret a measurement file:
+recognition rules, encoding, separator, decimals, metadata, quantities and
+units, status (raw/processed). The built-in profiles cover raw (MCA) and
+processed XRF, raw and processed Raman, raw (TVIS and TNIR) and processed
+OAS, PANalytical XRDML (XRD) and generic archives. A new format only needs
+a YAML file:
 
 ```yaml
 profile:
@@ -202,11 +197,11 @@ profile:
     analysis: oas
 ```
 
-La section facultative `import:` rattache le profil à un bloc de l'import
-par type (`key`, `label`) et à une famille d'analyse (`analysis:`), donc à
-une fenêtre d'analyse. La section facultative `fields:` relie des
-métadonnées lues dans le fichier aux champs propres de la mesure
-(λ d'excitation Raman, λ du tube XRD…) :
+The optional `import:` section attaches the profile to a block of the
+by-type import (`key`, `label`) and to an analysis family (`analysis:`),
+i.e. to an analysis window. The optional `fields:` section links metadata
+read from the file to measurement-specific fields (Raman excitation
+wavelength, XRD tube wavelength…):
 
 ```yaml
 profile:
@@ -214,52 +209,50 @@ profile:
   # …
   fields:
     excitation_nm:
-      keys: [excitation, excitation_nm]   # facultatif : auto-lecture d'en-tête
+      keys: [excitation, excitation_nm]   # optional: auto-read from header
       default: 532
 ```
 
-**Archiver sans lire : le lecteur « archive ».** Un profil déclarant
-`data: {reader: archive}` rattache le fichier comme mesure (SHA-256,
-export, réimport) **sans jamais lire son contenu** : aucune courbe, aucune
-fenêtre d'analyse. C'est le moyen d'archiver des formats que le logiciel ne
-sait pas lire (HDF5, formats propriétaires…) : le fichier est référencé,
-exporté et téléchargeable depuis le rapport, mais son contenu reste hors de
-portée du logiciel. La reconnaissance du fichier est définie dans le YAML
-(extension, motif de nom de fichier…) ; un profil sans critère de
-reconnaissance est ignoré, afin de ne jamais capter les fichiers d'un autre
-profil. Un profil natif `archive_generic` est fourni pour l'extension
-`.arch` ; pour un autre format, copiez et adaptez ce modèle :
+**Archiving without reading: the "archive" reader.** A profile declaring
+`data: {reader: archive}` attaches the file as a measurement (SHA-256,
+export, re-import) without ever reading its content: no curve, no analysis
+window. This is the way to archive formats the software cannot read (HDF5,
+proprietary formats…): the file is referenced, exported and downloadable
+from the report, but its content stays out of the software's reach.
+Recognition is defined in the YAML (extension, file-name pattern…); a
+profile without any recognition rule is ignored, so it can never capture
+another profile's files. A built-in `archive_generic` profile is provided
+for the `.arch` extension; for other formats, copy and adapt this
+template:
 
 ```yaml
 profile:
   id: archive_h5
   version: "1.0"
   recognition:
-    extension: [.h5, .hdf5]        # ou filename_contains_any: [NEUTRON], etc.
+    extension: [.h5, .hdf5]        # or filename_contains_any: [NEUTRON], etc.
   data:
     reader: archive
   representation: file
   status: raw
   import:
     key: archive_h5
-    label: "Archive HDF5"
+    label: "HDF5 archive"
 ```
 
-**Quand un profil change, les mesures suivent** : l'affichage relit
-toujours les fichiers avec le profil courant (grandeurs, unités, statut
-brut/traité…), même pour les mesures déjà enregistrées ; l'adaptation est
-tracée dans le journal de l'objet. La fenêtre « Mesure » (onglet
-« Profil ») permet aussi de réassigner une mesure à un autre profil :
-le fichier est relu, le type, les grandeurs et le statut suivent le nouveau
-profil, le point, le nom et le commentaire sont conservés, et le fichier
-d'origine n'est jamais modifié.
+**When a profile changes, measurements follow**: the display always re-reads
+files with the current profile (quantities, units, raw/processed status…),
+even for measurements enrolled earlier; the adaptation is recorded in the
+object's journal. The Measurement window ("Profile" tab) can also reassign a
+measurement to another profile: the file is read again, and type, quantities
+and status follow the new profile, while the point, name and comment are
+kept; the original file is never modified.
 
-### YAML des fenêtres d'analyse
+### YAML for analysis windows
 
-Chaque fenêtre d'analyse (XRF, OAS, Raman, XRD) est pilotée par une
-**famille d'analyse** déclarative, racine `analysis:` : identifiant,
-libellés, modes d'axes disponibles, valeurs par défaut et options. Exemple
-de la famille OAS embarquée :
+Every analysis window (XRF, OAS, Raman, XRD) is driven by a declarative
+analysis family (root key `analysis:`): identifier, labels, available axis
+modes, defaults and options. Example of the built-in OAS family:
 
 ```yaml
 analysis:
@@ -274,95 +267,102 @@ analysis:
     rainbow: true
 ```
 
-**Conditions de création** : une fenêtre d'analyse apparaît au menu
-Affichage dès qu'un objet utilise un profil de lecture rattaché à la
-famille (`analysis: <id>` dans la section `import:` du profil). Il suffit
-donc de déposer un YAML `analysis:` dans un dossier de profils et un profil
-de lecture qui s'y réfère — aucune ligne de code pour une nouvelle technique
-d'affichage classique.
+**How to create one**: an analysis window appears in the View menu as soon
+as an object uses a reading profile attached to that family
+(`analysis: <id>` in the profile's `import:` section). All it takes is to
+drop an `analysis:` YAML file into a profile directory, together with a
+reading profile referring to it — no line of code for a new technique with
+a classic display.
 
-**Limites** : les modes d'axes (`x_modes`, `y_modes`) sont choisis parmi
-les conversions que le moteur d'affichage partagé sait déjà calculer
-(nm, cm⁻¹, eV, canal, 2θ, d, absorbance, transmittance…) ; une conversion
-physique nouvelle exige une évolution du code. De même les options
-(`features`) — arc-en-ciel des couleurs absorbées, λ par mesure, axe canal,
-groupes de λ — forment un catalogue figé : un YAML ne peut en inventer de
-nouvelles, seulement activer celles qui existent. Les familles non natives
-utilisées voyagent avec l'export HTML et sont matérialisées à l'import,
-comme les profils.
+**Limits**: the axis modes (`x_modes`, `y_modes`) are chosen among the
+conversions the shared display engine can already compute (nm, cm⁻¹, eV,
+channel, 2θ, d, absorbance, transmittance…); a physically new conversion
+requires a code change. Likewise the options (`features`) — absorbed-colour
+rainbow, per-measurement λ, channel axis, λ groups — form a fixed catalogue:
+a YAML can only activate existing ones, not invent new ones. Non-native
+families in use travel with the HTML export and are materialised at import,
+like profiles.
 
-## Export HTML autonome
+## Self-contained HTML export
 
-Un **seul fichier `.html` autoportant**, à ouvrir dans n'importe quel
-navigateur, sans installation, sans serveur ni connexion Internet (plotly.js
-est embarqué). Il contient :
+A single, self-contained `.html` file, openable in any browser with no
+installation, no server and no Internet connection (plotly.js is
+embedded). It contains:
 
-- un **sommaire** fixe en haut de page (Visualisation, Zones, Mesures,
-  Photos des zones et mesures) ;
-- la **visualisation** : photo de l'objet à gauche, spectres à droite
-  (onglets XRF / OAS / Raman / XRD) avec les mêmes contrôles que les
-  fenêtres d'analyse ; les **zones cliquables** sont dessinées sur leur
-  seule photo, cercles et traits gardant une taille apparente constante
-  quelle que soit la résolution de la photo ;
-- l'**arbre des zones** : cocher ou décocher filtre les courbes affichées ;
-  cliquer une zone sur la photo la met en évidence ;
-- les **mesures** regroupées par statut (traitées avant brutes), chaque
-  fichier source étant téléchargeable individuellement ou par lots :
-  boutons « Télécharger par zone (zip) » et « Télécharger par type (zip) »
-  (archives assemblées dans le navigateur, sans serveur) ;
-- les photos des zones et des mesures et toutes les pièces jointes,
-  référencées avec le SHA-256 du fichier d'origine.
+- a fixed **table of contents** at the top (Visualisation, Zones,
+  Measurements, Zone and measurement photos);
+- the **visualisation**: the object's photo on the left, spectra on the
+  right (XRF / OAS / Raman / XRD tabs) with the same controls as the
+  analysis windows; **clickable zones** are drawn on their own photo only,
+  circles and strokes keeping a constant apparent size whatever the photo
+  resolution;
+- the **zone tree**: checking and unchecking filters the displayed curves;
+  clicking a zone on the photo highlights it;
+- **measurements** grouped by status (processed before raw), each source
+  file downloadable individually or in batches via the "Download by zone
+  (zip)" and "Download by type (zip)" buttons (archives assembled in the
+  browser, no server);
+- zone and measurement photos and all attachments, referenced with the
+  SHA-256 of the original file.
 
-Le **dialogue d'export** permet de choisir séparément le sort des images et
-des fichiers de mesures : embarqués dans la page (base64), mis dans le
-dossier `pieces/` à côté du fichier HTML, ou références seules. Un export
-sans base64 divise environ par deux la taille du HTML, utile quand le
-volume de mesures devient important (un export monolithique reste lisible
-jusqu'à quelques centaines de spectres). Les données embarquées ne figurent
-qu'une seule fois dans le fichier ; deux blocs JSON (`ar-manifest`,
-`ar-data`) décrivent l'export et l'objet complet : le rapport reste une
-source de données structurée, indépendante du logiciel, réimportable telle
-quelle.
+The **export dialog** lets you choose separately how images and measurement
+files are handled: embedded in the page (base64), put in the `pieces/`
+folder next to the HTML file, or references only. An export without base64
+halves the HTML size, useful when the measurement volume grows (a
+monolithic export remains readable up to a few hundred spectra). Embedded
+data appears only once in the file; two JSON blocks (`ar-manifest`,
+`ar-data`) describe the export and the complete object: the report remains
+a structured, software-independent data source that can be re-imported as
+is.
 
+## Guarantees
 
-## Création du code
+- Scientific files are always opened read-only, never moved, copied or
+  modified during use.
+- Every file reference is confirmed by SHA-256; a modified file is
+  reported and never silently re-attached.
+- Renamed or moved directories are found again through the anchor files
+  travelling with them.
+- The JSON database is human-readable, versioned (`schema_version`),
+  schema-validated and written atomically with a `.bak` backup.
 
-Le code de ce dépôt a été écrit avec l'assistance d'un modèle de langage,
-**GLM 5.3 Flash** de Z.ai, servi via la plateforme Mistral AI (assistant de
-code Vibe), à partir des besoins, des données d'exemple et des corrections
-décrits par le propriétaire du dépôt.
+## Code creation
 
-- **Licence du modèle** : GLM 5.3 Flash est un modèle tiers dont les poids
-  sont publiés sous licence **MIT** (Z.ai — Copyright (c) 2026 Z.ai). Il est
-  servi sans modification par Mistral AI, dont l'utilisation relève des
-  conditions de la plateforme (https://mistral.ai/terms).
-- **Coût** : développement réalisé pour un coût API équivalent d'environ
-  **17 € + 5 €** (toutes versions confondues).
-- **Rôle du propriétaire du dépôt** : chaque fonctionnalité est spécifiée,
-  testée et validée par le propriétaire sur ses propres données (essais de
-  laboratoire réels) avant d'être fusionnée ; les jeux de tests automatisés
-  (`tests/`) valident la logique du code à chaque évolution.
-- Les fichiers scientifiques restent la propriété et la responsabilité de
-  leurs auteurs : le logiciel et son assistant n'y touchent jamais (lecture
-  seule, fichiers jamais déplacés ni modifiés).
+The code in this repository was written with the assistance of the GLM
+5.3 Flash large language model from Z.ai, served through the Mistral AI
+platform (the Vibe coding assistant), based on the needs, sample data and
+corrections described by the repository owner.
+
+- **Model licence**: GLM 5.3 Flash is a third-party model whose weights are
+  published under the **MIT** licence (Z.ai — Copyright (c) 2026 Z.ai). It
+  is served unmodified by Mistral AI, whose use is governed by the
+  platform's terms (https://mistral.ai/terms).
+- **Cost**: development was carried out for an API-equivalent cost of about
+  **€17 + €5** (all versions combined).
+- **Role of the repository owner**: every feature is specified, tested and
+  validated by the owner on their own data (real laboratory trials) before
+  being merged; automated test suites (`tests/`) validate the code logic at
+  every step.
+- Scientific files remain the property and responsibility of their authors:
+  neither the software nor its assistant ever touches them (read-only, and
+  never moved or modified).
 
 ## Licences
 
-ArtworkReport est distribué sous licence **GNU GPL v3**
+ArtworkReport is distributed under the **GNU GPL v3** licence
 ([LICENSE](LICENSE)).
 
-Cette licence ne concerne que le logiciel. Les fichiers scientifiques
-référencés par une base de données restent la propriété de leurs auteurs :
-le logiciel ne fait que les lire (jamais les modifier), et l'export HTML
-publié avec peut être placé par son auteur sous la licence de son choix.
+This licence only covers the software. The scientific files referenced by
+the database remain the property of their authors: the software only reads
+them (never modifies them), and a published HTML report can be placed by
+its author under whatever licence they choose.
 
-L'application fait appel aux bibliothèques suivantes, citées conformément
-aux conditions de redistribution :
+The application uses the following libraries, credited here in accordance
+with their redistribution terms:
 
-- **Qt / PySide6** — interface graphique : licence **LGPL-3.0** (utilisée
-  sous forme non modifiée, chargée dynamiquement ; remplaçable à volonté, cf.
-  [qt.io/licensing](https://www.qt.io/licensing/)).
-- **PyYAML** — lecture des profils YAML : licence MIT.
-- **jsonschema** (et ses dépendances) — validation de la base JSON : licences
-  MIT et apparentées.
-- **plotly** (export HTML interactif) : licence MIT.
+- **Qt / PySide6** — GUI: **LGPL-3.0** licence (used unmodified, dynamically
+  linked; replaceable at will, see [qt.io/licensing](https://www.qt.io/licensing/)).
+- **PyYAML** — YAML profile reading: MIT licence.
+- **jsonschema** (and its dependencies) — JSON database validation: MIT and
+  related licences.
+- **plotly** (interactive HTML export): MIT licence.
