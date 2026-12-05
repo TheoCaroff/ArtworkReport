@@ -2,37 +2,46 @@
 
 Logiciel Python multiplateforme (Windows, Linux, macOS) de documentation,
 archivage et publication en science ouverte des analyses scientifiques
-réalisées sur des œuvres d'art (XRF, Raman, absorption optique, composition
-chimique, etc.).
+réalisées sur des œuvres d'art. Il permet la création d'un export HTML contenant toutes les
+analyses réalisés, les commentaires associé et des vue de détail si besoin.
+Pour le moment la visualisation des analyses ne concerne que certaine technique
+1D (XRF, Raman, absorption optique, XRD, etc.).
+Les compositions chimiques ne sont pas encore prise en charge.
 
 Le logiciel ne fait aucun traitement scientifique : il centralise, organise,
 visualise et publie des mesures réalisées et traitées avec d'autres
 logiciels.
+- **Base JSON par objet** : chaque objet est matérialisé par une fichier JSON,  lisible par un humain,
+  indépendante du logiciel. 
+  
+- **Fichiers intacts** : les fichiers scientifiques et images restent dans leurs
+  répertoires d'origine, jamais déplacés ni modifiés. Le fichier sont liée par leur chemin relatif, un fichier d'ancrage est placé dans les répertoire de mesure permettant la relocalisation
+  après renommage ou déplacement des dossiers (ou du fichier JSON).
+  
+- **Objets et zones** : intègre une photographique de l'objet avec zoom/déplacement,
+  délimitation manuelle de zones (polygones, rectangles ou points) dans l'interface
+  graphique, identifiants des zones est permanents indépendants des noms, classification libre en
+  groupes et sous-groupes, commentaires libres.
+  
+- **Mesures** : les mesures sont attachés à des zones.
+  Un option existe pour associé automatiquement des mesures à une zone
+  (correspondance noms de fichiers ↔ noms de zones et noms alternatifs de zones.
+  Quand la mesure est de la forme XXX-AY où Y est un chiffre, elle est rattaché à la zone XXX-A (par exemple Vert_C2 est rattaché à la zone Vert_C).
+  Il est aussi possible d'importer manuellement une mesure dans une zone, la reconnaissance du type de mesure est effectuée via des profil YAML (voir plus bas).
+  Pour chaque famille de mesure, deux statues existe, brut et traité.
 
-- **Panneaux et zones** : photographies avec zoom/déplacement, délimitation
-  manuelle de zones (polygones, rectangles ou points) dans l'interface
-  graphique, identifiants permanents indépendants des noms, groupes et
-  sous-groupes, commentaires libres.
-- **Mesures** : association automatique (correspondance noms de fichiers ↔
-  noms de zones et noms alternatifs de zones, points numérotés comme
-  `Vert_C2` rattachés à la zone `Vert_C` faute de zone dédiée) avec
-  correction manuelle, import par lot (par type d'instrument), métadonnées,
-  statut (brut / traité / interprété) et relations brut → traité.
-- **Fichiers intacts** : les fichiers scientifiques restent dans leurs
-  répertoires d'origine, jamais déplacés ni modifiés ; référencement
-  résilient (chemin relatif + fichier d'ancrage + SHA-256) et relocalisation
-  après renommage ou déplacement des dossiers.
-- **Profils de lecture** : formats CSV, TXT, MCA, textuels et XRDML
-  (diffractométrie PANalytical) interprétés via des profils YAML déclaratifs
+- **Profils de lecture** : actuellement les formats CSV, TXT, MCA, textuels et XRDML
+  (diffractométrie PANalytical) sont prise en charge, interprétés via des profils YAML déclaratifs
   (encodages, séparateurs, décimales, métadonnées, grandeurs et unités),
-  sans modifier le code Python.
-- **Base JSON par panneau** : lisible par un humain, indépendante du
-  logiciel, sauvegarde atomique.
-- **Export HTML interactif autonome** (finalité principale) : un fichier
-  `.html` unique autoportant — photo + zones cliquables, spectres Plotly
-  intégrés, tableaux, photos des zones et mesures, téléchargement des
+  sans modifier le code Python. Cela permet d'adapter les profils de lecture à chaque fichier.
+
+- **Export HTML interactif autonome** : un fichier
+  `.html` unique autoportant (ou avec dossier piece à coté) incluant la photo et les zones définie zones.
+  Les mesures comptabile son affiché avec Plotly via le même afficheur que celui du programme principale.
+  Sont exporté les tableaux, photos des zones et mesures. Le HTML permet le téléchargement des
   fichiers de données d'origine — consultable dans un navigateur sans
   installation, sans serveur ni connexion Internet.
+  Le réimporte de ce fichier HTLM est possible (voir plus bas).
 
 ## Installation, tests et lancement
 
@@ -313,16 +322,6 @@ qu'une seule fois dans le fichier ; deux blocs JSON (`ar-manifest`,
 source de données structurée, indépendante du logiciel, réimportable telle
 quelle.
 
-## Garanties
-
-- les fichiers scientifiques sont toujours ouverts en lecture seule, jamais
-  déplacés, copiés ni modifiés pendant l'utilisation ;
-- toute référence de fichier est confirmée par SHA-256 ; un fichier modifié
-  est signalé et jamais rattaché en silence ;
-- les dossiers renommés ou déplacés sont retrouvés via les fichiers
-  d'ancrage qui voyagent avec eux ;
-- la base JSON est lisible par un humain, versionnée (`schema_version`),
-  validée par schéma, écrite de façon atomique avec sauvegarde `.bak`.
 
 ## Création du code
 
