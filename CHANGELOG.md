@@ -64,7 +64,7 @@ correspondante (tag annoté + section ci-dessous).
 
 - **Changement de licence** : ArtworkReport passe de MIT à **GNU GPL v3**.
 - 248 tests automatisés (1 test conditionnel, sauté si Node.js est absent).
-- Coût de développement : **17 € de crédit API au total** (toutes versions
+- Coût de développement : **17 € + 5 € de crédit API** (toutes versions
   confondues, assistant GLM 5.3 Flash via la plateforme Mistral AI).
 
 ## v1.2.0 — Multi-objet et confort graphique
@@ -120,7 +120,7 @@ correspondante (tag annoté + section ci-dessous).
 
 ### Divers
 
-- Coût de développement : **17 € de crédit API au total** (toutes
+- Coût de développement : **17 € + 5 € de crédit API** (toutes
   versions confondues, assistant GLM 5.3 Flash via la plateforme
   Mistral AI).
 - 197 tests automatisés. Python ≥ 3.10 —

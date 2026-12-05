@@ -337,7 +337,7 @@ décrits par le propriétaire du dépôt.
   servi sans modification par Mistral AI, dont l'utilisation relève des
   conditions de la plateforme (https://mistral.ai/terms).
 - **Coût** : développement réalisé pour un coût API équivalent d'environ
-  **17 €** au total (toutes versions confondues).
+  **17 € + 5 €** (toutes versions confondues).
 - **Rôle du propriétaire du dépôt** : chaque fonctionnalité est spécifiée,
   testée et validée par le propriétaire sur ses propres données (essais de
   laboratoire réels) avant d'être fusionnée ; les jeux de tests automatisés
