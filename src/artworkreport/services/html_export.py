@@ -207,6 +207,8 @@ def write_html_export(
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
+    # newline="\n": no OS translation, the exported bytes (and the
+    # SHA-256 distributed with the report) are reproducible everywhere.
     tmp.write_text(
         build_export_document(
             panel, panel_dir,
@@ -217,6 +219,7 @@ def write_html_export(
             output_dir=path.parent,
         ),
         encoding="utf-8",
+        newline="\n",
     )
     tmp.replace(path)
     return path

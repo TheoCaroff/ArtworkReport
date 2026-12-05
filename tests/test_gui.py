@@ -1198,7 +1198,7 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
     assert '<img src="data:image/png;base64' not in content
     assert "data:application/octet-stream;base64" not in content
     assert captured["digest"] == hashlib.sha256(
-        content.encode("utf-8")
+        (tmp_path / "out.html").read_bytes()
     ).hexdigest()
     assert captured["path"] == pathlib.Path(tmp_path / "out.html")
     window.close()
