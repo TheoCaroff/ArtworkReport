@@ -10,6 +10,13 @@ développeur/assistant. Version courante : **1.3.0** (multi-objets v1.2 : ouvert
 **GNU GPL v3** (changement en v1.3, anciennement MIT ; les licences
 des bibliothèques citées au README restent inchangées).
 
+**Documentation bilingue (obligatoire)** : `README.md` est la version
+anglaise (canonique, affichée par GitHub) et `README_fr.md` la version
+française ; toute mise à jour du README doit être faite **dans les deux
+fichiers**. Même règle pour le CHANGELOG : les entrées sont écrites en
+anglais en première partie du fichier, puis en français à la suite
+(seconde partie) ; chaque release doit exister dans les deux langues.
+
 ## Mission du projet
 
 ArtworkReport documente, archive et publie en science ouverte les analyses

@@ -1,7 +1,136 @@
 # Changelog
 
+Release notes double as the description of the corresponding GitHub release
+(annotated tag + section below). The changelog is kept in English (below) and
+in French (second part of this file).
+
+---
+
+## v1.3.0 — Profiles-driven import, declarative analysis windows, and XRD
+
+### Data import
+
+- **Import blocks declared by reading profiles**: each YAML profile's
+  `import:` section (key, label, analysis family) builds the rows of the
+  "Import data by type…" dialog; a new technique is added without touching
+  the code.
+- **"Archive" reader**: a profile declaring `data: {reader: archive}`
+  attaches the file as a measurement without ever reading its content — no
+  curve, no analysis window (meant for unreadable formats: HDF5,
+  proprietary formats…). Recognition (extension, name pattern) is defined
+  in the YAML; a built-in `archive_generic` profile is provided for the
+  `.arch` extension.
+
+### Analysis windows
+
+- **Declarative analysis families**: every analysis window (XRF, OAS,
+  Raman, XRD) is driven by a YAML file with an `analysis:` root (axes,
+  modes, options, defaults); user families are declared in the profile
+  directories, without a single line of code.
+- **XRD (diffraction)**: PANalytical XRDML reader and the `XRD_pan`
+  profile — tube wavelength (Kα, anode) read from the file and editable per
+  measurement, repeated scans averaged (count kept), 2θ or d axis (Bragg),
+  λ-group selector in 2θ; in d, all diffractograms are superimposable.
+- **Translated axis titles**: the shared display engine translates its
+  labels (fr/en bilingual interface) in both the application and the HTML
+  export.
+
+### Reading profiles
+
+- **The `fields:` bridge**: links file metadata to measurement-specific
+  fields (Raman excitation wavelength, XRD tube wavelength…); the Raman
+  532 nm default is declared in the profiles.
+- **X/Y columns of the generic reader** (`data.x_column` /
+  `data.y_column`, 1-based numbers) for multi-column tables.
+- **User profile definitions embedded in the object database** at enrolment
+  (and refreshed at each measurement): reopening an object re-reads its
+  measurements with no extra configuration.
+- **"Profile" tab in the Measurement window**: reassign a measurement to
+  another reading profile (the file is read again; the point, name and
+  comment are kept; the original file is never modified).
+
+### HTML export
+
+- **"Separate measurement files" mode** in the `pieces/` folder shared
+  with images; the re-import reads both embedded files and the `pieces/`
+  folder (SHA-256 verified in both cases).
+
+### Interface
+
+- **Close warning**: quitting with unsaved changes offers Save / Quit
+  without saving / Cancel.
+- Docking/locking tooltips of title bars translated; missing translations
+  added (alternate names, rectangular zone, file filter); guard test: any
+  string passed to `_()` must exist in the English catalogue.
+
+### Misc
+
+- **Licence change**: ArtworkReport moves from MIT to the GNU GPL v3.
+- 248 automated tests (1 conditional test, skipped when Node.js is absent).
+- Development cost: **€17 + €5 of API credit** (all versions combined,
+  GLM 5.3 Flash assistant via the Mistral AI platform).
+
+## v1.2.0 — Multi-object and graphical comfort
+
+### Multi-object
+
+- Several objects open at the same time: one "Object: name" root per
+  object in the Object list, with independent checkboxes.
+- One **view window per object**, titled with the object's name, grouped
+  by default in a tab with the already open view (can be floated later).
+- **Active object**: the last interaction (tree, photo, curve) drives
+  Analysis zones, Measurements, menus and HTML export/import.
+- **Multi-object analysis windows**: they aggregate the measurements of
+  all open objects with a checked matching zone (labels prefixed with the
+  object name).
+- **HTML import as an extra object**: "Import an HTML report…" adds the
+  imported object to the already open objects.
+- **Session**: all open objects (and the active one) are silently reopened
+  at the next launch, window layout included.
+
+### Graphical comfort
+
+- **Selection highlighting** in the Object list: the row of the selected
+  zone (or placed measurement point) is highlighted; the selected point is
+  also highlighted on the photo.
+- **Attached-image viewer**: zoom survives window resizing
+  (+ / − / "Fit view" buttons, Ctrl++ / Ctrl− / Ctrl+0 shortcuts).
+- **Resolution-independent sizes**: point zones, measurement points,
+  labels and editing handles keep a constant screen size whatever the
+  photo resolution and zoom level; the clickable area follows the same
+  principle (~10 screen px).
+- **New rectangular zone**: Zone → "New zone (rectangle)…" (click and
+  drag, live preview, Esc cancels) — saved as a 4-vertex polygonal zone,
+  editable like any other.
+
+### HTML export
+
+- Files ~33 % lighter: data (photo, files, images) embedded only once
+  (`ar-data` block), tags filled in by the JavaScript at load time.
+- **Only zones are drawn** on the photo (never measurement points);
+  circles and strokes keep a constant apparent size whatever the photo
+  resolution; zones filtered per photo.
+
+### Fixes
+
+- **Resizing**: leaving edit mode (Esc) no longer restores a geometry
+  diverging from the database — each handle release applies the geometry,
+  so display and database always agree; a vertex deleted or inserted with
+  a right-click no longer comes back with Esc.
+
+### Misc
+
+- Development cost: **€17 + €5 of API credit** (all versions combined,
+  GLM 5.3 Flash assistant via the Mistral AI platform).
+- 197 automated tests. Python ≥ 3.10 — `pip install -e .[dev,gui]`.
+
+---
+
+# Journal des modifications (français)
+
 Les notes de chaque release servent de description à la release GitHub
-correspondante (tag annoté + section ci-dessous).
+correspondante (tag annoté + section ci-dessous). Le journal est tenu en
+anglais (première partie) et en français (cette seconde partie).
 
 ## v1.3.0 — Import par profils, fenêtres d'analyse déclaratives et XRD
 
@@ -42,8 +171,9 @@ correspondante (tag annoté + section ci-dessous).
   à l'enrôlement (et rafraîchie à chaque mesure) : la réouverture d'un objet
   relit ses mesures sans configuration supplémentaire.
 - **Onglet « Profil »** dans la fenêtre « Mesure » : réassignation de la
-  mesure à un autre profil (relecture du fichier ; le point, le nom et le
-  commentaire sont conservés, le fichier d'origine n'est jamais modifié).
+  mesure à un autre profil de lecture (relecture du fichier ; le point, le
+  nom et le commentaire sont conservés, le fichier d'origine n'est jamais
+  modifié).
 
 ### Export HTML
 
@@ -91,8 +221,8 @@ correspondante (tag annoté + section ci-dessous).
   zone sélectionnée (ou du point de mesure placé) est mise en évidence ;
   le point sélectionné est aussi surligné sur la photo.
 - **Visionneuse d'images attachées** : zoom persistant au redimensionnement
-  (boutons « + » / « − » / « Ajuster la vue », raccourcis
-  Ctrl++ / Ctrl+− / Ctrl+0).
+  (boutons « + », « − », « Ajuster la vue », raccourcis
+  Ctrl++ / Ctrl− / Ctrl+0).
 - **Tailles indépendantes de la résolution** : zones-points, points de
   mesure, étiquettes et poignées d'édition gardent une taille constante à
   l'écran, quelle que soit la résolution de la photographie et le niveau
@@ -113,15 +243,13 @@ correspondante (tag annoté + section ci-dessous).
 ### Corrections
 
 - **Redimensionnement** : sortir du mode d'édition (Échap) ne restaure
-  plus une géométrie divergente de la base — chaque relâchement de
-  poignée applique la géométrie, l'affichage et la base restent toujours
-  en accord ; un sommet supprimé ou inséré au clic droit ne revient plus
-  avec Échap.
+  plus une géométrie divergente de la base — chaque relâchement de poignée
+  applique la géométrie, l'affichage et la base restent toujours en
+  accord ; un sommet supprimé ou inséré au clic droit ne revient plus avec
+  Échap.
 
 ### Divers
 
-- Coût de développement : **17 € + 5 € de crédit API** (toutes
-  versions confondues, assistant GLM 5.3 Flash via la plateforme
-  Mistral AI).
-- 197 tests automatisés. Python ≥ 3.10 —
-  `pip install -e .[dev,gui]`.
+- Coût de développement : **17 € + 5 € de crédit API** (toutes versions
+  confondues, assistant GLM 5.3 Flash via la plateforme Mistral AI).
+- 197 tests automatisés. Python ≥ 3.10 — `pip install -e .[dev,gui]`.
