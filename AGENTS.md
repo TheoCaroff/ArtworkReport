@@ -3,7 +3,9 @@
 Ce fichier sert de base de redémarrage à toute session d'agent (humain ou IA)
 travaillant sur ArtworkReport. Il résume la mission, les règles non
 négociables, l'architecture, l'état courant et les conventions de travail.
-**Le README.md reste la référence utilisateur** ; ce fichier est le mémo du
+**Le README.md reste la référence utilisateur** (simplifié en PR #32 :
+les détails utilisateur retirés sont conservés ci-dessous, section
+« Fonctionnalités détaillées retirées du README ») ; ce fichier est le mémo du
 développeur/assistant. Version courante : **1.2.0** (multi-objets : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire). Les chantiers **PR #27** (import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`), **PR #28** (tooltips de barre de titre) et **PR #30** sont **fusionnés** : lecteur `archive`, profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique, onglet « Profil » (réassignation), embarquement des profils utilisateur à l'enrôlement.
 
 ## Mission du projet
@@ -198,6 +200,39 @@ toujours). Sans elle, la réouverture de l'objet perd le profil
   normalisation, double échelle, arc-en-ciel 350–850 nm) sont en JavaScript
   dans `artworkreport_spectra.js` — jamais en Python — pour que l'export HTML
   affiche exactement la même chose. Python pousse `payload` + `options` en JSON.
+
+## Fonctionnalités détaillées retirées du README simplifié (référence)
+
+Le README (PR #32) est volontairement court ; ces comportements restent
+d'application et ne doivent pas être cassés :
+
+- **Sélection au clic** : cliquer une zone (ou un point) sur la photo la
+  sélectionne partout (arbre, propriétés, surlignage).
+- **Suppressions** : Zone → « Supprimer la zone sélectionnée… » (confirmée,
+  retire la zone et toutes ses mesures, journalisée) ; suppression d'une
+  mesure depuis la fenêtre « Zone d'analyse ».
+- **Édition en direct** : les champs de « Zone d'analyse » et « Mesure »
+  (nom, groupe, sous-groupe, commentaire, nom du point, λ) s'appliquent
+  immédiatement au modèle ; tout est capté par l'enregistrement JSON
+  (Ctrl+S / Fichier > Enregistrer le panneau).
+- **Matching automatique** : noms alternatifs prioritaires sur les noms de
+  zones ; fichier `XXX-AY` (Y chiffre) rattaché à la zone `XXX-A` faute de
+  zone dédiée (ex. Vert_C2 → Vert_C) — logique centrale dans
+  `association.py`/`batch_import.py`, à ne pas dupliquer.
+- **Modes de normalisation des fenêtres d'analyse** : aire totale, minimum
+  soustrait, maximum = 1, minimum soustrait puis maximum = 1, avec bornes de
+  normalisation sur l'axe X ; les unités indisponibles pour les données
+  affichées sont grisées automatiquement (ex. cm⁻¹/eV sans axe nm,
+  canal sans calibration) ; OAS : double échelle nm en haut du graphique ;
+  Raman : bouton nm ; XRF : bouton Canal.
+- **Visionneuse d'images** : zoom persistant au redimensionnement
+  (Ctrl++ / Ctrl+− / Ctrl+0, « Ajuster la vue »), navigation ◀ ▶ entre
+  images, rotation d'affichage par pas de 90° (le fichier n'est jamais
+  modifié), « Ouvrir le fichier original ».
+- **Import par type, images** : les images des dossiers déclarés sont
+  attachées automatiquement à la zone dont un nom (ou nom alternatif) fait
+  partie du nom du fichier (SHA-256, jamais deux fois) ; sans zone
+  correspondante, à associer manuellement.
 
 ## Environnements de développement
 

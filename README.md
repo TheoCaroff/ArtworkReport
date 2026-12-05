@@ -3,45 +3,47 @@
 Logiciel Python multiplateforme (Windows, Linux, macOS) de documentation,
 archivage et publication en science ouverte des analyses scientifiques
 réalisées sur des œuvres d'art. Il permet la création d'un export HTML contenant toutes les
-analyses réalisés, les commentaires associé et des vue de détail si besoin.
-Pour le moment la visualisation des analyses ne concerne que certaine technique
+analyses réalisées, les commentaires associés et des vues de détail si besoin.
+Pour le moment, la visualisation des analyses ne concerne que certaines techniques
 1D (XRF, Raman, absorption optique, XRD, etc.).
-Les compositions chimiques ne sont pas encore prise en charge.
+Les compositions chimiques ne sont pas encore prises en charge.
 
 Le logiciel ne fait aucun traitement scientifique : il centralise, organise,
 visualise et publie des mesures réalisées et traitées avec d'autres
 logiciels.
-- **Base JSON par objet** : chaque objet est matérialisé par une fichier JSON,  lisible par un humain,
-  indépendante du logiciel. 
-  
-- **Fichiers intacts** : les fichiers scientifiques et images restent dans leurs
-  répertoires d'origine, jamais déplacés ni modifiés. Le fichier sont liée par leur chemin relatif, un fichier d'ancrage est placé dans les répertoire de mesure permettant la relocalisation
-  après renommage ou déplacement des dossiers (ou du fichier JSON).
-  
-- **Objets et zones** : intègre une photographique de l'objet avec zoom/déplacement,
+- **Base JSON par objet** : chaque objet est matérialisé par un fichier JSON, lisible par un humain,
+  indépendant du logiciel.
+
+- **Fichiers intacts** : les fichiers scientifiques et les images restent dans leurs
+  répertoires d'origine, jamais déplacés ni modifiés. Les fichiers sont liés par leur chemin
+  relatif ; un fichier d'ancrage est placé dans les répertoires de mesure, permettant la
+  relocalisation après renommage ou déplacement des dossiers (ou du fichier JSON).
+
+- **Objets et zones** : intègre une photographie de l'objet avec zoom/déplacement,
   délimitation manuelle de zones (polygones, rectangles ou points) dans l'interface
-  graphique, identifiants des zones est permanents indépendants des noms, classification libre en
+  graphique, identifiants de zones permanents indépendants des noms, classification libre en
   groupes et sous-groupes, commentaires libres.
-  
-- **Mesures** : les mesures sont attachés à des zones.
-  Un option existe pour associé automatiquement des mesures à une zone
-  (correspondance noms de fichiers ↔ noms de zones et noms alternatifs de zones.
-  Quand la mesure est de la forme XXX-AY où Y est un chiffre, elle est rattaché à la zone XXX-A (par exemple Vert_C2 est rattaché à la zone Vert_C).
-  Il est aussi possible d'importer manuellement une mesure dans une zone, la reconnaissance du type de mesure est effectuée via des profil YAML (voir plus bas).
-  Pour chaque famille de mesure, deux statues existe, brut et traité.
+
+- **Mesures** : les mesures sont attachées à des zones.
+  Une option existe pour associer automatiquement des mesures à une zone
+  (correspondance noms de fichiers ↔ noms de zones et noms alternatifs de zones).
+  Quand la mesure est de la forme XXX-AY où Y est un chiffre, elle est rattachée à la zone XXX-A (par exemple Vert_C2 est rattaché à la zone Vert_C).
+  Il est aussi possible d'importer manuellement une mesure dans une zone ; la reconnaissance du
+  type de mesure est effectuée via des profils YAML (voir plus bas).
+  Pour chaque famille de mesure, deux statuts existent : brut et traité.
 
 - **Profils de lecture** : actuellement les formats CSV, TXT, MCA, textuels et XRDML
-  (diffractométrie PANalytical) sont prise en charge, interprétés via des profils YAML déclaratifs
+  (diffractométrie PANalytical) sont pris en charge, interprétés via des profils YAML déclaratifs
   (encodages, séparateurs, décimales, métadonnées, grandeurs et unités),
   sans modifier le code Python. Cela permet d'adapter les profils de lecture à chaque fichier.
 
 - **Export HTML interactif autonome** : un fichier
-  `.html` unique autoportant (ou avec dossier piece à coté) incluant la photo et les zones définie zones.
-  Les mesures comptabile son affiché avec Plotly via le même afficheur que celui du programme principale.
-  Sont exporté les tableaux, photos des zones et mesures. Le HTML permet le téléchargement des
+  `.html` unique autoportant (ou avec un dossier `pieces/` à côté) incluant la photo et les zones définies.
+  Les mesures compatibles sont affichées avec Plotly via le même afficheur que celui du programme principal.
+  Sont exportés les tableaux, photos des zones et mesures. Le HTML permet le téléchargement des
   fichiers de données d'origine — consultable dans un navigateur sans
   installation, sans serveur ni connexion Internet.
-  Le réimporte de ce fichier HTLM est possible (voir plus bas).
+  Le réimport de ce fichier HTML est possible (voir plus bas).
 
 ## Installation, tests et lancement
 
@@ -146,7 +148,7 @@ exporté peut redevenir un objet de travail :
 Menu **Fichier → « Importer un rapport HTML… »** : un rapport exporté
 devient à nouveau un objet de travail, **ajouté aux objets déjà ouverts**
 (il devient l'objet actif). L'application vérifie le format et la version du
-fichier, reconstruit le panneau complet (identifiants permanents, zones,
+fichier, reconstruit l'objet complet (identifiants permanents, zones,
 mesures, points, commentaires) et extrait les fichiers embarqués — photo,
 fichiers de mesures, images — dans un dossier de données choisi à l'import,
 chacun vérifié par son SHA-256. Les profils de lecture non natifs embarqués
@@ -246,7 +248,7 @@ profile:
 **Quand un profil change, les mesures suivent** : l'affichage relit
 toujours les fichiers avec le profil courant (grandeurs, unités, statut
 brut/traité…), même pour les mesures déjà enregistrées ; l'adaptation est
-tracée dans le journal du panneau. La fenêtre « Mesure » (onglet
+tracée dans le journal de l'objet. La fenêtre « Mesure » (onglet
 « Profil ») permet aussi de réassigner une mesure à un autre profil :
 le fichier est relu, le type, les grandeurs et le statut suivent le nouveau
 profil, le point, le nom et le commentaire sont conservés, et le fichier
@@ -297,7 +299,7 @@ est embarqué). Il contient :
 
 - un **sommaire** fixe en haut de page (Visualisation, Zones, Mesures,
   Photos des zones et mesures) ;
-- la **visualisation** : photo du panneau à gauche, spectres à droite
+- la **visualisation** : photo de l'objet à gauche, spectres à droite
   (onglets XRF / OAS / Raman / XRD) avec les mêmes contrôles que les
   fenêtres d'analyse ; les **zones cliquables** sont dessinées sur leur
   seule photo, cercles et traits gardant une taille apparente constante
@@ -313,12 +315,12 @@ est embarqué). Il contient :
 
 Le **dialogue d'export** permet de choisir séparément le sort des images et
 des fichiers de mesures : embarqués dans la page (base64), mis dans le
-dossier `pieces/` à côté du fichier HTML, ou références seules. Une export
+dossier `pieces/` à côté du fichier HTML, ou références seules. Un export
 sans base64 divise environ par deux la taille du HTML, utile quand le
 volume de mesures devient important (un export monolithique reste lisible
 jusqu'à quelques centaines de spectres). Les données embarquées ne figurent
 qu'une seule fois dans le fichier ; deux blocs JSON (`ar-manifest`,
-`ar-data`) décrivent l'export et le panneau complet : le rapport reste une
+`ar-data`) décrivent l'export et l'objet complet : le rapport reste une
 source de données structurée, indépendante du logiciel, réimportable telle
 quelle.
 
@@ -342,7 +344,7 @@ décrits par le propriétaire du dépôt.
   (`tests/`) valident la logique du code à chaque évolution.
 - Les fichiers scientifiques restent la propriété et la responsabilité de
   leurs auteurs : le logiciel et son assistant n'y touchent jamais (lecture
-  seule, cf. Garanties).
+  seule, fichiers jamais déplacés ni modifiés).
 
 ## Licences
 
