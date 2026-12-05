@@ -348,7 +348,13 @@ décrits par le propriétaire du dépôt.
 
 ## Licences
 
-ArtworkReport est distribué sous licence **MIT** (voir [LICENSE](LICENSE)).
+ArtworkReport est distribué sous licence **GNU GPL v3**
+([LICENSE](LICENSE)).
+
+Cette licence ne concerne que le logiciel. Les fichiers scientifiques
+référencés par une base de données restent la propriété de leurs auteurs :
+le logiciel ne fait que les lire (jamais les modifier), et l'export HTML
+publié avec peut être placé par son auteur sous la licence de son choix.
 
 L'application fait appel aux bibliothèques suivantes, citées conformément
 aux conditions de redistribution :
