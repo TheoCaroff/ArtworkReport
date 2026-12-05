@@ -4,6 +4,8 @@ import json
 import pathlib
 import re
 
+import pytest
+
 from artworkreport.model.file_ref import FileRef
 from artworkreport.model.panel import Measurement, Panel, Photo, Zone
 from artworkreport.services.file_integrity import make_file_ref
@@ -355,3 +357,41 @@ def test_exported_file_hash_is_verifiable(tmp_path):
     assert digest == hashlib.sha256(
         target.read_bytes()
     ).hexdigest()
+
+
+def test_client_side_zip_entries_cannot_escape(tmp_path):
+    """The download-zip builds its entry names from user-controlled zone
+    names and file names: both must go through zipSafeName, or a crafted
+    panel name would slip outside the extraction folder of the recipient."""
+    import shutil
+    import subprocess
+
+    panel = _make_panel(tmp_path)
+    panel.zones[0].name = "../../evil"
+    document = build_export_document(panel, tmp_path, include_attachments=False)
+    assert "zipSafeName(folder)" in document
+    assert "zipSafeName(a.filename)" in document
+
+    if shutil.which("node") is None:
+        pytest.skip("node indisponible")
+    from artworkreport.services.html_export import _BOOTSTRAP_JS
+
+    match = re.search(r"function zipSafeName[\s\S]*?\n    \}", _BOOTSTRAP_JS)
+    assert match is not None
+    script = (
+        f"var fn = ({match.group(0)});\n"
+        "console.log(JSON.stringify([\n"
+        "    fn('../../etc/passwd'),\n"
+        "    fn('..\\\\..\\\\evil'),\n"
+        "    fn('Vert_C2/file.mca'),\n"
+        "    fn('..'),\n"
+        "    fn('Rouge_A'),\n"
+        "]));"
+    )
+    result = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [
+        "____etc_passwd", "____evil", "Vert_C2_file.mca", "_", "Rouge_A",
+    ]

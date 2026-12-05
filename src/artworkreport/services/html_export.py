@@ -849,6 +849,16 @@ _BOOTSTRAP_JS = """
         return offset - size;
     }
 
+    function zipSafeName(value) {
+        // A zip entry must never escape its folder (zip-slip) when the
+        // recipient extracts the archive: strip separators and parent
+        // references from every user-controlled part of the name.
+        var safe = String(value).replace(/[\\/\\\\]+/g, "_")
+                                .replace(/\\.\\./g, "_")
+                                .replace(/^[.\\s]+/, "");
+        return safe || "fichier";
+    }
+
     function downloadZip(groupBy) {
         var groups = {};
         attachments.forEach(function (a) {
@@ -861,7 +871,7 @@ _BOOTSTRAP_JS = """
         var entries = [];
         Object.keys(groups).sort().forEach(function (folder) {
             groups[folder].forEach(function (a) {
-                entries.push({name: folder + "/" + a.filename,
+                entries.push({name: zipSafeName(folder) + "/" + zipSafeName(a.filename),
                               data: b64ToBytes(
                                   a.data_uri.split(",")[1])});
             });
