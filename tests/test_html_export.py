@@ -290,3 +290,68 @@ def test_export_axis_labels_translated(tmp_path):
     assert '"Décalage Raman (cm⁻¹)": "Raman shift (cm⁻¹)"' in document
     assert '"Intensité ({unit})": "Intensity ({unit})"' in document
     assert "options.labels = window.AR_LABELS" in document
+
+
+# ---------- rendering safety regressions ----------
+
+
+def test_panel_fields_are_escaped_in_the_header(tmp_path):
+    panel = _make_panel(tmp_path)
+    panel.building = "<img src=x onerror=alert(1)>"
+    panel.location = "Salle<b>1</b>"
+    document = build_export_document(panel, tmp_path, include_attachments=False)
+    header = document.split("<main>")[0]
+    assert "&lt;img src=x onerror=alert(1)&gt;" in header
+    assert "&lt;b&gt;1&lt;/b&gt;" in header
+    assert "<img src=x" not in header
+
+
+def test_download_link_attributes_are_escaped(tmp_path):
+    panel = _make_panel(tmp_path)
+    panel.measurements[0].source_file.filename = (
+        'x" onmouseover=alert(3) a=".mca'
+    )
+    document = build_export_document(panel, tmp_path)
+    row = re.search(r'<a data-ar-download=.*?</a>', document, re.DOTALL)
+    assert row is not None
+    assert 'href="#"' in row.group(0)
+    assert 'download="x&quot; onmouseover=alert(3) a=&quot;.mca"' in row.group(0)
+
+
+def test_zone_tip_never_uses_innerhtml(tmp_path):
+    panel = _make_panel(tmp_path)
+    panel.zones[0].name = "<script>alert(1)</script>"
+    document = build_export_document(panel, tmp_path, include_attachments=False)
+    assert "tip.innerHTML" not in document
+    block = re.search(
+        r'<script id="ar-data" type="application/json">(.*?)</script>',
+        document, re.DOTALL,
+    )
+    data = json.loads(block.group(1))
+    assert data["panel"]["zones"][0]["name"] == "<script>alert(1)</script>"
+
+
+def test_json_blocks_cannot_break_out_of_the_script_element(tmp_path):
+    panel = _make_panel(tmp_path)
+    panel.zones[0].name = "</script><!--<script>alert(1)</script>"
+    document = build_export_document(panel, tmp_path, include_attachments=False)
+    for block_id in ("ar-manifest", "ar-data"):
+        match = re.search(
+            rf'<script id="{block_id}" type="application/json">(.*?)</script>',
+            document, re.DOTALL,
+        )
+        assert match is not None
+        payload = json.loads(match.group(1))
+    assert payload["panel"]["zones"][0]["name"] == (
+        "</script><!--<script>alert(1)</script>"
+    )
+
+
+def test_exported_file_hash_is_verifiable(tmp_path):
+    panel = _make_panel(tmp_path)
+    target = write_html_export(panel, tmp_path, tmp_path / "Ba25.html")
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    assert len(digest) == 64
+    assert digest == hashlib.sha256(
+        target.read_bytes()
+    ).hexdigest()

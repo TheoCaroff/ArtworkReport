@@ -6,6 +6,37 @@ in French (second part of this file).
 
 ---
 
+## Unreleased
+
+### Security
+
+- **Hardened HTML report export**: every user-controlled text (building and
+  location, zone and measurement names, picture labels and notes, source
+  file names, analysis family ids) is now HTML-escaped where the exported
+  page renders it; the zone tooltip no longer uses `innerHTML`; the
+  embedded JSON blocks also neutralise `<!--` so the page structure cannot
+  be swallowed by a crafted name.
+- **Hardened HTML report import**: the panel data of an export are now
+  validated against the JSON schema **before** any file is extracted, and
+  the import fails when validation cannot run (missing `jsonschema`)
+  instead of silently accepting the document; an embedded file referenced
+  by a relative path outside the report folder is ignored; crafted `.`
+  and `..` file names can no longer leave the extraction folder.
+
+### HTML export
+
+- **Integrity hash of the report**: at the end of the export, a dialog
+  shows the SHA-256 of the exported `.html` file (the separate `pieces/`
+  folder is not covered) in a read-only, copyable field — distribute it
+  with the report to prove the file has not been altered between the
+  export and the diffusion.
+
+### Interface
+
+- The temporary page cache of the analysis windows now lives in a private
+  per-process folder (mode 0700) instead of a shared, predictable `/tmp`
+  path.
+
 ## v1.3.0 — Profiles-driven import, declarative analysis windows, and XRD
 
 ### Data import
@@ -131,6 +162,38 @@ in French (second part of this file).
 Les notes de chaque release servent de description à la release GitHub
 correspondante (tag annoté + section ci-dessous). Le journal est tenu en
 anglais (première partie) et en français (cette seconde partie).
+
+## Non publié
+
+### Sécurité
+
+- **Export HTML durci** : tout texte saisissable (bâtiment et localisation,
+  noms de zones, de mesures, d'images, noms de fichiers sources, ids des
+  familles d'analyse) est désormais échappé HTML là où la page exportée
+  l'affiche ; l'infobulle de zone n'utilise plus `innerHTML` ; les blocs
+  JSON embarqués neutralisent aussi `<!--` pour qu'un nom malveillant ne
+  puisse pas avaler la structure de la page.
+- **Import HTML durci** : les données de l'objet d'un export sont
+  désormais validées contre le schéma JSON **avant** toute extraction de
+  fichier, et l'import échoue lorsque la validation est impossible
+  (`jsonschema` absent) au lieu d'accepter le document en silence ; un
+  fichier embarqué référencé par un chemin relatif hors du dossier du
+  rapport est ignoré ; des noms de fichiers piégés (`.`/`..`) ne peuvent
+  plus sortir du dossier d'extraction.
+
+### Export HTML
+
+- **Empreinte d'intégrité du rapport** : à la fin de l'export, un dialogue
+  affiche le SHA-256 du fichier `.html` exporté (le dossier `pieces/`
+  séparé n'est pas couvert) dans un champ lecture seule copiable — à
+  distribuer avec le rapport pour prouver que le fichier n'a pas été
+  modifié entre l'export et la diffusion.
+
+### Interface
+
+- Le cache temporaire des pages des fenêtres d'analyse vit désormais dans
+  un dossier privé par processus (mode 0700) au lieu d'un chemin `/tmp`
+  partagé et prévisible.
 
 ## v1.3.0 — Import par profils, fenêtres d'analyse déclaratives et XRD
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import pathlib
 import re
 
@@ -448,3 +450,100 @@ def test_bootstrap_javascript_is_syntactically_valid(tmp_path):
         ["node", "--check", str(script)], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+# ---------- security hardening regressions ----------
+
+
+def test_import_rejects_a_panel_id_violating_the_schema(tmp_path):
+    panel = _make_panel(tmp_path)
+    export = _export(panel, tmp_path, tmp_path / "Ba25.html")
+    text = export.read_text(encoding="utf-8")
+    evil_id = "m-NOT-A-VALID-ID"
+    assert evil_id not in text
+    text = text.replace(panel.measurements[0].id, evil_id)
+    export.write_text(text, encoding="utf-8")
+    out = tmp_path / "import"
+    with pytest.raises(html_import.HtmlImportError, match="invalid panel data"):
+        html_import.import_html_report(
+            export, base_path=out / "Ba25.panel.json", data_dir=out / "donnees",
+        )
+    assert not (out / "Ba25.panel.json").exists()
+    assert not (out / "donnees").exists()
+
+
+def test_import_never_reads_a_src_outside_the_html_folder(tmp_path):
+    secret = tmp_path.parent / f"secret-{tmp_path.name}.txt"
+    secret.write_text("confidential", encoding="utf-8")
+    try:
+        zone_id, measurement_id = "z-" + "a" * 12, "m-" + "a" * 12
+        panel = {
+            "schema_version": 3,
+            "panel": {"id": "p-" + "b" * 12, "name": "Src"},
+            "photos": [],
+            "zones": [{"id": zone_id, "name": "Rouge A"}],
+            "measurements": [{
+                "id": measurement_id, "zone_id": zone_id,
+                "type": "xrf", "status": "raw",
+                "source": {"file": {
+                    "relative": "x.mca", "filename": "x.mca",
+                    "sha256": hashlib.sha256(
+                        secret.read_bytes()
+                    ).hexdigest(),
+                }},
+            }],
+            "data_roots": [], "read_profiles": {}, "audit_log": [],
+        }
+        data = {
+            "panel": panel, "photos": [], "images": [], "spectra": {},
+            "profiles": {}, "analyses": {},
+            "attachments": [{
+                "measurement_id": measurement_id, "label": "x",
+                "filename": "x.mca", "sha256": "", "data_uri": None,
+                "zone": "Rouge A", "folder": "donnees",
+                "src": f"../{secret.name}",
+            }],
+        }
+        export = tmp_path / "Ba25.html"
+        export.write_text(
+            '<html><body>'
+            '<script id="ar-manifest" type="application/json">'
+            + json.dumps({"format": "artworkreport-html-export", "version": 1})
+            + '</script><script id="ar-data" type="application/json">'
+            + json.dumps(data).replace("</", "<\\/")
+            + "</script></body></html>",
+            encoding="utf-8",
+        )
+        out = tmp_path / "import"
+        result = html_import.import_html_report(
+            export, base_path=out / "Ba25.panel.json",
+            data_dir=out / "donnees",
+        )
+        assert not (out / "donnees" / "x.mca").exists()
+        assert not (out / "donnees" / secret.name).exists()
+        assert result.missing_files >= 1
+    finally:
+        secret.unlink(missing_ok=True)
+
+
+def test_safe_name_neutralises_dot_paths():
+    assert html_import._safe_name("../etc/passwd") == ".._etc_passwd"
+    assert html_import._safe_name("..") == "fichier"
+    assert html_import._safe_name(".") == "fichier"
+    assert html_import._safe_name("") == "fichier"
+    assert html_import._safe_name("spectre XRF.mca") == "spectre XRF.mca"
+
+
+def test_export_blocks_stay_valid_json_with_hostile_names(tmp_path):
+    panel = _make_panel(tmp_path)
+    panel.zones[0].name = "</script><!--<script>alert(1)</script>"
+    export = _export(panel, tmp_path, tmp_path / "Ba25.html")
+    document = export.read_text(encoding="utf-8")
+    for block_id in ("ar-manifest", "ar-data"):
+        match = re.search(
+            rf'<script id="{block_id}" type="application/json">(.*?)</script>',
+            document, re.DOTALL,
+        )
+        assert match is not None
+        json.loads(match.group(1))
+    assert "</script>alert(1)" not in document

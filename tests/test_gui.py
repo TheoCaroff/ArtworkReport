@@ -1573,3 +1573,18 @@ def test_measure_panel_profile_tab_reassignment(app, tmp_path, monkeypatch):
     mp.reassign_profile()
     assert measurement.profile == "optical_raw_tvis@1.0"
     window.close()
+
+
+def test_export_hash_dialog_shows_and_copies_the_digest(app, tmp_path):
+    import hashlib
+
+    from artworkreport.gui.export_html_dialog import ExportHashDialog
+
+    report = tmp_path / "Ba25.html"
+    report.write_text("<html></html>", encoding="utf-8")
+    digest = hashlib.sha256(report.read_bytes()).hexdigest()
+    dialog = ExportHashDialog(report, digest)
+    assert dialog.hash_edit.text() == digest
+    dialog.copy_button.click()
+    assert QApplication.clipboard().text() == digest
+    dialog.accept()
