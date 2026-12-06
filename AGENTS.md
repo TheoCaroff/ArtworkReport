@@ -6,7 +6,7 @@ négociables, l'architecture, l'état courant et les conventions de travail.
 **Le README.md reste la référence utilisateur** (simplifié en PR #32 :
 les détails utilisateur retirés sont conservés ci-dessous, section
 « Fonctionnalités détaillées retirées du README ») ; ce fichier est le mémo du
-développeur/assistant. Version courante : **1.3.0** (multi-objets v1.2 : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire ; v1.3 : PR #27, #28 et #30 fusionnées — import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`, tooltips de barre de titre, lecteur `archive`, profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique, onglet « Profil » (réassignation), embarquement des profils utilisateur à l'enrôlement). Licence du projet :
+développeur/assistant. Version courante : **1.3.1** (v1.3.1 : durcissement sécurité export/import HTML — échappement des textes rendus, validation schéma à l'import, anti zip-slip — et empreinte SHA-256 copiable de l'export ; multi-objets v1.2 : ouvertures simultanées, fenêtre de vue par objet, session multi-objets, import HTML en objet supplémentaire ; v1.3 : PR #27, #28 et #30 fusionnées — import par profils, familles d'analyse déclaratives, XRD XRDML schéma v3, avertissement de fermeture, pont `fields:`, tooltips de barre de titre, lecteur `archive`, profil natif `archive_generic` (.arch), colonnes X/Y du lecteur générique, onglet « Profil » (réassignation), embarquement des profils utilisateur à l'enrôlement). Licence du projet :
 **GNU GPL v3** (changement en v1.3, anciennement MIT ; les licences
 des bibliothèques citées au README restent inchangées).
 

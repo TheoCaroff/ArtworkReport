@@ -6,7 +6,7 @@ in French (second part of this file).
 
 ---
 
-## Unreleased
+## v1.3.1 — HTML export/import security hardening and report integrity hash
 
 ### Security
 
@@ -163,7 +163,7 @@ Les notes de chaque release servent de description à la release GitHub
 correspondante (tag annoté + section ci-dessous). Le journal est tenu en
 anglais (première partie) et en français (cette seconde partie).
 
-## Non publié
+## v1.3.1 — Durcissement sécurité export/import HTML et empreinte d'intégrité du rapport
 
 ### Sécurité
 
