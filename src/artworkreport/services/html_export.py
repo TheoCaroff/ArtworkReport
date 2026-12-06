@@ -207,6 +207,8 @@ def write_html_export(
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
+    # newline="\n": no OS translation, the exported bytes (and the
+    # SHA-256 distributed with the report) are reproducible everywhere.
     tmp.write_text(
         build_export_document(
             panel, panel_dir,
@@ -217,6 +219,7 @@ def write_html_export(
             output_dir=path.parent,
         ),
         encoding="utf-8",
+        newline="\n",
     )
     tmp.replace(path)
     return path
@@ -849,6 +852,16 @@ _BOOTSTRAP_JS = """
         return offset - size;
     }
 
+    function zipSafeName(value) {
+        // A zip entry must never escape its folder (zip-slip) when the
+        // recipient extracts the archive: strip separators and parent
+        // references from every user-controlled part of the name.
+        var safe = String(value).replace(/[\\/\\\\]+/g, "_")
+                                .replace(/\\.\\./g, "_")
+                                .replace(/^[.\\s]+/, "");
+        return safe || "fichier";
+    }
+
     function downloadZip(groupBy) {
         var groups = {};
         attachments.forEach(function (a) {
@@ -861,7 +874,7 @@ _BOOTSTRAP_JS = """
         var entries = [];
         Object.keys(groups).sort().forEach(function (folder) {
             groups[folder].forEach(function (a) {
-                entries.push({name: folder + "/" + a.filename,
+                entries.push({name: zipSafeName(folder) + "/" + zipSafeName(a.filename),
                               data: b64ToBytes(
                                   a.data_uri.split(",")[1])});
             });
@@ -1089,11 +1102,16 @@ _BOOTSTRAP_JS = """
             (zone.alternate_names || []).forEach(function (alt) {
                 names.push(alt);
             });
-            tip.innerHTML = "<strong>" + zone.name + "</strong>" +
-                (names.length > 1
-                    ? '<div class="ar-tip-alt">'
-                      + names.slice(1).join(", ") + "</div>"
-                    : "");
+            while (tip.firstChild) tip.removeChild(tip.firstChild);
+            var title = document.createElement("strong");
+            title.textContent = zone.name;
+            tip.appendChild(title);
+            if (names.length > 1) {
+                var alts = document.createElement("div");
+                alts.className = "ar-tip-alt";
+                alts.textContent = names.slice(1).join(", ");
+                tip.appendChild(alts);
+            }
             tip.style.display = "block";
             tip.style.left = (ev.pageX + 12) + "px";
             tip.style.top = (ev.pageY + 12) + "px";
@@ -1113,7 +1131,10 @@ _BOOTSTRAP_JS = """
         });
     });
     } catch (e) {
-        document.body.innerHTML += "<p style='color:red'>" + L("Erreur JS : ") + e.message + "</p>";
+        var errorNote = document.createElement("p");
+        errorNote.style.color = "red";
+        errorNote.textContent = L("Erreur JS : ") + e.message;
+        document.body.appendChild(errorNote);
     }
 })();
 """
@@ -1156,7 +1177,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
         f"<style>{_CSS}</style>\n"
         "</head>\n"
         "<body>\n"
-        f"<header><h1>{title}</h1><p>{subtitle}</p></header>\n"
+        f"<header><h1>{title}</h1><p>{html.escape(subtitle)}</p></header>\n"
         f'<nav class="ar-toc">{toc_html}</nav>\n'
         '<div class="ar-zone-tip" id="ar-zone-tip"></div>\n'
         "<main>\n"
@@ -1185,7 +1206,7 @@ def _render_page(panel: Panel, manifest: dict, data: dict) -> str:
 
 def _json_block(obj) -> str:
     dumped = json.dumps(obj, ensure_ascii=False, indent=1)
-    return dumped.replace("</", "<\\/")
+    return dumped.replace("</", "<\\/").replace("<!--", "<\\u0021--")
 
 
 def _images_html(items: list[dict]) -> str:
@@ -1234,7 +1255,7 @@ def _photos_html(photos: list[dict]) -> str:
             continue
         parts.append(
             '<div class="ar-photo-wrap" data-photo-id="'
-            f'{photo["id"]}">'
+            f'{html.escape(photo["id"], quote=True)}">'
             '<div class="ar-photo-box">'
             f'<img class="ar-photo" alt="{caption}">'
             "</div>"
@@ -1271,14 +1292,15 @@ def _spectra_html(spectra: dict, sections=None) -> str:
     for key, chart_title in (sections or []):
         if key not in spectra:
             continue
+        safe_key = html.escape(key, quote=True)
         tabs.append(
-            f'<button class="ar-tab" data-tab="{key}" type="button">'
+            f'<button class="ar-tab" data-tab="{safe_key}" type="button">'
             f"{html.escape(_(chart_title))}</button>"
         )
         panels.append(
-            f'<div class="ar-tab-panel ar-chart-frame" data-tab="{key}">'
-            f'<div class="ar-controls" id="controls-{key}"></div>'
-            f'<div class="ar-chart" id="chart-{key}"></div></div>'
+            f'<div class="ar-tab-panel ar-chart-frame" data-tab="{safe_key}">'
+            f'<div class="ar-controls" id="controls-{safe_key}"></div>'
+            f'<div class="ar-chart" id="chart-{safe_key}"></div></div>'
         )
     if not tabs:
         return _(_("<p>Aucune série à afficher.</p>"))
@@ -1349,8 +1371,12 @@ def _measurement_row(measurement, attachments: dict) -> str:
     link = ""
     attachment = attachments.get(entry["id"]) or {}
     if attachment.get("data_uri"):
-        link = (f'<a data-ar-download="{entry["id"]}" href="#" '
-                f'download="{entry["filename"]}">Télécharger</a>')
+        link = (
+            f'<a data-ar-download="{html.escape(entry["id"], quote=True)}" '
+            f'href="#" '
+            f'download="{html.escape(entry["filename"], quote=True)}">'
+            f"Télécharger</a>"
+        )
     return (
         '<tr class="ar-measure-row" data-zone-id="'
         + html.escape(measurement.zone_id or "") + '">'

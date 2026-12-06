@@ -26,6 +26,7 @@ import json
 import pathlib
 import re
 
+from artworkreport.errors import RepositoryError
 from artworkreport.model.panel import Panel
 from artworkreport.persistence import panel_repository
 from artworkreport.profile_service import embedded_definitions, materialize_definitions
@@ -100,6 +101,10 @@ def import_html_report(
     if not isinstance(panel_data, dict):
         raise HtmlImportError(f"{html_path}: no panel data in the export")
     panel = Panel.from_dict(panel_data)
+    try:
+        panel_repository.validate_document_strict(panel.to_dict())
+    except RepositoryError as exc:
+        raise HtmlImportError(f"{html_path}: invalid panel data ({exc})") from exc
 
     data_dir.mkdir(parents=True, exist_ok=True)
     panel_dir = base_path.parent
@@ -255,7 +260,11 @@ def _extract_entry(entry, dest_dir: pathlib.Path, html_path,
         return _write_payload(payload, expected, dest_dir, filename)
     candidate = pathlib.Path(html_path).parent / source
     try:
-        payload = candidate.read_bytes()
+        resolved = candidate.resolve()
+        root = pathlib.Path(html_path).resolve().parent
+        if resolved != root and root not in resolved.parents:
+            return _Outcome("missing")
+        payload = resolved.read_bytes()
     except OSError:
         return _Outcome("missing")
     return _write_payload(
@@ -287,7 +296,8 @@ def _free_path(path: pathlib.Path) -> pathlib.Path:
 
 
 def _safe_name(name: str) -> str:
-    return re.sub(r"[^\w.\- ]+", "_", str(name)).strip() or "fichier"
+    safe = re.sub(r"[^\w.\- ]+", "_", str(name)).strip()
+    return safe if safe not in ("", ".", "..") else "fichier"
 
 
 def _adopt(ref, path, panel, panel_dir) -> None:

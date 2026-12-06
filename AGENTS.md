@@ -72,9 +72,12 @@ src/artworkreport/
 │   │                           client, page bilingue (fr/en) ; embarque les
 │   │                           définitions des profils non natifs du panneau
 │   ├── html_import.py          réimport d'un export HTML : manifeste contrôlé,
-│   │                           fichiers embarqués extraits (SHA-256 vérifié)
-│   │                           dans un dossier de données choisi, profils
-│   │                           embarqués matérialisés, .panel.json reconstruit
+│   │                           panneau validé au schéma AVANT extraction
+│   │                           (échec ferme), fichiers embarqués extraits
+│   │                           (SHA-256 vérifié, src borné au dossier du
+│   │                           rapport) dans un dossier de données choisi,
+│   │                           profils embarqués matérialisés, .panel.json
+│   │                           reconstruit
 │   └── panel_service.py        création panneau/zones/mesures, racines ancrées
 ├── profile_service.py          chargement/classification des profils YAML,
 │                               blocs d'import (`import:`) et familles d'analyse

@@ -120,8 +120,13 @@ L'interface est bilingue français / anglais : langue détectée au démarrage
    peuvent porter des **images libres** (MEB, détail, carte XRF…) avec
    libellé et visionneuse zoom/pan/rotation.
 7. **Exporter le rapport HTML** — Fichier → « Exporter le rapport HTML… »
-   produit le rapport autonome décrit plus bas. Les modifications non
-   enregistrées sont signalées à la fermeture de l'application.
+   produit le rapport autonome décrit plus bas. À la fin de l'export,
+   l'**empreinte SHA-256 du fichier `.html`** est affichée dans un champ
+   copiable : distribuez-la avec le rapport pour que le destinataire puisse
+   vérifier que le fichier n'a pas été modifié entre l'export et la
+   diffusion (le dossier `pieces/` séparé n'est pas couvert). Les
+   modifications non enregistrées sont signalées à la fermeture de
+   l'application.
 
 ## Plusieurs objets en parallèle et réimport du HTML
 

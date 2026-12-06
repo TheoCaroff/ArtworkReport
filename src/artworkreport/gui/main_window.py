@@ -25,7 +25,10 @@ from PySide6.QtWidgets import (
 )
 
 from artworkreport.gui.dock_titlebar import DockTitleBar
-from artworkreport.gui.export_html_dialog import ExportHtmlDialog
+from artworkreport.gui.export_html_dialog import (
+    ExportHashDialog,
+    ExportHtmlDialog,
+)
 from artworkreport.gui.panel_context import PanelContext
 from artworkreport.gui.analysis_window import AnalysisWindow
 from artworkreport.gui.import_types import ImportTypesDialog
@@ -990,7 +993,7 @@ class MainWindow(QMainWindow):
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            html_export.write_html_export(
+            path = html_export.write_html_export(
                 self.panel, self.panel_dir, target,
                 attachments_mode=options.get("attachments_mode"),
                 images_mode=options["images_mode"],
@@ -1002,6 +1005,15 @@ class MainWindow(QMainWindow):
             _(_("Rapport HTML exporté : {target}")).format(target=target)
         )
         self._update_title()
+        self._show_export_hash(path)
+
+    def _show_export_hash(self, path) -> None:
+        """SHA-256 of the freshly exported report, in a copyable field."""
+        try:
+            digest = file_integrity.sha256_of(path)
+        except OSError:
+            return
+        ExportHashDialog(path, digest, parent=self).exec()
 
     def import_html_report(self) -> None:
         """Rebuild a panel from a self-contained HTML export."""

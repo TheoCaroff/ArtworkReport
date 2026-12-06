@@ -35,6 +35,14 @@ def plotly_js_source() -> str:
     return get_plotlyjs()
 
 
+@functools.lru_cache(maxsize=1)
+def _cache_dir() -> str:
+    """Private, per-process cache directory (mode 0700, owned by the
+    user): a shared and predictable /tmp folder would let another local
+    user tamper with the cached pages that QWebEngineView reloads."""
+    return tempfile.mkdtemp(prefix="artworkreport-")
+
+
 def page_html_cache(html: str) -> str:
     """Write a self-contained page to a cached temp file and return its path.
 
@@ -42,11 +50,11 @@ def page_html_cache(html: str) -> str:
     (the whole page is converted to a data URL), while the embedded
     plotly.js alone is about 3.5 MB. Loading from a local file has no such
     limit; the file is content-addressed so it is written only once per
-    (plotly, engine) version pair and is shared by all windows.
+    (plotly, engine) version pair and is shared by all windows of the
+    session (the cache directory is private to the user and the process).
     """
     digest = hashlib.sha256(html.encode("utf-8")).hexdigest()[:16]
-    base = pathlib.Path(tempfile.gettempdir()) / "artworkreport"
-    base.mkdir(exist_ok=True)
+    base = pathlib.Path(_cache_dir())
     path = base / f"spectra-page-{digest}.html"
     if not path.exists():
         tmp = path.with_name(path.name + ".tmp")

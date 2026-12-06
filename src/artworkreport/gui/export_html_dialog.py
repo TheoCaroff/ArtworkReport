@@ -10,10 +10,14 @@ the future document is recomputed on every change.
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QPushButton,
     QRadioButton,
     QVBoxLayout,
 )
@@ -166,3 +170,61 @@ class ExportHtmlDialog(QDialog):
             )
         )
         self.estimate_label.setText("<br>".join(lines))
+
+
+class ExportHashDialog(QDialog):
+    """Integrity hash of the freshly exported report.
+
+    Shown at the end of the export: the SHA-256 of the ``.html`` file
+    alone (the separate ``pieces/`` folder is not covered) in a read-only,
+    copyable field, so it can be distributed with the report and used to
+    verify the file has not been altered between export and diffusion.
+    """
+
+    def __init__(self, path, digest, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(_("Empreinte SHA-256 du rapport export\u00e9"))
+        self.digest = digest
+
+        header = QLabel(
+            _("Rapport export\u00e9 : {target}").format(target=path), self
+        )
+        header.setWordWrap(True)
+        info = QLabel(
+            _(
+                "Distribuez cette empreinte avec le rapport : elle permet de "
+                "v\u00e9rifier que le fichier HTML n'a pas \u00e9t\u00e9 modifi\u00e9 entre "
+                "l'export et la diffusion (le dossier \u00ab pieces/ \u00bb n'est "
+                "pas couvert)."
+            ),
+            self,
+        )
+        info.setWordWrap(True)
+
+        self.hash_edit = QLineEdit(digest, self)
+        self.hash_edit.setReadOnly(True)
+        self.hash_edit.setFont(self.hash_edit.font())
+        self.hash_edit.selectAll()
+
+        self.copy_button = QPushButton(_("Copier"), self)
+        self.copy_button.clicked.connect(self._copy)
+        self.copied_label = QLabel(self)
+        self.copied_label.setStyleSheet("color: #2e7d32;")
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok, parent=self)
+        buttons.accepted.connect(self.accept)
+
+        hash_row = QHBoxLayout()
+        hash_row.addWidget(self.hash_edit, 1)
+        hash_row.addWidget(self.copy_button)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(header)
+        layout.addWidget(info)
+        layout.addLayout(hash_row)
+        layout.addWidget(self.copied_label)
+        layout.addWidget(buttons)
+
+    def _copy(self) -> None:
+        QApplication.clipboard().setText(self.digest)
+        self.copied_label.setText(_("Copi\u00e9 dans le presse-papiers."))

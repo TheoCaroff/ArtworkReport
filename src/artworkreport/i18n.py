@@ -219,6 +219,19 @@ _TRANSLATIONS: dict[str, str] = {
         "Panel saved: {target}",
     "Rapport HTML exporté : {target}":
         "HTML report exported: {target}",
+    "Rapport exporté : {target}":
+        "Exported report: {target}",
+    "Empreinte SHA-256 du rapport exporté":
+        "SHA-256 hash of the exported report",
+    "Distribuez cette empreinte avec le rapport : elle permet de "
+        "vérifier que le fichier HTML n'a pas été modifié entre "
+        "l'export et la diffusion (le dossier « pieces/ » n'est "
+        "pas couvert).":
+        "Distribute this hash with the report: it makes it possible to "
+        "verify that the HTML file has not been altered between the "
+        "export and the diffusion (the pieces/ folder is not covered).",
+    "Copier": "Copy",
+    "Copié dans le presse-papiers.": "Copied to the clipboard.",
     "Photo référencée : {filename}":
         "Picture referenced: {filename}",
     "Adaptation aux profils impossible : {error}":

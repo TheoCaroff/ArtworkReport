@@ -115,8 +115,12 @@ startup (system locale) and can be set manually — persistently — in
    both carry free images (SEM, detail, XRF map…) with a label and a
    zoom/pan/rotate viewer.
 7. **Export the HTML report** — File → "Export HTML report…" produces the
-   self-contained report described below. Unsaved changes are reported when
-   the application closes.
+   self-contained report described below. At the end of the export, the
+   **SHA-256 of the `.html` file** is shown in a copyable field: distribute
+   it with the report so the recipient can verify the file has not been
+   altered between the export and the diffusion (the separate `pieces/`
+   folder is not covered). Unsaved changes are reported when the
+   application closes.
 
 ## Multiple objects in parallel and HTML re-import
 

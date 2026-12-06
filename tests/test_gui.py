@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import pathlib
 
@@ -1177,12 +1178,29 @@ def test_gui_export_flow_applies_the_dialog_options(app, tmp_path, monkeypatch):
         "artworkreport.gui.main_window.QFileDialog.getSaveFileName",
         staticmethod(lambda *a, **k: (str(tmp_path / "out.html"), "")),
     )
+    captured = {}
+
+    class _StubHashDialog:
+        def __init__(self, path, digest, parent=None):
+            captured["path"] = path
+            captured["digest"] = digest
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(
+        "artworkreport.gui.main_window.ExportHashDialog", _StubHashDialog,
+    )
 
     window.export_html_report()
 
     content = (tmp_path / "out.html").read_text(encoding="utf-8")
     assert '<img src="data:image/png;base64' not in content
     assert "data:application/octet-stream;base64" not in content
+    assert captured["digest"] == hashlib.sha256(
+        (tmp_path / "out.html").read_bytes()
+    ).hexdigest()
+    assert captured["path"] == pathlib.Path(tmp_path / "out.html")
     window.close()
 
 
@@ -1573,3 +1591,16 @@ def test_measure_panel_profile_tab_reassignment(app, tmp_path, monkeypatch):
     mp.reassign_profile()
     assert measurement.profile == "optical_raw_tvis@1.0"
     window.close()
+
+
+def test_export_hash_dialog_shows_and_copies_the_digest(app, tmp_path):
+    from artworkreport.gui.export_html_dialog import ExportHashDialog
+
+    report = tmp_path / "Ba25.html"
+    report.write_text("<html></html>", encoding="utf-8")
+    digest = hashlib.sha256(report.read_bytes()).hexdigest()
+    dialog = ExportHashDialog(report, digest)
+    assert dialog.hash_edit.text() == digest
+    dialog.copy_button.click()
+    assert QApplication.clipboard().text() == digest
+    dialog.accept()
